@@ -10,10 +10,8 @@
  * Selecting a task renders:
  *   1. an actionable panel whose buttons come from the workflow `next_action`
  *      field (review_investigation / approve_plan / open_review / history…)
- *   2. the conversation thread (user turns on the right, Hermes on the left),
- *      auto-refreshing on hermes:event
- *   3. a persistent composer with draft preservation so a half-typed reply
- *      survives navigation and is wired into the same conversation_id on submit
+ *   2. the execution timeline (the conversation thread, auto-refreshing on
+ *      hermes:event); communication itself lives in Chat (§8)
  *
  * Work subviews (Tasks / Discover / Goals / Planning / Build) are exclusive
  * panels under #workview-outlet. Only one is visible at a time. Switching is
@@ -21,9 +19,9 @@
  * No scrollIntoView for navigation.
  */
 import { type LifeStage, type Chain, type TaskRec } from './task-lifecycle.ts';
-import { mountThread, type Turn } from './conv-thread.ts';
-import { mountTaskComposer, type TaskComposerHandle } from './task-composer.ts';
+import { lifecycleStrip } from './work-lifecycle.ts';
 import { openWorkView, openTask, openActivityForTask, onNavigationChange, getCurrentWorkView, registerTaskValidator, setSelection, type WorkView } from './navigation-state.ts';
+import { recordRow, tabStrip, searchInput, tableHead, emptyState, shortStamp, titleLine } from './work-records.ts';
 import { registerKindRenderer, registerSummaryProvider } from './context-inspector.ts';
 import { FQ, fqLine } from './five-questions.ts';
 
@@ -39,13 +37,6 @@ let tasks: TaskRec[] = [];
 let chainByTask: ChainMap = {};
 let selectedId: string | null = null;
 let currentStages: LifeStage[] = [];
-
-// Thread handle per task selection. Rebuilt when selection changes.
-type ConvHandles = {
-    thread: ReturnType<typeof mountThread> | null;
-    composer: TaskComposerHandle | null;
-};
-let convHandles: ConvHandles | null = null;
 
 // The conversation bound to the currently rendered task — used by the
 // "Open in Chat" hand-off so the floating chat continues THIS thread.
@@ -73,11 +64,6 @@ function showTaskNotFound(id: string) {
     renderedTaskId = null;
     renderedConversationId = null;
     selectedConversationId = null;
-    if (convHandles) {
-        try { convHandles.thread?.dispose(); } catch { /* noop */ }
-        try { convHandles.composer?.dispose(); } catch { /* noop */ }
-        convHandles = null;
-    }
     const host = $('task-detail-container');
     if (host) {
         host.replaceChildren();
@@ -110,6 +96,7 @@ async function loadData() {
         }
     }
     renderList();
+    if (currentWorkView === 'results') renderResultsLibrary();
     if (selectedId) {
         // A selected task that vanished between refreshes gets the
         // controlled empty state — never a silent disappearance.
@@ -121,35 +108,108 @@ async function loadData() {
     }
 }
 
+// §8 execution-management state: filter tab + search + project/origin/sort.
+type TaskFilter = 'all' | 'running' | 'queued' | 'completed' | 'cancelled' | 'failed';
+let taskFilter: TaskFilter = 'all';
+let taskQuery = '';
+let taskProjectFilter = '';
+let taskOriginFilter = '';
+let taskSortOrder: 'new' | 'old' = 'new';
+const taskOriginOf = (t: TaskRec): string => (t.conversation_id ? 'Chat' : 'Autonomous');
+const taskProjectOf = taskProject; // §8: project from the prompt's @name marker (user-typed truth).
+
 function stateClass(s: string): string {
     const st = s.toLowerCase();
     if (['queued', 'pending'].includes(st)) return 'queued';
     if (['running'].includes(st)) return 'running';
     if (st === 'completed') return 'completed';
+    // §8: Cancelled and Failed are distinct states — never one colour.
+    if (st === 'cancelled') return 'cancelled';
     return 'failed';
 }
 
+/** §8: compact execution records — tabs by state, search, one row per task. */
 function renderList() {
     const host = $('task-list'); if (!host) return;
-    host.replaceChildren();
     const count = $('work-task-count'); if (count) count.textContent = `${tasks.length} total`;
-    if (!tasks.length) { host.append(node('p', 'No tasks yet. Submit one from Home.', 'hint')); return; }
-    const sorted = [...tasks].sort((a, b) => Date.parse(str(b.created_at)) - Date.parse(str(a.created_at)));
-    for (const t of sorted) {
-        const entry = node('div', '', 'task-entry'); entry.dataset.taskId = str(t.id);
-        if (selectedId === t.id) entry.classList.add('task-selected');
-        const stateChip = node('span', stateClass(str(t.state)), `task-state ${stateClass(str(t.state))}`);
-        const prompt = node('span', str(t.prompt), 'task-prompt');
-        const cid = t.conversation_id ? String(t.conversation_id).slice(0, 8) : '';
-        const meta = node('span',
-            `${new Date(str(t.created_at)).toLocaleString()} · ${str(t.id).slice(0, 8)}`
-            + (cid ? ` · conv ${cid}` : ''),
-            'task-meta');
-        const chain = chainByTask[str(t.id)];
-        if (chain?.status) meta.textContent += ` · ${str(chain.status)}`;
-        entry.append(stateChip, prompt, meta);
-        entry.addEventListener('click', () => selectTask(str(t.id)));
-        host.append(entry);
+    host.replaceChildren();
+
+    const FILTERS: Array<[TaskFilter, string]> = [
+        ['all', 'All'], ['running', 'Active'], ['queued', 'Queued'],
+        ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['failed', 'Failed'],
+    ];
+    const counts: Record<string, number> = { all: tasks.length };
+    for (const [id] of FILTERS.slice(1)) counts[id] = tasks.filter(t => str(t.state).toLowerCase() === id).length;
+    host.append(tabStrip(
+        FILTERS.map(([id, label]) => ({ id, label, count: counts[id] })),
+        taskFilter,
+        id => { taskFilter = id as TaskFilter; renderList(); }));
+
+    // The search input survives re-render: typing only redraws the rows.
+    host.append(searchInput('Search tasks…', q => { taskQuery = q; renderTaskRows(); }, taskQuery));
+    // §8 wireframe: Project ▾ and Origin ▾ over real fields, Sort over the real timestamp.
+    const projects = [...new Set(tasks.map(taskProjectOf).filter(Boolean))].sort();
+    const projectSelect = document.createElement('select');
+    projectSelect.className = 'task-filter-select'; projectSelect.setAttribute('aria-label', 'Filter by project');
+    projectSelect.append(new Option('Project', ''), ...projects.map(p => new Option(p, p)));
+    projectSelect.value = taskProjectFilter;
+    projectSelect.addEventListener('change', () => { taskProjectFilter = projectSelect.value; renderTaskRows(); });
+    const originSelect = document.createElement('select');
+    originSelect.className = 'task-filter-select'; originSelect.setAttribute('aria-label', 'Filter by origin');
+    originSelect.append(new Option('Origin', ''), new Option('Chat', 'Chat'), new Option('Autonomous', 'Autonomous'));
+    originSelect.value = taskOriginFilter;
+    originSelect.addEventListener('change', () => { taskOriginFilter = originSelect.value; renderTaskRows(); });
+    const sortSelect = document.createElement('select');
+    sortSelect.className = 'task-filter-select'; sortSelect.setAttribute('aria-label', 'Sort tasks');
+    sortSelect.append(new Option('Newest first', 'new'), new Option('Oldest first', 'old'));
+    sortSelect.value = taskSortOrder;
+    sortSelect.addEventListener('change', () => { taskSortOrder = sortSelect.value as 'new' | 'old'; renderTaskRows(); });
+    host.append(projectSelect, originSelect, sortSelect);
+    const rows = node('div', '', 'task-list-rows');
+    host.append(rows);
+    renderTaskRowsInto(rows);
+}
+
+function renderTaskRows() {
+    const rows = document.querySelector('#task-list .task-list-rows');
+    if (rows) renderTaskRowsInto(rows as HTMLElement);
+}
+
+function renderTaskRowsInto(rows: HTMLElement) {
+    rows.replaceChildren();
+    const filtered = tasks
+        .filter(t => (taskFilter === 'all' || str(t.state).toLowerCase() === taskFilter)
+            && (!taskProjectFilter || taskProjectOf(t) === taskProjectFilter)
+            && (!taskOriginFilter || taskOriginOf(t) === taskOriginFilter)
+            && (!taskQuery || [str(t.prompt), taskProjectOf(t), taskOriginOf(t)].join(' ').toLowerCase().includes(taskQuery)))
+        .sort((a, b) => taskSortOrder === 'old'
+            ? Date.parse(str(a.created_at)) - Date.parse(str(b.created_at))
+            : Date.parse(str(b.created_at)) - Date.parse(str(a.created_at)));
+    if (!filtered.length) {
+        rows.append(emptyState(
+            tasks.length ? 'No tasks match this view.' : 'No tasks yet.',
+            tasks.length ? 'Try another status tab or clear the search.' : 'Submit one from Home or Chat — every execution appears here as a record.'));
+        return;
+    }
+    // §8 wireframe: a compact execution-records table — Task | Project | Origin | State | Updated.
+    rows.append(tableHead(['Task', 'Project', 'Origin', 'State', 'Updated']));
+    for (const t of filtered) {
+        const row = node('div', '', 'task-record-row');
+        if (selectedId === str(t.id)) row.classList.add('task-record-row-selected');
+        const title = node('span', titleLine(str(t.prompt) || `Task ${str(t.id).slice(0, 8)}`, 80), 'task-record-title');
+        row.append(title);
+        row.append(node('span', taskProjectOf(t) || '—', 'task-record-cell'));
+        row.append(node('span', taskOriginOf(t), 'task-record-cell'));
+        row.append(node('span', str(t.state), 'task-record-state task-record-state-' + stateClass(str(t.state))));
+        row.append(node('span', shortStamp(t.updated_at || t.created_at), 'task-record-cell'));
+        row.classList.add('task-record-row-clickable');
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        row.addEventListener('click', () => selectTask(str(t.id)));
+        row.addEventListener('keydown', (ev) => {
+            if ((ev as KeyboardEvent).key === 'Enter' || (ev as KeyboardEvent).key === ' ') { ev.preventDefault(); selectTask(str(t.id)); }
+        });
+        rows.append(row);
     }
 }
 
@@ -188,11 +248,6 @@ function backToList() {
     if (empty) empty.style.display = '';
     renderList();
     updateSelection(null);
-    if (convHandles) {
-        try { convHandles.thread?.dispose(); } catch { /* noop */ }
-        try { convHandles.composer?.dispose(); } catch { /* noop */ }
-        convHandles = null;
-    }
     renderContext(null);
     openTask(null, { destination: 'work' });
 }
@@ -332,66 +387,123 @@ function renderDetail(id: string) {
     const c = chainByTask[id] ?? null;
     updateSelection(t);
 
-    // Tear down the previous selection's thread/composer (each gets its
+    // Tear down the previous selection's thread (each gets its
     // own DOM and listener set; we want a clean slate on task switch).
-    if (convHandles) {
-        try { convHandles.thread?.dispose(); } catch { /* noop */ }
-        try { convHandles.composer?.dispose(); } catch { /* noop */ }
-        convHandles = null;
-    }
 
     host.replaceChildren();
     const shell = node('div', '', 'task-detail-shell');
     shell.append(backButton());
 
     const head = node('div', '', 'task-detail-head');
-    const h = node('h3', str(t.prompt).slice(0, 220));
+    const headMain = node('div', '', 'task-detail-head-main');
+    const h = node('h3', titleLine(str(t.prompt) || `Task ${str(t.id).slice(0, 8)}`));
     const cId = t.conversation_id ? String(t.conversation_id) : '';
     const meta = node('div',
         `${str(t.state).toUpperCase()} · ${new Date(str(t.created_at)).toLocaleString()}`
         + (cId ? ` · conversation ${cId.slice(0, 8)}` : '')
         + (c ? ` · ${str(c.status || c.stage || 'workflow')}` : ''),
         'task-detail-meta');
-    head.append(h, meta);
+    headMain.append(h, meta);
+    head.append(headMain);
+    // §8: Chat is where you communicate — the task surface only hands off to
+    // the canonical conversation (same event the composer used to dispatch).
+    if (cId) {
+        const openConv = node('button', 'Open conversation →') as HTMLButtonElement;
+        openConv.type = 'button';
+        openConv.className = 'wr-btn';
+        openConv.addEventListener('click', () => {
+            window.dispatchEvent(new CustomEvent('hermes:open-in-chat', {
+                detail: { conversation_id: cId, task_id: String(t.id) },
+            }));
+        });
+        head.append(openConv);
+    }
     shell.append(head);
+    // §13: the task's connected lifecycle, from the chain the list already loaded.
+    if (c) shell.append(lifecycleStrip(c as Parameters<typeof lifecycleStrip>[0]));
 
     shell.append(renderActionPanel(t, c));
 
-    const threadHost = node('div', '', 'task-thread-host');
-    threadHost.id = `task-thread-host-${id}`;
-    shell.append(threadHost);
+    // §8: Tasks manages and inspects execution — the conversation itself stays
+    // in Chat (reachable via the Open conversation hand-off above).
+    const st = str(t.state).toLowerCase();
+    const resultText = st === 'cancelled'
+        ? (str(t.error) || 'Cancelled — no final response was recorded.')
+        : st === 'failed'
+            ? (str(t.error) || 'Failed — no final response was recorded.')
+            : (str(t.result) || 'No final response recorded yet.');
+    const resultKind = st === 'cancelled' ? 'Termination' : st === 'failed' ? 'Failure' : 'Result';
+    shell.append(node('h4', resultKind, 'task-detail-section-h'));
+    shell.append(node('p', resultText, 'task-detail-result'));
 
-    const composerHost = node('div', '', 'task-composer-host');
-    shell.append(composerHost);
+    shell.append(node('h4', 'Timeline', 'task-detail-section-h'));
+    const timeline = node('ol', '', 'task-timeline');
+    shell.append(timeline);
+    void loadTaskTimeline(id, timeline);
+
+    const technical = document.createElement('details');
+    technical.className = 'task-technical';
+    technical.append(node('summary', 'Technical details'));
+    const tech = node('dl', '', 'task-technical-list');
+    for (const [k, v] of [
+        ['Task', str(t.id)],
+        ['Session', str(t.session_id) || '—'],
+        ['Conversation', cId || '—'],
+        ['Discovery', c?.discovery_id || '—'],
+        ['Goal', c?.goal_id || '—'],
+        ['Plan', c?.plan_id || '—'],
+        ['Run', c?.run_id || '—'],
+    ] as Array<[string, string]>) {
+        const dt = node('dt', k); const dd = node('dd', v);
+        tech.append(dt, dd);
+    }
+    technical.append(tech);
+    shell.append(technical);
 
     host.append(shell);
 
-    const convId = cId || null;
-    selectedConversationId = convId;
-
-    // convo-redesign.md §6: a persistent, state-adaptive composer in the task
-    // workspace. It hands text to Chat (`hermes:open-in-chat` + submit:true) so
-    // there is still exactly one conversation and one send path.
-    const composer = mountTaskComposer(composerHost, () => ({
-        state: t.state,
-        nextAction: c ? c.next_action : '',
-        taskId: String(t.id),
-        conversationId: convId,
-    }));
-
-    const thread = convId
-        ? mountThread({
-            host: threadHost,
-            getConversation: async () => ({ conversation_id: convId }),
-            getFilterTaskId: () => String(t.id),
-            onTaskClick: (otherId) => { void selectTask(otherId); },
-        })
-        : null;
-
-    convHandles = { thread, composer };
+    selectedConversationId = cId || null;
 
     renderedTaskId = id;
-    renderedConversationId = convId;
+    renderedConversationId = cId;
+}
+
+/** §8 execution timeline: the task's own events, oldest first, one mark per
+ *  state transition. Data is the same event log the Activity view reads. */
+async function loadTaskTimeline(taskId: string, host: HTMLElement) {
+    try {
+        const res = await fetch(`/api/events?tail=500&correlation_id=${encodeURIComponent(taskId)}`, { headers: { Accept: 'application/json' } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const all = await res.json() as Array<{ task_id?: string; type?: string; timestamp?: string }>;
+        const own = all.filter(e => String(e.task_id || '') === taskId);
+        const LABELS: Record<string, string> = {
+            'task.queued': 'Request received',
+            'task.started': 'Execution started',
+            'task.completed': 'Completed',
+            'task.failed': 'Failed',
+            'task.cancelled': 'Cancelled by user',
+        };
+        // One entry per transition type: the FIRST of each, in chronological order.
+        const seen = new Set<string>();
+        const marks: Array<{ label: string; at: string; kind: string }> = [];
+        for (const e of own) {
+            const type = str(e.type);
+            if (seen.has(type)) continue;
+            seen.add(type);
+            const at = e.timestamp ? new Date(e.timestamp).toLocaleString() : '';
+            marks.push({ label: LABELS[type] || type, at, kind: type });
+        }
+        host.replaceChildren();
+        if (!marks.length) { host.append(node('li', 'No events recorded for this task yet.', 'task-timeline-empty')); return; }
+        for (const m of marks) {
+            const li = node('li', '', 'task-timeline-item task-timeline-' + (m.kind.replace('task.', '') || 'event'));
+            li.append(node('span', '●', 'task-timeline-mark'), node('span', m.label, 'task-timeline-label'));
+            if (m.at) li.append(node('span', m.at, 'task-timeline-time'));
+            host.append(li);
+        }
+    } catch (e) {
+        host.replaceChildren(node('li', 'Timeline unavailable: ' + str(e), 'task-timeline-empty'));
+    }
 }
 
 /** Compose the actionable next-action panel from the task's chain.
@@ -821,14 +933,15 @@ function updateWorkHeading(view: string) {
     if (!heading || !subheading) return;
 
     const labels: Record<string, [string, string]> = {
-        overview: ['Overview', 'Projects portfolio — autonomous and user projects, milestones, proposals, outcomes'],
+        overview: ['Overview', 'Autonomous portfolio activity — proposals, ranked opportunities and outcome records'],
+        portfolio: ['Project Portfolio', 'Registered projects — registration, sync state and inspect actions'],
         discoveries: ['Discoveries', 'Independent discovery & decisions — scan worker projects, review findings'],
         goals: ['Goals', 'Autonomous goals & scheduler — create goals, manage autonomy'],
         plans: ['Plans', 'Goal formulation & investigation plans — review, approve, convert to plans'],
-        tasks: ['Work', 'Task board — pick a task to open its thread, composer, and context'],
+        tasks: ['Tasks', 'Task board — pick a task to open its execution record and timeline'],
         builds: ['Builds', 'Evaluated implementation & review — candidate runs, verification, decisions'],
         reviews: ['Reviews', 'Candidate review queue — runs awaiting a review decision'],
-        results: ['Results', 'Response & evidence for the selected task'],
+        results: ['Results', 'Outcome records — answers, reports and evidence from executed work'],
     };
     const [title, desc] = labels[view] || labels.tasks;
     heading.textContent = title;
@@ -841,9 +954,9 @@ function updateWorkHeading(view: string) {
  *  - Updates heading/breadcrumb
  *  - Saves current panel's scroll position, restores target's
  *  - Does NOT use scrollIntoView for navigation
- *  - Preserves task thread/composer when leaving Tasks (DOM persists) */
+ *  - Preserves the task thread when leaving Tasks (DOM persists) */
 function setWorkView(view: string) {
-    const validViews = ['overview', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results'];
+    const validViews = ['overview', 'portfolio', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results'];
     if (!validViews.includes(view)) view = 'tasks';
 
     // Save scroll position of current view before switching
@@ -874,7 +987,209 @@ function setWorkView(view: string) {
     // Restore scroll position for target view
     restoreScrollPosition(view);
 
+    if (view === 'results') renderResultsLibrary();
+
     currentWorkView = view;
+}
+
+/* =====================================================================
+ * §11 Results — searchable library of durable outcomes with TYPE tabs.
+ * The type (investigation / implementation / report) is the backend
+ * resolver's outcome_class, derived from the linked chain — Research and
+ * Artifact classes stay a deferred gap until the backend classifies them.
+ * The list is built from the SAME /api/tasks records the Tasks view reads;
+ * opening a record hands the selection to navigation-state (destination
+ * results), which the existing response/evidence document renderer follows.
+ * ===================================================================== */
+type ResultFilter = 'all' | 'investigation' | 'implementation' | 'report';
+let resultFilter: ResultFilter = 'all';
+let resultQuery = '';
+
+/** Project from the task prompt's leading "@<name>" marker (user-typed data). */
+function taskProject(t: { prompt?: unknown }): string {
+    const m = /^\s*@([a-zA-Z0-9_-]+)/.exec(str(t.prompt || ''));
+    return m ? m[1] : '';
+}
+
+type ResultDetailTab = 'summary' | 'report' | 'evidence' | 'related';
+const RESULT_TABS: Array<[ResultDetailTab, string]> = [
+    ['summary', 'Summary'], ['report', 'Full report'], ['evidence', 'Evidence'], ['related', 'Related work'],
+];
+let selectedResultId: string | null = null;
+let resultDetailTab: ResultDetailTab = 'summary';
+let resultProjectFilter = '';
+let resultDateFilter: 'all' | '7d' | '30d' = 'all';
+
+function renderResultsLibrary() {
+    const host = $('results-library'); if (!host) return;
+    host.replaceChildren();
+    if (selectedResultId) {
+        const t = tasks.find(x => str(x.id) === selectedResultId);
+        if (t) { renderResultDetail(host, t); return; }
+        selectedResultId = null; // the record vanished — fall back to the library
+    }
+    const FILTERS: Array<[ResultFilter, string]> = [
+        ['all', 'All'], ['investigation', 'Investigations'],
+        ['implementation', 'Implementations'], ['report', 'Reports'],
+    ];
+    const counts: Record<string, number> = { all: tasks.length };
+    for (const [id] of FILTERS.slice(1)) {
+        counts[id] = tasks.filter(t => str((t.workflow as { outcome_class?: string } | undefined)?.outcome_class) === id).length;
+    }
+    host.append(tabStrip(
+        FILTERS.map(([id, label]) => ({ id, label, count: counts[id] })),
+        resultFilter,
+        id => { resultFilter = id as ResultFilter; selectedResultId = null; renderResultsLibrary(); }));
+    host.append(searchInput('Search outcomes…', q => { resultQuery = q; renderResultRows(); }, resultQuery));
+    // §11: Project ▾ over the prompt's @name marker; Date ▾ over real timestamps.
+    const projects = [...new Set(tasks.map(taskProject).filter(Boolean))].sort();
+    const projectSelect = document.createElement('select');
+    projectSelect.className = 'task-filter-select'; projectSelect.setAttribute('aria-label', 'Filter by project');
+    projectSelect.append(new Option('Project', ''), ...projects.map(p => new Option(p, p)));
+    projectSelect.value = resultProjectFilter;
+    projectSelect.addEventListener('change', () => { resultProjectFilter = projectSelect.value; renderResultRows(); });
+    const dateSelect = document.createElement('select');
+    dateSelect.className = 'task-filter-select'; dateSelect.setAttribute('aria-label', 'Filter by date');
+    dateSelect.append(new Option('All time', 'all'), new Option('Last 7 days', '7d'), new Option('Last 30 days', '30d'));
+    dateSelect.value = resultDateFilter;
+    dateSelect.addEventListener('change', () => { resultDateFilter = dateSelect.value as 'all' | '7d' | '30d'; renderResultRows(); });
+    host.append(projectSelect, dateSelect);
+    const rows = node('div', '', 'results-library-rows');
+    host.append(rows);
+    renderResultRowsInto(rows);
+}
+
+function renderResultRows() {
+    const rows = document.querySelector('#results-library .results-library-rows');
+    if (rows) renderResultRowsInto(rows as HTMLElement);
+}
+
+function renderResultRowsInto(rows: HTMLElement) {
+    rows.replaceChildren();
+    const cutoff = resultDateFilter === 'all' ? 0
+        : Date.now() - (resultDateFilter === '7d' ? 7 : 30) * 86400000;
+    const filtered = tasks
+        .filter(t => (resultFilter === 'all'
+            || str((t.workflow as { outcome_class?: string } | undefined)?.outcome_class) === resultFilter)
+            && (!resultProjectFilter || taskProject(t) === resultProjectFilter)
+            && (cutoff === 0 || Date.parse(str(t.updated_at || t.created_at) || '0') >= cutoff)
+            && (!resultQuery || [str(t.prompt), taskProject(t)].join(' ').toLowerCase().includes(resultQuery)))
+        .sort((a, b) => Date.parse(str(b.updated_at || b.created_at)) - Date.parse(str(a.updated_at || a.created_at)));
+    if (!filtered.length) {
+        rows.append(emptyState(
+            'No outcomes in this view.',
+            'Outcomes appear when executions finish — completed reports, failed records with their error, and cancelled runs with their termination status.'));
+        return;
+    }
+    // §11 wireframe: compact outcomes table — Outcome | Type | Project | Date.
+    rows.append(tableHead(['Outcome', 'Type', 'Project', 'Date']));
+    for (const t of filtered) {
+        const id = str(t.id);
+        const stamp = str(t.updated_at) || str(t.created_at);
+        const outcomeClass = str((t.workflow as { outcome_class?: string } | undefined)?.outcome_class);
+        const row = node('div', '', 'task-record-row');
+        if (selectedResultId === id) row.classList.add('task-record-row-selected');
+        row.append(node('span', titleLine(str(t.prompt).replace(/^\s*@\S+\s*/, '') || `Task ${id.slice(0, 8)}`, 80), 'task-record-title'));
+        row.append(node('span', outcomeClass || '—', 'task-record-cell'));
+        row.append(node('span', taskProject(t) || '—', 'task-record-cell'));
+        row.append(node('span', shortStamp(stamp), 'task-record-cell'));
+        row.classList.add('task-record-row-clickable');
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        row.addEventListener('click', () => { selectedResultId = id; resultDetailTab = 'summary'; renderResultsLibrary(); });
+        row.addEventListener('keydown', (ev) => {
+            if ((ev as KeyboardEvent).key === 'Enter' || (ev as KeyboardEvent).key === ' ') { ev.preventDefault(); selectedResultId = id; resultDetailTab = 'summary'; renderResultsLibrary(); }
+        });
+        rows.append(row);
+    }
+}
+
+/** §11: document-style outcome view — the durable record, readable as a
+ *  document. Cancelled/failed executions expose their termination status and
+ *  evidence here, never a perpetual "working" indicator. */
+function renderResultDetail(host: HTMLElement, t: TaskRec) {
+    const id = str(t.id);
+    const chain = chainByTask[id] ?? null;
+    const outcomeClass = str((t.workflow as { outcome_class?: string } | undefined)?.outcome_class);
+    const stamp = str(t.updated_at) || str(t.created_at);
+    const back = node('button', '← Results', 'wr-btn') as HTMLButtonElement; back.type = 'button';
+    back.addEventListener('click', () => { selectedResultId = null; renderResultsLibrary(); });
+    host.append(back);
+    const head = node('div', '', 'hl415-row');
+    head.append(node('h2', titleLine(str(t.prompt).replace(/^\s*@\S+\s*/, '') || `Task ${id.slice(0, 8)}`, 90), 'hl415-detail-title'));
+    head.append(node('span', str(t.state), 'hl415-chip'));
+    if (outcomeClass) head.append(node('span', outcomeClass, 'hl415-chip'));
+    host.append(head);
+    host.append(node('p', `${taskProject(t) ? taskProject(t) + ' · ' : ''}${new Date(str(stamp)).toLocaleString()}${t.conversation_id ? ' · from chat conversation ' + str(t.conversation_id).slice(0, 8) : ' · autonomous run'}`, 'hl415-caption'));
+    // §13: the outcome's connected lifecycle, from the chain the library loaded.
+    if (chain) host.append(lifecycleStrip(chain as Parameters<typeof lifecycleStrip>[0]));
+    host.append(tabStrip(RESULT_TABS.map(([tid, label]) => ({ id: tid, label })), resultDetailTab, (tid) => { resultDetailTab = tid as ResultDetailTab; renderResultsLibrary(); }));
+    const body = node('div', '', 'hl415-plan-body');
+    host.append(body);
+    const st = str(t.state).toLowerCase();
+    if (resultDetailTab === 'summary') {
+        const text = str(t.result) || '';
+        const summary = text
+            ? (text.length > 600 ? text.slice(0, 600) + '…' : text)
+            : st === 'cancelled' ? 'Cancelled — no final response was recorded. See Evidence for the termination status.'
+            : st === 'failed' ? 'Failed before producing a final response. See Evidence for the error.'
+            : 'No final response recorded yet.';
+        body.append(node('p', summary, 'result-summary'));
+        body.append(node('p', `Status: ${str(t.state)}`, 'hl415-caption'));
+    } else if (resultDetailTab === 'report') {
+        body.append(node('pre', str(t.result) || 'No final response recorded for this execution.'));
+    } else if (resultDetailTab === 'evidence') {
+        if (st === 'failed' && str(t.error)) body.append(node('p', `Error: ${str(t.error)}`, 'hl415-error'));
+        else if (st === 'cancelled') body.append(node('p', `Termination: ${str(t.error) || 'cancelled by user'} · last update ${new Date(str(stamp)).toLocaleString()}`, 'hl415-caption'));
+        else body.append(node('p', 'No separate evidence captured — the full report holds the outcome. Raw activity is in the task timeline (Tasks → this record).', 'hl415-caption'));
+        if (chain?.run_id) {
+            const b = node('button', 'View implementation run →', 'wr-btn') as HTMLButtonElement; b.type = 'button';
+            b.addEventListener('click', () => openBuildRun(str(chain.run_id)));
+            body.append(b);
+        }
+ } else {
+        const related = node('div', '', 'hl415-actions');
+        if (t.conversation_id) {
+            const b = node('button', 'Conversation ↗', 'wr-btn') as HTMLButtonElement; b.type = 'button';
+            b.addEventListener('click', () => window.dispatchEvent(new CustomEvent('hermes:open-in-chat', { detail: { conversation_id: str(t.conversation_id), task_id: id } })));
+            related.append(b);
+        }
+        const tb = node('button', 'Task ↗', 'wr-btn') as HTMLButtonElement; tb.type = 'button';
+        tb.addEventListener('click', () => openTask(id, { destination: 'work' }));
+        related.append(tb);
+        if (chain?.discovery_id) {
+            const b = node('button', 'Discovery ↗', 'wr-btn') as HTMLButtonElement; b.type = 'button';
+            b.addEventListener('click', () => { openWorkView('discoveries'); setSelection('discoveries', { kind: 'discovery', id: str(chain.discovery_id) }); });
+            related.append(b);
+        }
+        if (chain?.plan_id) {
+            const b = node('button', 'Plan ↗', 'wr-btn') as HTMLButtonElement; b.type = 'button';
+            b.addEventListener('click', () => { openWorkView('plans'); setSelection('plans', { kind: 'plan', id: str(chain.plan_id) }); });
+            related.append(b);
+        }
+        body.append(related);
+        if (!related.children.length) body.append(node('p', 'No linked work recorded.', 'hl415-caption'));
+    }
+    const foot = node('div', '', 'hl415-actions');
+    const copy = node('button', 'Copy report', 'wr-btn') as HTMLButtonElement; copy.type = 'button';
+    copy.addEventListener('click', () => { void navigator.clipboard?.writeText(str(t.result) || ''); });
+    foot.append(copy);
+    const exp = node('button', 'Export', 'wr-btn') as HTMLButtonElement; exp.type = 'button';
+    exp.addEventListener('click', () => {
+        const blob = new Blob([`# ${titleLine(str(t.prompt), 90)}\n\nProject: ${taskProject(t) || '—'}\nStatus: ${str(t.state)}\nDate: ${new Date(str(stamp)).toLocaleString()}\n\n${str(t.result) || str(t.error) || '(no content)'}`], { type: 'text/markdown' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `result-${id.slice(0, 8)}.md`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    });
+    foot.append(exp);
+    if (t.conversation_id) {
+        const conv = node('button', 'Open conversation', 'wr-btn') as HTMLButtonElement; conv.type = 'button';
+        conv.addEventListener('click', () => window.dispatchEvent(new CustomEvent('hermes:open-in-chat', { detail: { conversation_id: str(t.conversation_id), task_id: id } })));
+        foot.append(conv);
+    }
+    host.append(foot);
 }
 
 function wireSubnav() {
@@ -947,6 +1262,9 @@ let started = false;
 function initialize() {
     if (started) return; started = true;
     wireSubnav();
+    // §2 sidebar foot: the autonomy scheduler lives in Goals — one control,
+    // one destination, no duplicated state in the sidebar.
+    $('work-sidebar-foot')?.addEventListener('click', () => openWorkView('goals'));
     // Initialize scroll position tracking for Tasks view
     scrollPositions.tasks = 0;
     void loadData();

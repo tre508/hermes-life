@@ -1,0 +1,94 @@
+<!doctype html>
+<!--
+  Discoveries inbox harness — redesign §5.
+
+  Mounts the REAL phase41301-rework.ts against a stubbed fetch, one state per
+  URL mode, so the redesigned inbox is inspectable without the gate or the
+  live backend:
+
+      http://127.0.0.1:5173/harness/discoveries.html?mode=populated
+      http://127.0.0.1:5173/harness/discoveries.html?mode=empty
+      http://127.0.0.1:5173/harness/discoveries.html?mode=error   (502 + HTML body)
+      http://127.0.0.1:5173/harness/discoveries.html?mode=project (project filter populated)
+
+  The module self-wires by finding the legacy ids below; the stubbed fetch
+  feeds /api/discoveries, /api/curiosity/workflow and /api/health/detail.
+  Buttons that POST show the request in the #wire log instead of mutating.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Discoveries inbox harness — redesign §5</title>
+<link rel="stylesheet" href="/src/unified-layout.css">
+<style>
+  #app { display: block !important; height: auto !important; grid-template-areas: none !important; grid-template-rows: none !important; overflow: visible !important; }
+  body { margin: 0; padding: 22px; background: #0B1419; color: #E4EDF2; font-family: Inter, system-ui, sans-serif; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  .lede { color: #758B95; font-size: 12px; margin: 0 0 18px; }
+  #host { border: 1px solid #293D46; border-radius: 8px; background: #111E25; }
+  #wire { margin-top: 18px; font: 11px/1.6 monospace; color: #758B95; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Discoveries inbox — redesign §5 states</h1>
+  <p class="lede">?mode=populated | empty | error | project · every POST lands in the wire log below.</p>
+  <div id="host">
+    <div id="decision-scan"></div>
+    <div id="discovery-scan"></div>
+    <input id="decision-scan-interval" value="900">
+    <div id="discovery-list"></div>
+    <div id="curiosity-list"></div>
+  </div>
+  <div id="wire"></div>
+</div>
+<script>
+  // Window.__errs collector: harness scripts parse as plain JS — surface errors.
+  window.__errs = [];
+  window.addEventListener('error', (e) => window.__errs.push(String(e.message)));
+  const mode = new URLSearchParams(location.search).get('mode') || 'populated';
+
+  const now = Date.now();
+  const iso = (daysAgo) => new Date(now - daysAgo * 86400000).toISOString();
+  const DISCOVERIES = [
+    { id: 'd1aaaaaa-1111-2222-3333-444444444444', title: 'Missing test coverage', note: 'TODO: cover the greeting path in main.py', project: 'hermes-life-test', path: 'src/main.py', line: 2, state: 'proposed', quality: 'eligible', updated_at: iso(0), workflow: { stage: 'active', status: 'Plan ready', next_action: 'approve_plan' } },
+    { id: 'd2aaaaaa-1111-2222-3333-444444444444', title: 'Incomplete farewell method', note: 'FIXME: farewell handler lacks teardown', project: 'hl-demo-worker', path: 'greeter.py', state: 'approved', quality: 'eligible', updated_at: iso(20), workflow: { stage: 'history', status: 'Accepted — not applied' } },
+    { id: 'd3aaaaaa-1111-2222-3333-444444444444', title: 'Legacy scan noise', note: 'TODO in tests/old_suite.py', project: 'hermes-life-test', path: 'tests/old_suite.py', state: 'new', quality: 'excluded', quality_reason: 'test path', updated_at: iso(1) },
+  ];
+  const CURIOSITY = [
+    { id: 'q1aaaaaa-1111-2222-3333-444444444444', question: 'Does the fixture store hold stale entries?', category: 'Demo project', state: 'open', quality: 'eligible', investigation_status: 'queued', goal_id: 'g1aaaaaa-1111-2222-3333-444444444444', updated_at: iso(2), workflow: { stage: 'active', status: 'Investigating' }, can_investigate: true },
+    { id: 'q2aaaaaa-1111-2222-3333-444444444444', question: 'Superseded duplicate of the fixture question', category: 'Demo project', state: 'open', quality: 'eligible', updated_at: iso(3), workflow: { stage: 'planning', status: 'Superseded' } },
+  ];
+  const CLOUDFLARE_502 = '<!DOCTYPE html> <!--[if lt IE 7]> <html class="no-js ie6 oldie" lang="en-US"> <![endif]--> <html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr>cloudflare</body></html>';
+
+  window.fetch = (input, init) => {
+    const url = String(input);
+    const method = (init && init.method) || 'GET';
+    const log = document.getElementById('wire');
+    const respond = (body, status = 200) => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+    log.textContent += `${method} ${url}\n`;
+    if (url.includes('/api/discoveries/scan') || url.includes('/api/decisions/scan')) return respond({ scanned: 3, findings: 1 });
+    if (url.includes('/api/discoveries/')) return respond({});           // mutate POSTs
+    if (url.includes('/api/curiosity/')) return respond({ goal_id: 'g1aaaaaa-1111-2222-3333-444444444444' });
+    if (url.includes('/api/health/detail')) return respond({ worker: { target: 'glenn@192.168.178.37', guest_home: '/home/glenn', transport: 'ssh' } });
+    if (url.includes('/api/discoveries')) {
+      if (mode === 'error') return Promise.resolve(new Response(CLOUDFLARE_502, { status: 502, headers: { 'content-type': 'text/html' } }));
+      return respond(mode === 'empty' ? [] : DISCOVERIES);
+    }
+    if (url.includes('/api/curiosity/workflow')) {
+      if (mode === 'error') return Promise.resolve(new Response(CLOUDFLARE_502, { status: 502, headers: { 'content-type': 'text/html' } }));
+      return respond(mode === 'empty' ? [] : { questions: mode === 'project' ? CURIOSITY.filter(q => !q.workflow || q.workflow.status !== 'Superseded') : CURIOSITY });
+    }
+    log.textContent += `  (unstubbed)\n`;
+    return Promise.resolve(new Response('[]', { status: 200 }));
+  };
+</script>
+<script type="module">
+  await import('/src/phase41301-rework.ts');
+  addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    const mounted = !!document.getElementById('hl413r');
+    document.querySelector('.lede').textContent += ` · module ${mounted ? 'MOUNTED' : 'NOT MOUNTED'} · errors: ${window.__errs.length || 'none'}`;
+  }, 0));
+</script>
+</body>
+</html>

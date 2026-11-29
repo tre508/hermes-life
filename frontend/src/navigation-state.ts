@@ -20,12 +20,12 @@
  */
 
 export type Workspace = 'home' | 'conversations' | 'projects' | 'attention' | 'work' | 'activity' | 'results' | 'system' | 'knowledge' | 'research' | 'settings';
-export type WorkView = 'overview' | 'discoveries' | 'goals' | 'plans' | 'tasks' | 'builds' | 'reviews' | 'results';
+export type WorkView = 'overview' | 'portfolio' | 'discoveries' | 'goals' | 'plans' | 'tasks' | 'builds' | 'reviews' | 'results';
 export type TaskView = 'overview' | 'investigation' | 'plan' | 'changes' | 'tests' | 'evidence';
 export type ActivityFilter = 'selected' | 'all';
 
 export const WORKSPACES: readonly Workspace[] = ['home', 'conversations', 'projects', 'attention', 'work', 'activity', 'results', 'system', 'knowledge', 'research', 'settings'] as const;
-export const WORK_VIEWS: readonly WorkView[] = ['overview', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results'] as const;
+export const WORK_VIEWS: readonly WorkView[] = ['overview', 'portfolio', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results'] as const;
 export const TASK_VIEWS: readonly TaskView[] = ['overview', 'investigation', 'plan', 'changes', 'tests', 'evidence'] as const;
 
 export interface NavigationState {
@@ -101,6 +101,7 @@ export interface Selection { kind: SelectionKind; id: string; }
  *  Names follow the spec's Work tabs (§4); `results` displays the selected task. */
 export const VIEW_SELECTION_KINDS: Record<WorkView, readonly SelectionKind[]> = {
     overview: ['project'],
+    portfolio: ['project'],
     discoveries: ['discovery'],
     goals: ['goal'],
     plans: ['plan'],

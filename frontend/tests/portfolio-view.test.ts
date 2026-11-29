@@ -1,11 +1,22 @@
 /** HL-AUTO-001 Phase 6: portfolio view pure helpers (state assembly, labels, event filter). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
+
+// portfolio-view.ts self-wires on import (redesign §4): stub the DOM BEFORE
+// the dynamic import so the install is inert under Node — the standard
+// pattern for self-wiring DOM modules in this repo.
+{
+    const stub = {
+        getElementById: () => null,
+        createElement: () => ({ append() {}, addEventListener() {}, classList: { add() {} } }),
+    } as unknown as Document;
+    (globalThis as { document?: Document }).document = stub;
+}
+
+const {
     assemblePortfolio, projectSummary, nextProjectAction, portfolioEventRelevant,
     registeredSyncState, registeredSummary, validateRegisterInput, parseChangeOutput,
-    type RegisteredProject,
-} from '../src/portfolio-view.ts';
+} = await import('../src/portfolio-view.ts');
 
 const project = (over: Partial<Parameters<typeof projectSummary>[0]> = {}) => ({
     id: 'p1', name: 'alpha', origin: 'autonomous', remote_path: '/work-machine/alpha', status: 'active',
@@ -64,7 +75,8 @@ test('portfolio reacts to project-family events, not scheduler internals', () =>
 
 /* ===== HL-WORK-001 M2: registered projects ===== */
 
-const registered = (over: Partial<RegisteredProject> = {}): RegisteredProject => ({
+const registered = (over: Partial<{ name: string; host_path: string; spec_path?: string | null; remote_path?: string | null; commit_hash?: string | null; synced_at?: string | null }> = {}):
+    { name: string; host_path: string; spec_path?: string | null; remote_path?: string | null; commit_hash?: string | null; synced_at?: string | null } => ({
     name: 'alpha', host_path: '/home/glenn/Apps/alpha', spec_path: null,
     remote_path: null, commit_hash: null, synced_at: null,
     ...over,

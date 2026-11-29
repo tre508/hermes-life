@@ -312,11 +312,147 @@ class WorkflowStatus:
         for run in data['runs']:
             annotation = self._derive_run(run, index)
             runs[run['id']] = annotation
+
+        chains, task_annotations = self._chains_and_tasks(data, index, discoveries)
         counts = {stage: sum(1 for a in discoveries.values() if a['stage'] == stage) for stage in STAGES}
         counts['superseded'] = sum(1 for a in discoveries.values() if a['status'] == 'Superseded')
         counts['needs_attention'] = counts['active'] + counts['in_progress']
         return {'generated_at': now(), 'counts': counts, 'discoveries': discoveries,
-                'curiosity': curiosity, 'goals': goals, 'plans': plans, 'runs': runs}
+                'curiosity': curiosity, 'goals': goals, 'plans': plans, 'runs': runs,
+                'chains': chains, 'tasks': task_annotations}
+
+    # ------------------------------------------------------------------ chains (redesign §13)
+    CHAIN_KEYS = ('discovery_id', 'curiosity_id', 'formulation_id', 'goal_id',
+                  'task_id', 'plan_id', 'run_id')
+
+    @classmethod
+    def _empty_chain(cls, **overrides):
+        chain = {key: None for key in cls.CHAIN_KEYS}
+        chain['verification'] = None
+        chain.update(overrides)
+        return chain
+
+    def _finish_chain(self, chain, index, data):
+        """Attach the linked records' states so a consumer can tell which stage
+        is current without re-deriving (§13 strip: ✓ / ● / ○)."""
+        run = next((r for r in data['runs'] if r['id'] == chain['run_id']), None) if chain['run_id'] else None
+        plan = next((p for p in data['plans'] if p['id'] == chain['plan_id']), None) if chain['plan_id'] else None
+        goal = index['goals'].get(chain['goal_id']) if chain['goal_id'] else None
+        chain['run_state'] = (run or {}).get('state')
+        chain['plan_state'] = (plan or {}).get('state')
+        chain['goal_state'] = (goal or {}).get('state')
+        return chain
+
+    def _verification_of(self, index, run_id):
+        verification = index['verifications'].get(run_id)
+        if not verification:
+            return None
+        return {'disposition': verification.get('disposition'),
+                'blocker': verification.get('blocker'),
+                'attempt': verification.get('attempt')}
+
+    def _chains_and_tasks(self, data, index, discoveries):
+        """One chain per linked work item, keyed by EVERY id that names a record
+        in it (§13: any record surface can render its connected lifecycle), and
+        a per-task annotation carrying the derived outcome class (§11).
+
+        Pure derivation from the same rows _rows() already loaded — no new
+        tables, no writes, no second source of truth. Tasks with no linkage
+        still get a task-only chain and outcome class 'report' (a standalone
+        task outcome), never a fabricated upstream record."""
+        chains = {}
+
+        def register(chain):
+            for key in self.CHAIN_KEYS:
+                rid = chain.get(key)
+                if rid:
+                    chains.setdefault(str(rid), chain)
+
+        # 1. Discovery-derived chains are complete: _derive already resolved the links.
+        for annotation in discoveries.values():
+            if annotation.get('duplicate_of'):
+                continue  # superseded members share the canonical chain
+            chain = self._empty_chain(**{k: annotation.get(k) for k in self.CHAIN_KEYS},
+                                      verification=annotation.get('verification'))
+            register(self._finish_chain(chain, index, data))
+
+        # 2. Orphan goals (user/chat-created): goal -> formulation -> plan -> run.
+        covered_goals = {c['goal_id'] for c in chains.values() if c.get('goal_id')}
+        for goal in data['goals']:
+            gid = goal['id']
+            if gid in covered_goals:
+                continue
+            chain = self._empty_chain(goal_id=gid, task_id=goal.get('task_id'))
+            formulation = next((f for f in data['formulations'] if f.get('goal_id') == gid), None)
+            if formulation:
+                chain['formulation_id'] = formulation['id']
+                plan = index['plans_by_formulation'].get(formulation['id'])
+                if plan:
+                    chain['plan_id'] = plan['id']
+                    run = index['runs_by_plan'].get(plan['id'])
+                    if run:
+                        chain['run_id'] = run['id']
+                        chain['verification'] = self._verification_of(index, run['id'])
+            register(self._finish_chain(chain, index, data))
+
+        # 3. Orphan plans: plan -> formulation -> goal -> task.
+        for plan in data['plans']:
+            pid = plan['id']
+            if pid in chains:
+                continue
+            chain = self._empty_chain(plan_id=pid)
+            formulation = next((f for f in data['formulations']
+                                if f['id'] == plan.get('formulation_id')), None)
+            if formulation:
+                chain['formulation_id'] = formulation['id']
+                goal = index['goals'].get(formulation.get('goal_id'))
+                if goal:
+                    chain['goal_id'] = goal['id']
+                    chain['task_id'] = goal.get('task_id')
+            run = index['runs_by_plan'].get(pid)
+            if run:
+                chain['run_id'] = run['id']
+                chain['verification'] = self._verification_of(index, run['id'])
+            register(self._finish_chain(chain, index, data))
+
+        # 4. Orphan runs: run -> plan -> formulation -> goal -> task.
+        for run in data['runs']:
+            rid = run['id']
+            if rid in chains:
+                continue
+            chain = self._empty_chain(run_id=rid,
+                                      verification=self._verification_of(index, rid))
+            plan = next((p for p in data['plans'] if p['id'] == run.get('plan_id')), None)
+            if plan:
+                chain['plan_id'] = plan['id']
+                formulation = next((f for f in data['formulations']
+                                    if f['id'] == plan.get('formulation_id')), None)
+                if formulation:
+                    chain['formulation_id'] = formulation['id']
+                    goal = index['goals'].get(formulation.get('goal_id'))
+                    if goal:
+                        chain['goal_id'] = goal['id']
+                        chain['task_id'] = goal.get('task_id')
+            register(self._finish_chain(chain, index, data))
+
+        # 5. Per-task annotation (§11): class from the chain, 'report' when the
+        # task stands alone. Standalone tasks get a task-only chain registered
+        # so any task surface can ask for its (possibly empty) lifecycle.
+        task_annotations = {}
+        for task in data['tasks']:
+            tid = task['id']
+            chain = chains.get(tid)
+            if chain is None:
+                chain = self._empty_chain(task_id=tid)
+                chains[tid] = chain
+            if chain.get('run_id'):
+                outcome_class = 'implementation'
+            elif chain.get('goal_id') or chain.get('plan_id'):
+                outcome_class = 'investigation'
+            else:
+                outcome_class = 'report'
+            task_annotations[tid] = {'outcome_class': outcome_class, 'chain': chain}
+        return chains, task_annotations
 
     @staticmethod
     def _derive_goal(goal, discoveries, index):

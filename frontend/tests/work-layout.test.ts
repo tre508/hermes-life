@@ -71,18 +71,41 @@ test('superseded .work-management stack is gone from CSS and HTML', () => {
     assert.doesNotMatch(html, /work-management/);
 });
 
-test('eight exclusive workview panels + outlet exist in the document', () => {
-    for (const id of ['workview-outlet', 'workview-overview', 'workview-discoveries', 'workview-goals', 'workview-plans', 'workview-tasks', 'workview-builds', 'workview-reviews', 'workview-results']) {
+test('nine exclusive workview panels + outlet exist in the document', () => {
+    for (const id of ['workview-outlet', 'workview-overview', 'workview-portfolio', 'workview-discoveries', 'workview-goals', 'workview-plans', 'workview-tasks', 'workview-builds', 'workview-reviews', 'workview-results']) {
         assert.match(html, new RegExp(`id="${id}"`), `missing #${id}`);
     }
     // Only the Tasks panel ships visible by default; the rest are hidden.
     const panels = html.match(/<section id="workview-[a-z]+" class="workview-panel"[^>]*>/g) ?? [];
-    assert.equal(panels.length, 8);
+    assert.equal(panels.length, 9);
     const hiddenCount = panels.filter(p => p.includes('hidden')).length;
-    assert.equal(hiddenCount, 7, 'exactly seven panels start hidden');
+    assert.equal(hiddenCount, 8, 'exactly eight panels start hidden');
 });
 
-test('global Work panels (Overview/Discoveries/Goals/Plans/Builds/Reviews/Results) own their scroll', () => {
+test('Work shell: vertical grouped sidebar + one main column (redesign §2/§3)', () => {
+    // Sidebar nav is INSIDE the aside; the main column wraps header + outlet.
+    const asideAt = html.indexOf('<aside id="work-sidebar"');
+    const navAt = html.indexOf('<nav id="work-subnav"');
+    const mainAt = html.indexOf('<div id="work-main"');
+    const outletAt = html.indexOf('<div id="workview-outlet"');
+    assert.ok(asideAt !== -1, 'sidebar aside exists');
+    assert.ok(mainAt !== -1, 'main column exists');
+    assert.ok(navAt > asideAt && navAt < mainAt, 'nav lives inside the sidebar, before the main column');
+    assert.ok(outletAt > mainAt, 'the outlet lives inside the main column');
+    // §2 groups present in the sidebar, in order.
+    const sidebar = html.slice(asideAt, mainAt);
+    const groups = ['Intelligence', 'Planning', 'Execution', 'Outcomes'].map(g => sidebar.indexOf(`>${g}</div>`));
+    assert.ok(groups.every(g => g !== -1), 'all four group labels exist');
+    assert.ok(groups.every((g, i) => i === 0 || g > groups[i - 1]), 'groups appear in Intelligence→Planning→Execution→Outcomes order');
+    // Every §2 destination is a data-workview button in the sidebar.
+    for (const view of ['overview', 'portfolio', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results']) {
+        assert.match(sidebar, new RegExp(`data-workview="${view}"`), `sidebar missing ${view}`);
+    }
+    // §3 shared toolbar row exists and starts hidden (populated in phase 4).
+    assert.match(html, /<div id="work-toolbar" class="work-toolbar" hidden>/);
+});
+
+test('global Work panels (Overview/Portfolio/Discoveries/Goals/Plans/Builds/Reviews/Results) own their scroll', () => {
     assert.match(css, /#workview-overview:not\(\[hidden\]\),/);
     assert.match(css, /#workview-discoveries:not\(\[hidden\]\),[^}]*overflow-y:\s*auto/);
     assert.match(css, /#workview-goals:not\(\[hidden\]\),/);

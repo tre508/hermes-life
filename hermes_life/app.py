@@ -1514,7 +1514,10 @@ def create_app(database=None, adapter=None):
             cid = runtime.conversations.conversation_for_task(t['id'])
             if cid:
                 t['conversation_id'] = cid
-        return rows
+        # §11/§13: one workflow annotation per task — outcome class and the
+        # linked chain, derived by the same read-only resolver every other
+        # tab trusts. No frontend-side second derivation.
+        return workflow.annotate('tasks', rows)
 
     @app.get('/api/tasks/{task_id}')
     def get_task(task_id: str):
@@ -1524,7 +1527,8 @@ def create_app(database=None, adapter=None):
         cid = runtime.conversations.conversation_for_task(task_id)
         if cid:
             task['conversation_id'] = cid
-        return task
+        # §13: the outcome document view renders the task's linked lifecycle.
+        return workflow.annotate('tasks', [task])[0]
 
     @app.get('/api/chat/models')
     def chat_models():

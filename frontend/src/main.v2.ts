@@ -31,6 +31,7 @@ function rememberConversationId(id: string): void {
     try { localStorage.removeItem(LEGACY_CONV_KEY); } catch { /* storage unavailable */ }
 }
 import './hermes-chat';
+import './work-records.css';
 import './phase412-project-ui';
 import './phase41301-rework';
 import './phase41302-workflow';
@@ -706,10 +707,23 @@ async function loadTask(id: string) {
     try {
         const response = await fetch(`/api/tasks/${encodeURIComponent(id)}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const task = await response.json() as TaskRecord;
+        const task = await response.json() as TaskRecord & { workflow?: { chain?: Record<string, string | null> } };
         if (generation !== requestGeneration) return;
         const status = $('response-status'); if (status) status.textContent = task.state;
-        renderAnswer(task.result ?? (task.state === 'failed' ? 'Task failed without a response.' : task.state === 'completed' ? 'Task completed without response text.' : 'Hermes is working; awaiting response…'));
+        // §13: the linked lifecycle strip above the outcome document. Tasks
+        // without a linked chain render no strip — honest absence.
+        const chainHost = $('response-chain');
+        if (chainHost) {
+            chainHost.replaceChildren();
+            const chain = task.workflow?.chain;
+            if (chain && (chain.discovery_id || chain.goal_id)) {
+                try {
+                    const { lifecycleStrip } = await import('./work-lifecycle.ts');
+                    if (generation === requestGeneration) chainHost.append(lifecycleStrip(chain));
+                } catch { /* strip is decoration; the document still loads */ }
+            }
+        }
+        renderAnswer(task.result ?? (task.state === 'failed' ? 'Task failed without a response.' : task.state === 'completed' ? 'Task completed without response text.' : task.state === 'cancelled' ? `Cancelled${task.error ? ' — ' + task.error : ''} — no final response was recorded.` : task.state === 'queued' ? 'Queued — execution has not started yet.' : 'Hermes is working; awaiting response…'));
         const error = $('response-error'); if (error) { error.hidden = !task.error; error.textContent = task.error || ''; }
         renderTools(id);
         document.querySelectorAll<HTMLButtonElement>('.history-entry').forEach(btn => btn.setAttribute('aria-current', String(btn.dataset.taskId === id)));

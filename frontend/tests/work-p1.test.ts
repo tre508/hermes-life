@@ -21,25 +21,27 @@ const thread = readFileSync(join(here, '../src/conv-thread.ts'), 'utf8');
 const composer = readFileSync(join(here, '../src/task-composer.ts'), 'utf8');
 const review = readFileSync(join(here, '../src/phase415-review.ts'), 'utf8');
 
-describe('HL-CONV-001 (revised) — one conversation, one send path', () => {
-  test('Work mounts the state-adaptive task composer (§6)', () => {
-    assert.match(work, /mountTaskComposer\(/);
-    assert.match(work, /task-composer-host/);
+describe('HL-CONV-001 (redesign §8) — Chat is where you communicate', () => {
+  // redesign.md §8 removes the independent task conversation composer from the
+  // Work surface: the task panel manages and inspects execution, Chat hosts
+  // the conversation. The hand-off contract survives unchanged.
+  test('Work mounts NO task composer — the task surface manages, Chat communicates', () => {
+    assert.doesNotMatch(work, /mountTaskComposer\(/);
+    assert.doesNotMatch(work, /task-composer-host/);
     assert.doesNotMatch(work, /buildComposerShell/);
   });
 
-  test('the composer is a second ENTRY POINT, not a second write path', () => {
-    // It hands text to Chat; it must never POST /api/tasks itself.
-    assert.match(composer, /hermes:open-in-chat/);
-    assert.match(composer, /submit: true/);
-    assert.doesNotMatch(composer, /fetch\(\s*[`'"]\/api\/tasks/);
+  test('the task surface hands off to the canonical conversation (no second write path)', () => {
+    assert.match(work, /hermes:open-in-chat/);
+    assert.match(work, /conversation_id: cId/);
+    assert.match(work, /task_id: String\(t\.id\)/);
     assert.doesNotMatch(work, /fetch\(\s*[`'"]\/api\/tasks/);
   });
 
-  test('the composer carries the task conversation on the hand-off', () => {
-    assert.match(composer, /conversation_id/);
-    assert.match(composer, /task_id/);
-    assert.match(work, /conversationId: convId/);
+  test('the composer module itself keeps the hand-off-only contract (retired from mounting)', () => {
+    assert.match(composer, /hermes:open-in-chat/);
+    assert.match(composer, /submit: true/);
+    assert.doesNotMatch(composer, /fetch\(\s*[`'"]\/api\/tasks/);
   });
 
   test('Chat listens for hermes:open-in-chat and resolves task_id via /api/tasks', () => {

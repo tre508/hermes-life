@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+  Goals inbox harness — redesign §6.
+
+  Mounts the REAL phase41302-workflow.ts (setupGoals half) against a stubbed
+  fetch, so the compact goal list is inspectable without the gate or live data:
+
+      http://127.0.0.1:5173/harness/goals.html
+
+  One record per §6 bucket (needs decision, active, waiting, blocked, completed
+  investigation, accepted — not applied, failed), varied priorities. Cancel /
+  retry / autonomy POSTs land in the #wire log. The goal form (#goal-form) is
+  the real legacy markup the module wraps in the create-goal disclosure.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Goals harness — redesign §6</title>
+<link rel="stylesheet" href="/src/unified-layout.css">
+<style>
+  #app { display: block !important; height: auto !important; grid-template-areas: none !important; grid-template-rows: none !important; overflow: visible !important; }
+  body { margin: 0; padding: 22px; background: #0B1419; color: #E4EDF2; font-family: Inter, system-ui, sans-serif; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  .lede { color: #758B95; font-size: 12px; margin: 0 0 18px; }
+  #host { border: 1px solid #293D46; border-radius: 8px; background: #111E25; padding-bottom: 6px; }
+  #wire { margin-top: 18px; font: 11px/1.6 monospace; color: #758B95; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Goals — compact issue management (§6)</h1>
+  <p class="lede">One record per bucket · Cancel/Retry/autonomy POSTs land in the wire log below.</p>
+  <div id="host">
+    <div id="goals-refresh"></div>
+    <button id="autonomy-toggle" type="button">Enable autonomy</button>
+    <span id="autonomy-status"></span>
+    <details id="hl413-create-goal-host">
+      <summary>Create a new goal</summary>
+      <form id="goal-form">
+        <input id="goal-title" placeholder="Title">
+        <textarea id="goal-prompt" placeholder="Exact task"></textarea>
+        <input id="goal-priority" type="number" value="50">
+        <span id="goal-feedback"></span>
+        <button type="submit">Add goal</button>
+      </form>
+    </details>
+    <div id="goal-list"></div>
+  </div>
+  <div id="wire"></div>
+</div>
+<script>
+  window.__errs = [];
+  window.addEventListener('error', (e) => window.__errs.push(String(e.message)));
+  const iso = (h) => new Date(Date.now() - h * 3600000).toISOString();
+  const GOALS = [
+    { id: 'g1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'missing coverage', prompt: 'Establish automated test coverage.', state: 'pending', priority: 80, created_at: iso(30), updated_at: iso(1), task_id: 't1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', workflow: { stage: 'active', status: 'Plan ready', next_action: 'approve_plan' } },
+    { id: 'g2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Improve farewell method', prompt: 'Make the farewell handler complete.', state: 'approved', priority: 50, created_at: iso(300), updated_at: iso(20), workflow: { stage: 'history', status: 'Accepted — not applied' } },
+    { id: 'g3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Verify fixture contents', prompt: 'Check the fixture store for stale entries.', state: 'complete', priority: 50, created_at: iso(500), updated_at: iso(30), workflow: { stage: 'history', status: 'Investigation complete' } },
+    { id: 'g4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Blocked migration', prompt: 'Blocked on worker access.', state: 'pending', priority: 70, created_at: iso(90), updated_at: iso(5), workflow: { stage: 'planning', status: 'Blocked: worker unreachable' } },
+    { id: 'g5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Queued research pass', prompt: 'Second-pass research once a slot frees.', state: 'pending', priority: 40, created_at: iso(20), updated_at: iso(2), workflow: { stage: 'planning', status: 'Queued behind planner' } },
+    { id: 'g6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Live investigation', prompt: 'Investigate flaky evaluation stage.', state: 'running', priority: 60, created_at: iso(8), updated_at: iso(0.2), workflow: { stage: 'active', status: 'Investigating' } },
+    { id: 'g7aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Failed evaluation', prompt: 'Evaluate candidate greeter changes.', state: 'interrupted', priority: 50, created_at: iso(400), updated_at: iso(50), workflow: { stage: 'history', status: 'Failed: evaluation error' } },
+    { id: 'g8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Superseded duplicate', prompt: 'Cover the greeting path.', state: 'complete', priority: 30, created_at: iso(600), updated_at: iso(70), workflow: { stage: 'history', status: 'Superseded by a completed duplicate' } },
+  ];
+  const CHAINS = {
+    'g1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': { discovery_id: 'd1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', goal_id: 'g1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', task_id: 't1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', plan_id: 'p1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+    'g2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': { discovery_id: 'd2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', goal_id: 'g2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+    'g3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': { discovery_id: 'd3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', goal_id: 'g3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', task_id: 't3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+  };
+  const DISCOVERIES = [
+    { id: 'd1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', project: 'hermes-life-test' },
+    { id: 'd2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', project: 'hl-demo-worker' },
+    { id: 'd3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', project: 'hl-auto-demo' },
+  ];
+  window.fetch = (input, init) => {
+    const url = String(input);
+    const method = (init && init.method) || 'GET';
+    const log = document.getElementById('wire');
+    const respond = (body, status = 200) => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+    log.textContent += `${method} ${url}\n`;
+    if (url.includes('/api/goals/')) return respond({});                                   // cancel/retry POSTs
+    if (url === '/api/goals' && method === 'POST') return respond({ id: 'g9new', title: 'x' });
+    if (url.includes('/api/goals')) return respond(GOALS);
+    if (url.includes('/api/workflow/status')) return respond({ chains: CHAINS });
+    if (url.includes('/api/discoveries')) return respond(DISCOVERIES);
+    if (url.includes('/api/autonomy')) return method === 'GET' ? respond({ enabled: true }) : respond({ enabled: false });
+    log.textContent += '  (unstubbed)\n';
+    return Promise.resolve(new Response('[]', { status: 200 }));
+  };
+</script>
+<script type="module">
+  await import('/src/phase41302-workflow.ts');
+  addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    document.querySelector('.lede').textContent += ` · goals pane ${document.getElementById('hl413-goals') ? 'MOUNTED' : 'NOT MOUNTED'} · errors: ${window.__errs.length || 'none'}`;
+  }, 0));
+</script>
+</body>
+</html>

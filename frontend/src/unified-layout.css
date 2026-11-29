@@ -10,18 +10,24 @@
  * theme). Surfaces migrate onto these tokens incrementally; hard-coded hexes
  * elsewhere are the legacy palette being replaced. */
 :root {
-    --hl-bg: #0B1214;         /* application background */
-    --hl-surface: #111B1D;    /* primary surface */
-    --hl-surface-2: #172326;  /* secondary surface */
-    --hl-elevated: #203033;   /* elevated surface */
-    --hl-border: #25373A;     /* borders */
-    --hl-text: #E5EEF0;       /* primary text */
-    --hl-text-2: #93A7AB;     /* secondary text */
-    --hl-accent: #7CDDF8;     /* primary accent (indigo) */
-    --hl-active: #38BDF8;     /* active operation (sky) */
-    --hl-success: #34D399;
-    --hl-warning: #FBBF24;
-    --hl-error: #F87171;
+    /* §14 design tokens — spec-exact values (doc redesign.md §14) */
+    --hl-bg: #0B1419;         /* application background */
+    --hl-nav: #101C23;        /* navigation background */
+    --hl-surface: #111E25;    /* main workspace */
+    --hl-surface-2: #182831;  /* secondary / nav-adjacent surface */
+    --hl-elevated: #182831;   /* elevated surface */
+    --hl-hover: #1C3039;      /* hovered row */
+    --hl-selected: #203B42;   /* selected row */
+    --hl-border: #293D46;     /* structural border */
+    --hl-text: #E4EDF2;       /* primary text */
+    --hl-text-2: #A0B1BA;     /* secondary text */
+    --hl-text-3: #758B95;     /* muted text */
+    --hl-accent: #66CCB2;     /* Hermesha accent (teal) */
+    --hl-active: #60A5FA;     /* running */
+    --hl-success: #4ADE80;    /* successful */
+    --hl-warning: #FBBF24;    /* waiting / approval */
+    --hl-error: #F87171;      /* failed */
+    --hl-cancelled: #94A3B8;  /* cancelled */
     --hl-font-ui: Inter, system-ui, sans-serif;
     --hl-font-mono: "JetBrains Mono", "Fira Code", monospace;
     --hl-radius: 8px;
@@ -59,6 +65,17 @@
    workspace at a time, so force block or every view is squeezed to a 320px-less column. */
 #app #main-workspace { display: block; }
 #app #contextual-panel  { grid-area: panel;  min-width: 0; min-height: 0; overflow-y: auto; }
+/* §1/§3: the inspector only occupies space when it has something to show.
+   context-inspector sets panel.hidden when no selection/summary — but the author
+   display:flex below beat the UA [hidden] rule, so the column stayed reserved
+   as an empty quarter-page strip. This guard makes the collapse real. */
+#app #contextual-panel[hidden] { display: none !important; }
+#app:has(#contextual-panel[hidden]) #inspector-grip { display: none; }
+/* An empty fixed-size track still reserves the strip — zero it with the panel. */
+#app:has(#contextual-panel[hidden]).layout-home,
+#app:has(#contextual-panel[hidden]).layout-workspace {
+    grid-template-columns: minmax(0, 1fr) 0;
+}
 
 /* ---- layout variants: width of the contextual panel, world size ---- */
 /* The top navigation row sits between the header and the workspace, so the
@@ -445,34 +462,180 @@
 }
 #app #persona-card details.persona-profile-detail .persona-profile p { margin: 6px 0; }
 
-/* ---- Work workspace ---- */
-#app .work-subnav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 14px;
+/* ---- Work workspace shell (redesign §2/§3) ----------------------------
+   One vertical, grouped sidebar (200–220px) beside one edge-to-edge main
+   column: workspace header (56–64px) / shared toolbar (40–44px) / outlet.
+   The workspace itself is the container — no enclosing dashboard boxes. */
+#app #workspace-work {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
 }
-#app .work-subnav button {
-    padding: 6px 14px;
-    border-radius: 20px;
-    border: 1px solid #2b4856;
-    background: #12292C;
-    color: #abc6c2;
-    font-size: 12px;
-    font-weight: 600;
+
+/* -- vertical Work navigation (§2) -- */
+#app #work-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    /* style.css's prototype bare-aside rule pins asides to grid-column:2 /
+       row:2 with a 520px floor and its own card chrome — override every
+       property it touches, or the sidebar lands in the wrong grid cell. */
+    grid-column: 1;
+    grid-row: 1;
+    grid-column-end: 2;
+    grid-row-end: 2;
+    margin: 0;
+    padding: 14px 10px 12px;
+    background: #101C23;
+    border: 0;
+    border-right: 1px solid #293D46;
+    border-radius: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+#app .work-sidebar-title {
+    padding: 0 8px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #758B95;
+}
+#app #work-subnav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+}
+#app .work-nav-group {
+    margin: 14px 8px 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #5F7580;
+}
+#app #work-subnav button {
+    display: block;
+    width: 100%;
+    margin: 0;
+    text-align: left;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #A0B1BA;
+    font-size: 13px;
+    font-weight: 500;
     cursor: pointer;
 }
-#app .work-subnav button:hover { border-color: #3d6b5e; }
-#app .work-subnav button.active {
-    background: #1b3542;
-    border-color: #2f6f57;
-    color: #eef6f0;
+#app #work-subnav button:hover { background: #1C3039; color: #E4EDF2; }
+#app #work-subnav button.active {
+    background: #203B42;
+    color: #E4EDF2;
+    box-shadow: inset 2px 0 0 #66CCB2;
 }
+#app #work-sidebar-foot {
+    margin: auto 0 0;
+    padding: 8px 10px;
+    border: 0;
+    border-top: 1px solid #293D46;
+    background: transparent;
+    color: #758B95;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+#app #work-sidebar-foot:hover { color: #A0B1BA; }
+
+/* -- main column: header / toolbar / outlet (§3) -- */
+#app #work-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+#app #work-main > .workspace-heading {
+    flex: 0 0 auto;
+    min-height: 60px;
+    align-items: center;
+    margin: 0;
+    padding: 0 20px;
+    border-bottom: 1px solid #293D46;
+}
+#app #work-main > #work-toolbar {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 6px 20px;
+    border-bottom: 1px solid #293D46;
+}
+#app #work-toolbar[hidden] { display: none !important; }
+#app #work-main > #workview-outlet {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    padding: 20px;
+}
+
+/* §15: ONE workspace heading per page — the sidebar and the workspace
+   header carry the title; inner panels never repeat it. Section headings
+   (h3/h4) inside the panels are unaffected. */
+#app #workview-discoveries #hl413r h2,
+#app #workview-discoveries #hl413r h2 ~ p,
+#app #workview-goals h2,
+#app #workview-plans h2,
+#app #workview-builds h2,
+#app #workview-reviews h2,
+#app #workview-builds details.fold,
+#app #workview-plans > section > p.hint { display: none; }
 /* NOTE: the .work-grid layout lives in the #workview-tasks section below
    (UUX-004F: one canonical definition, per-panel scroll scoping). */
 
 /* -- task list -- */
 #app #task-list { display: flex; flex-direction: column; gap: 8px; }
+/* §8: execution-records table — Task | Project | Origin | State | Updated */
+#app #workview-tasks .task-record-row{display:grid;grid-template-columns:minmax(0,1fr) 130px 90px 110px 90px;align-items:center;gap:10px;min-height:44px;padding:4px 6px;border-bottom:1px solid var(--hl-border);box-sizing:border-box}
+#app #workview-tasks .task-record-row-clickable{cursor:pointer}
+#app #workview-tasks .task-record-row:hover{background:var(--hl-hover)}
+#app #workview-tasks .task-record-row-selected{background:var(--hl-selected);box-shadow:inset 2px 0 0 var(--hl-accent)}
+#app #workview-tasks .task-record-title{color:var(--hl-text);font-size:14px;font-weight:500; /* §14: record title 14px medium */overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app #workview-tasks .task-record-cell{color:#A0B1BA;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app #workview-tasks .task-record-state{font-size:12px}
+#app #workview-tasks .task-record-state-running{color:#60A5FA}
+#app #workview-tasks .task-record-state-queued{color:#FBBF24}
+#app #workview-tasks .task-record-state-completed{color:#4ADE80}
+#app #workview-tasks .task-record-state-cancelled{color:#94A3B8}
+#app #workview-tasks .task-record-state-failed{color:#F87171}
+#app #workview-tasks .task-filter-select{width:auto;min-width:120px;max-width:180px;padding:5px 8px;font-size:12px;color:#e2f1f2;background:#101c23;border:1px solid #293d46;border-radius:6px}
+/* §8 detail: execution inspection — timeline, result, technical details */
+#app #workview-tasks .task-detail-section-h{margin:6px 0 2px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#8FB6C2}
+#app #workview-tasks .task-detail-result{margin:0;font-size:13px;line-height:1.55;color:#E4EDF2;white-space:pre-wrap;overflow-wrap:anywhere}
+#app #workview-tasks .task-timeline{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#app #workview-tasks .task-timeline-item{display:flex;gap:8px;align-items:baseline;font-size:13px}
+#app #workview-tasks .task-timeline-mark{flex:0 0 auto;color:#8FD8C4;font-size:11px}
+#app #workview-tasks .task-timeline-cancelled .task-timeline-mark{color:#94A3B8}
+#app #workview-tasks .task-timeline-failed .task-timeline-mark{color:#F87171}
+#app #workview-tasks .task-timeline-completed .task-timeline-mark{color:#4ADE80}
+#app #workview-tasks .task-timeline-label{color:#E4EDF2}
+#app #workview-tasks .task-timeline-time{color:#758B95;font-size:11px;margin-left:auto}
+#app #workview-tasks .task-timeline-empty{color:#758B95;font-size:12px}
+#app #workview-tasks .task-technical{border-top:1px solid #293D46;padding-top:6px}
+#app #workview-tasks .task-technical summary{cursor:pointer;color:#8FB6C2;font-size:12px}
+#app #workview-tasks .task-technical-list{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;margin:6px 0 0;font-size:11px}
+#app #workview-tasks .task-technical-list dt{color:#758B95}
+#app #workview-tasks .task-technical-list dd{margin:0;color:#A0B1BA;overflow-wrap:anywhere}
+#app #workview-results .result-summary{margin:0;font-size:14px;line-height:1.6;color:#E4EDF2;white-space:pre-wrap;overflow-wrap:anywhere;max-width:80ch}
+#app #workview-results .hl415-plan-body pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;font-size:12px;background:#101c23;border:1px solid #293d46;border-radius:6px;padding:10px}
 #app .task-entry {
     display: flex;
     flex-direction: column;
@@ -592,29 +755,8 @@
     display: flex;
 }
 
-/* ---- Work workspace scaffolding: heading + subnav fixed, outlet fills ----
-   The Work workspace is a flex column of fixed chrome and one visible
-   panel. Each panel scrolls ONLY its own content (UUX-004F): the page
-   itself does not scroll under Work. */
-#app #workspace-work {
-    height: 100%;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-#app #workspace-work .workspace-heading {
-    flex: 0 0 auto;
-    margin-bottom: 8px;
-}
-#app #workspace-work .work-subnav {
-    flex: 0 0 auto;
-    margin-bottom: 12px;
-}
-#app #workview-outlet {
-    flex: 1 1 auto;
-    min-height: 0;
-}
+/* Scaffolding for the Work shell (heading / subnav / outlet flex) lives in
+   the single §2/§3 shell block near the top of this file. */
 
 /* Global Work panels (Overview / Discoveries / Goals / Plans / Builds /
    Reviews / Results) scroll their own content as a single column of cards. */
@@ -865,15 +1007,16 @@
 /* Work subnav active state already styled in unified-layout.css */
 /* .work-subnav button.active { background: #1b3542; border-color: #2f6f57; color: #eef6f0; } */
 
-/* Workspace heading for Work */
-#app #workspace-work .workspace-heading {
-    margin-bottom: 8px;
-}
+/* Workspace heading for Work (§3: one title bar, 60px, no uppercase) */
 #app #workspace-work .workspace-heading h2 {
-    color: #e1d6bc;
+    color: #E4EDF2;
+    font-size: 18px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
 }
 #app #workspace-work .workspace-heading p.hint {
-    color: #7f9aa0;
+    color: #758B95;
 }
 #app .activity-entry {
     border: 1px solid #224346;
@@ -1412,34 +1555,8 @@
 #app .task-action--secondary:hover { background: #172a32; }
 
 
-/* HERMESHA-UUX-004-SCROLL-FIX */
-/* The Work controller restores #workview-outlet.scrollTop. Give that
-   element a constrained height and its own vertical scrolling area. */
-#app #workspace-work {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-}
-#app #workspace-work > .workspace-heading,
-#app #workspace-work > #work-subnav {
-    flex: 0 0 auto;
-}
-#app #workspace-work > #workview-outlet {
-    flex: 1 1 auto;
-    min-height: 0;
-    min-width: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior-y: contain;
-    scrollbar-width: thin;
-}
-#app #workview-outlet > .workview-panel:not([hidden]) {
-    height: auto;
-    max-height: none;
-    overflow: visible;
-}
+/* Scroll containment for the Work shell lives in the single §2/§3 shell
+   block near the top of this file (the outlet owns the page scroll). */
 
 /* ===== HL-AUTO-001 Phase 6: Projects portfolio ===== */
 .portfolio-card { border: 1px solid var(--border, #333); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
@@ -1451,6 +1568,49 @@
 .milestone-blocked, .milestone-failed { border-left-color: #a33; }
 .portfolio-proposal { border: 1px dashed var(--border, #555); border-radius: 6px; padding: .5rem .7rem; margin: .4rem 0; }
 #portfolio-detail { margin-top: .6rem; }
+
+/* ===== §4 Overview dashboard (redesign) ===== */
+#app .overview-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(120px, 1fr));
+    gap: 10px;
+    margin: 0 0 6px;
+}
+#app .ov-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border: 1px solid #293D46;
+    border-radius: 8px;
+    background: #101C23;
+    cursor: pointer;
+    text-align: left;
+}
+#app .ov-metric:hover { border-color: #3d6b5e; }
+#app .ov-metric strong { font-size: 20px; color: #E4EDF2; }
+#app .ov-metric span { font-size: 11px; color: #758B95; }
+#app #workview-overview .outcome-link { cursor: pointer; }
+#app #workview-overview .outcome-link:hover { color: #CFF3F7; }
+/* Compact refresh control (§15: no full-width refresh slabs). */
+#app #workview-overview #portfolio-refresh {
+    width: auto;
+    align-self: flex-start;
+    margin: 6px 0;
+    padding: 6px 12px;
+    border: 1px solid #293D46;
+    border-radius: 6px;
+    background: #14262D;
+    color: #A8E7D5;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+#app #workview-overview #portfolio-refresh:hover { border-color: #3d6b5e; background: #172a32; }
+@media (max-width: 1100px) {
+    #app .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 /* ===== HL-WORK-001 M2: registered projects ===== */
 #registered-projects { margin-bottom: 1rem; }
 #registered-projects h3 { margin: .2rem 0 .3rem; }
@@ -2106,5 +2266,29 @@
 @media (max-width: 720px) {
     .world-composer { flex-wrap: wrap; }
     .world-composer input { flex-basis: 100%; }
+}
+
+/* §2 responsive: below 1100px the Work sidebar becomes a horizontal wrap
+   row above the main column, so Tasks' stacked columns keep their width. */
+@media (max-width: 1100px) {
+    #app #workspace-work {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+    #app #work-sidebar {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        border-right: 0;
+        border-bottom: 1px solid #293D46;
+        padding: 8px 12px;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+    #app .work-sidebar-title { padding: 0 8px 0 0; }
+    #app #work-subnav { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+    #app .work-nav-group { margin: 0 8px 0 4px; }
+    #app #work-subnav button { width: auto; }
+    #app #work-sidebar-foot { margin: 0 0 0 auto; border-top: 0; padding: 8px 4px; }
 }
 

@@ -35,7 +35,10 @@ class Store:
 
     def tasks(self):
         with self.lock:
-            return [dict(r) for r in self.connection.execute('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 100')]
+            # §11: Results is an outcomes LIBRARY — it must reach durable
+            # outcomes, not just the newest hundred executions. 500 rows
+            # covers the store today with headroom; revisit at scale.
+            return [dict(r) for r in self.connection.execute('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 500')]
 
     def update_task(self, ident, state, **fields):
         allowed = {k:v for k,v in fields.items() if k in {'result','error','session_id'}}

@@ -143,6 +143,10 @@ export function clearSelection(view: WorkView) {
 function render() {
     const { panel, body } = panelElements();
     if (!panel || !body) return;
+    // The ASIDE owns the grid column: it must collapse when nothing inside it
+    // shows, or an empty 348px strip obstructs the workspace (redesign §1/§3).
+    const aside = $('contextual-panel');
+    const syncAside = () => { if (aside) aside.hidden = panel.hidden; };
     const ctxHome = $('ctx-home');
     const ws = getCurrentWorkspace();
     const onWorld = ws === 'home';
@@ -160,9 +164,15 @@ function render() {
     // The inspector serves Work views and, since P2, Home/World room picks.
     if (!onWorld && ws !== 'work') {
         panel.hidden = true;
+        // No home blocks and no live chat dock live in the aside on this
+        // workspace — an empty strip would just obstruct the view.
+        if (aside) aside.hidden = true;
         return;
     }
     if (onWorld) {
+        // Home blocks (persona, rooms, overview) live in the aside — it never
+        // collapses here, even when no room is picked.
+        if (aside) aside.hidden = false;
         // Home/World: the inspector only appears once a room or resident is
         // selected. Room selections persist under the home scope key.
         if (!roomSel) {
@@ -170,13 +180,24 @@ function render() {
             return;
         }
         panel.hidden = false;
-        body.replaceChildren();
+        // Build the card off-DOM and swap it in only when its markup changed. This
+        // runs on every run event; rebuilding an identical card churns the DOM and
+        // drops the reader's scroll and hover state.
         const renderer = kindRenderers.get(roomSel.kind);
-        if (renderer) renderer(roomSel, body);
+        const next = document.createElement('div');
+        if (renderer) renderer(roomSel, next);
+        if (next.innerHTML !== body.innerHTML) body.replaceChildren(...Array.from(next.childNodes));
         return;
     }
+    // WORK views: the aside shows only when the inspector block shows.
+    syncAside();
     const view = getCurrentWorkView();
-    const sel = getValidSelection(view);
+    // Work views honour BOTH selection stores: navigation-state's per-view
+    // selection AND the inspector-owned selection set by module-local rows
+    // (goal/discovery/resident rows). A fit keeps the ring; a stale one is
+    // dropped and the view's summary shows instead.
+    const owned = inspectorSelection && viewAccepts(view, inspectorSelection as Selection) ? inspectorSelection : null;
+    const sel = getValidSelection(view) ?? owned;
     if (sel) {
         panel.hidden = false;
         body.replaceChildren();
@@ -192,6 +213,7 @@ function render() {
             p.textContent = `Selected ${sel.kind}: ${sel.id}`;
             body.append(h, p);
         }
+        syncAside();
         return;
     }
     // No selection: show a real summary only when the view provides one.
@@ -213,9 +235,11 @@ function render() {
             chips.textContent = summary.chips.map(c => `${c.count} ${c.label}`).join(' · ');
             body.append(chips);
         }
+        syncAside();
         return;
     }
     panel.hidden = true;
+    syncAside();
 }
 
 // HA-032 (spec §3.2): the resident card — role/title, active operation, the

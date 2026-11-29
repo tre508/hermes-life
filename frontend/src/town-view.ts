@@ -495,6 +495,14 @@ function renderUi(): void {
   if (ui.motion.textContent !== motionLabel) ui.motion.textContent = motionLabel;
   ui.motion.setAttribute('aria-pressed', String(!motion));
 
+  // Rebuild the rows only when their content changed: this runs on every event, and
+  // rebuilding identical rows is pure DOM churn.
+  const rowsSig = JSON.stringify([
+    ROLES.map(r => [town.residents[r].name, town.residents[r].state, town.residents[r].label, ROSTER[r].title]),
+    town.unknownEvents, motion,
+  ]);
+  if (ui.rows.dataset.sig !== rowsSig) {
+  ui.rows.dataset.sig = rowsSig;
   ui.rows.replaceChildren();
   for (const role of ROLES) {
     const resident = town.residents[role];
@@ -513,6 +521,7 @@ function renderUi(): void {
     note.className = 'town-row town-row-unknown';
     note.textContent = `Unmapped events (no area is animated for these): ${town.unknownEvents.join(', ')}`;
     ui.rows.append(note);
+  }
   }
   if (!motion) ui.board.open = true;
 

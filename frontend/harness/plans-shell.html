@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hermes Life — Hermesha Command Centre</title>
+    <link rel="stylesheet" href="/src/gate.css" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/unified-layout.css" />
+    <link rel="stylesheet" href="/src/work-records.css" />
+    <link rel="stylesheet" href="/src/command-centre.css" />
+    <link rel="stylesheet" href="/src/knowledge-workspace.css" />
+</head>
+<body>
+<div id="app" class="layout-workspace">
+
+    <!-- ===================== Region A: persistent header ===================== -->
+    <header class="topbar">
+        <div class="brand">
+            <h1>HERMES LIFE <span class="pill">AI OPERATIONS LAB / 0.4.0</span></h1>
+            <p>Single operations facility</p>
+        </div>
+        <div class="hc-header-centre" aria-label="Command centre">Hermesha Command Centre</div>
+        <div class="hc-header-actions">
+            <div class="hc-search" role="search">
+                <input id="global-search-input" type="search" autocomplete="off" spellcheck="false"
+                       placeholder="Search everything…  ( / )" aria-label="Search everything"
+                       aria-expanded="false" aria-controls="global-search-results" />
+                <div id="global-search-results" class="global-search-results" role="listbox" hidden></div>
+            </div>
+            <button id="header-chat-open" type="button" class="header-chat-btn" title="Open Hermes conversation">Chat ✦</button>
+            <button id="header-project-open" type="button" class="header-chat-btn" title="Open the project workspace — browse, open and edit files">Project ⬒</button>
+            <span id="attention-badge" hidden title="Items awaiting your decision"></span>
+            <button id="topbar-logout" type="button" class="header-chat-btn" title="Log out — return to the entrance gate">Logout</button>
+            <button id="topbar-passkey" type="button" class="header-chat-btn" title="Register a passkey on this device for passwordless unlock" hidden>🔑 Passkey</button>
+        </div>
+    </header>
+
+    <!-- ---------- Region B: primary navigation — one top row (HL-UI-PLAN-001 §4.1) ----------
+         Experience / Operations / Intelligence captions stay as labels. Chat and
+         Projects are PEERS grouped in one segmented control (neither nested in the
+         other). The eight physical rooms fold into a menu; Settings is a destination. -->
+    <nav id="primary-nav" aria-label="Command centre navigation">
+        <span class="hc-nav-caption">Experience</span>
+        <div class="hc-segment" role="group" aria-label="Chat and Projects">
+            <button data-workspace="conversations" type="button" aria-pressed="false">◉ Chat</button>
+            <button data-workspace="projects" type="button" aria-pressed="false">⬒ Projects</button>
+        </div>
+        <button data-workspace="home" type="button" aria-pressed="false">◇ Home</button>
+        <span class="hc-nav-caption">Operations</span>
+        <button data-workspace="work" data-hc-workview="tasks" type="button" aria-pressed="false">▤ Work</button>
+        <button data-workspace="activity" type="button" aria-pressed="false">◷ Activity</button>
+        <span class="hc-nav-caption">Intelligence</span>
+        <button data-workspace="knowledge" type="button" aria-pressed="false">◈ Knowledge</button>
+        <button data-workspace="research" type="button" aria-pressed="false">⚗ Research</button>
+        <details class="hc-rooms-menu">
+            <summary class="hc-rooms-toggle">Eight rooms · shared map ▾</summary>
+            <div class="hc-rooms-list">
+                <button class="hc-room-link" data-workspace="home" data-hc-room="director" type="button">Director Office</button>
+                <button class="hc-room-link" data-workspace="home" data-hc-room="research" type="button">Research Station</button>
+                <button class="hc-room-link" data-workspace="home" data-hc-room="review" type="button">Review Station</button>
+                <button class="hc-room-link" data-workspace="home" data-hc-room="control" type="button">Control Room</button>
+                <button class="hc-room-link" data-workspace="home" data-hc-room="dev" type="button">Dev Station</button>
+                <button class="hc-room-link" data-workspace="home" data-hc-room="lab" type="button">Lab</button>
+                <button class="hc-room-link" data-workspace="home" data-hc-room="archive" type="button">Archive</button>
+                <button class="hc-room-link" data-workspace="home" data-hc-room="break" type="button">Break Room</button>
+            </div>
+        </details>
+        <button data-workspace="settings" type="button" aria-pressed="false">⚙ Settings</button>
+    </nav>
+
+    <!-- ===================== Region D: authoritative status strip =====================
+         Spec §2: 32–40px bottom strip — authoritative running count, latest
+         event, direct Activity link. IDs inside #global-status are unchanged
+         so every existing style/JS consumer keeps working. -->
+    <footer id="status-strip" role="contentinfo">
+        <div id="global-status" role="status" aria-live="polite">
+            <span id="connection-status" data-state="connecting">Connection: Connecting</span>
+            <span id="execution-status" data-state="idle">Execution: idle</span>
+            <span id="status-running-count" data-state="none">0 running</span>
+            <span id="status-latest-event"></span>
+            <span id="data-freshness-status"></span>
+        </div>
+        <!-- The World's operational status (spec §5): one strip at the bottom of
+             the app, not a block wedged between the canvas and the composer. -->
+        <div id="status-world" class="status-world"></div>
+        <!-- IDE workspace state (spec phase 2 §9): the workspace row is NOT a second
+             status bar — its chips render into this single app-wide strip. -->
+        <div id="status-ide-slot" class="status-ide-slot"></div>
+        <div class="status-strip-actions">
+            <button id="status-open-activity" type="button" title="Open the full Activity timeline">Activity</button>
+            <button id="hc-sync" type="button" class="header-chat-btn" title="Reload synchronized status">Sync</button>
+        </div>
+    </footer>
+
+    <!-- Inspector affordances (spec §2: inspector 320–380px, resizable, collapsible) -->
+    <div id="inspector-grip" title="Drag to resize the inspector"></div>
+    <button id="ctx-collapse" type="button" title="Collapse the inspector panel" aria-pressed="false">»</button>
+
+    <!-- Deep-link shims: the phase modules call openTab('Planning'|'Build') and
+         use [data-tab="build"] to jump into a view; without the old tab bar these
+         would silently no-op, so the clicks land here and route into the Work
+         workspace. Hidden from sight and from the accessibility tree. -->
+    <div id="nav-shims" aria-hidden="true" style="display:none">
+        <button type="button" data-shim="build"></button>
+    </div>
+
+    <!-- ===================== Region C: main workspace ===================== -->
+    <aside id="home-conversation-host" class="home-conversation-host" aria-label="Live conversation" hidden>
+        <header class="home-conversation-head">
+            <strong>Live conversation</strong>
+            <span id="home-conversation-state" class="home-conversation-state">Live</span>
+            <button id="home-conv-minimize" type="button" title="Hide the conversation; the session keeps running">Minimize</button>
+            <button id="home-conv-open-chat" type="button" title="Open this conversation in the Chat workspace">Open in Chat</button>
+            <button id="home-conv-finish" type="button" title="Release the Home slot; the conversation stays in Chat history">Finish</button>
+        </header>
+        <div id="home-conversation-body" class="home-conversation-body"></div>
+    </aside>
+    <main id="main-workspace">
+
+        <!-- ---------- HOME · the living command centre (G5: world + overview merged) ---------- -->
+        <section id="workspace-home" class="workspace-view" data-layout="world">
+            <header class="workspace-heading">
+                <div>
+                    <h2>Hermesha Command Centre <small>Eight shared rooms</small></h2>
+                    <p>Click a resident or workstation for details.</p>
+                </div>
+            </header>
+            <div class="world-wrap home-world">
+                <div id="game"></div>
+                <div id="world-controls" class="world-controls" role="toolbar" aria-label="World view controls">
+                    <button id="world-overview" type="button" title="Reset the camera to the whole facility">Overview</button>
+                    <button id="world-focus" type="button" disabled title="Select a room first">Focus room</button>
+                    <button id="world-fullscreen" type="button" aria-pressed="false" title="Show the world full screen">Fullscreen</button>
+                </div>
+                <section id="world-room-panel" class="world-room-panel" hidden aria-live="polite">
+                    <div class="world-room-heading">
+                        <strong id="world-room-title">Room</strong>
+                        <button id="world-room-close" type="button" aria-label="Close room details">×</button>
+                    </div>
+                    <p id="world-room-description"></p>
+                    <button id="world-room-open" type="button">Open room workspace</button>
+                </section>
+            </div>
+            <!-- Spec §5/§6: the conversation is integral to the World. ONE composer
+                 bar bound to the canonical thread — Send uses the chat's own send
+                 path (no second chat instance); Attach/Workspace open the real
+                 controls in the conversation panel. -->
+            <form id="world-composer" class="world-composer" autocomplete="off">
+                <input id="world-composer-input" type="text" placeholder="Ask Hermesha anything…"
+                       aria-label="Ask Hermesha anything" />
+                <button id="world-composer-attach" type="button" title="Attach files in the conversation panel">＋ Attach</button>
+                <button id="world-composer-workspace" type="button" title="Choose the working directory in the conversation panel">Workspace ▾</button>
+                <button id="world-composer-resume" type="button" hidden title="Show the live conversation again">Resume</button>
+                <button id="world-composer-new" type="button" title="Start a new conversation on the next message">＋ New</button>
+                <button id="world-composer-send" type="submit" title="Send to Hermes">Send ➤</button>
+                <button id="world-composer-stop" type="button" hidden title="Stop the running task">■ Stop</button>
+            </form>
+            <p id="world-composer-status" class="world-composer-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <!-- ---------- WORK · task-centric lifecycle + management ---------- -->
+        <section id="workspace-work" class="workspace-view" data-layout="workspace" hidden>
+            <!-- §2/§3 shared Work shell: one vertical, grouped sidebar +
+                 one edge-to-edge main column (header / toolbar / outlet).
+                 The workspace itself is the container — no nested dashboard
+                 boxes around the panels. -->
+            <aside id="work-sidebar">
+                <div class="work-sidebar-title">Work</div>
+                <nav id="work-subnav" aria-label="Work views">
+                    <button type="button" data-workview="overview">Overview</button>
+                    <button type="button" data-workview="portfolio">Project Portfolio</button>
+                    <div class="work-nav-group" role="presentation">Intelligence</div>
+                    <button type="button" data-workview="discoveries">Discoveries</button>
+                    <div class="work-nav-group" role="presentation">Planning</div>
+                    <button type="button" data-workview="goals">Goals</button>
+                    <button type="button" data-workview="plans">Plans</button>
+                    <div class="work-nav-group" role="presentation">Execution</div>
+                    <button type="button" data-workview="tasks" class="active" aria-pressed="true">Tasks</button>
+                    <button type="button" data-workview="builds">Builds</button>
+                    <div class="work-nav-group" role="presentation">Outcomes</div>
+                    <button type="button" data-workview="reviews">Reviews</button>
+                    <button type="button" data-workview="results">Results</button>
+                </nav>
+                <button id="work-sidebar-foot" type="button" title="Open Goals — scheduler and autonomy controls">Autonomy & scheduler →</button>
+            </aside>
+
+            <div id="work-main">
+                <header class="workspace-heading" id="work-header">
+                    <div>
+                        <h2 id="work-heading">Tasks</h2>
+                        <p id="work-subheading" class="hint">Pick a task to open its thread, composer, and context</p>
+                    </div>
+                    <div id="work-header-actions" class="work-header-actions"></div>
+                </header>
+
+                <!-- §3 shared filter toolbar: 40–44px contextual row. Empty
+                     until a view populates it (phase 4); hidden while empty. -->
+                <div id="work-toolbar" class="work-toolbar" hidden></div>
+
+                <!-- Work subview panels: only one visible at a time -->
+                <div id="workview-outlet">
+
+                        <!-- TASKS: 3-column layout (list | detail+thread+composer | context) -->
+                        <section id="workview-tasks" class="workview-panel" data-workview="tasks">
+                            <div class="work-grid">
+                                <div class="work-list">
+                                    <div id="task-list-container">
+                                        <p class="hint"><span id="work-task-count"></span></p>
+                                        <div id="task-list"></div>
+                                    </div>
+                                </div>
+
+                                <div class="work-center">
+                                    <div id="task-detail-container" hidden>
+                                        <!-- task detail / thread / composer injected by work-workspace.ts -->
+                                    </div>
+                                    <div id="task-center-empty" class="work-center__empty">
+                                        <p class="hint">Pick a task on the left.<br/>Each item groups every message, action, and result you've shared with Hermes about it.</p>
+                                    </div>
+                                </div>
+
+                                <div id="task-context" class="work-context">
+                                    <p class="hint">Select a task to see its workflow context.</p>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- DISCOVERIES: global discovery dashboard (phase41301-rework mounts here) -->
+                        <section id="workview-discoveries" class="workview-panel" data-workview="discoveries" hidden>
+                            <div id="discovery-section">
+                                <h2>Independent discovery</h2>
+                                <button id="discovery-scan" type="button">Scan worker projects</button>
+                                <button id="discovery-refresh" type="button">Refresh</button>
+                                <p class="hint">Read-only TODO/FIXME scan of the coding worker's project checkouts. Review proposals before they enter the autonomous queue.</p>
+                                <p id="discovery-status" role="status"></p>
+                                <div id="discovery-list"></div>
+                            </div>
+                            <section id="decision-section">
+                                <h2>Independent decisions</h2>
+                                <div class="kv">Discovery loop <strong id="decision-state">—</strong></div>
+                                <label>Scan interval (seconds) <input id="decision-scan-interval" max="86400" min="60" type="number" value="3600" /></label>
+                                <button id="decision-toggle" type="button">Enable scheduled discovery</button>
+                                <button id="decision-scan" type="button">Run decision now</button>
+                                <p id="decision-feedback" role="status"></p>
+                                <h3>Curiosity queue</h3>
+                                <div id="curiosity-list"></div>
+                            </section>
+                        </section>
+
+                        <!-- GOALS: global autonomy & goals (phase41302-workflow mounts here) -->
+                        <section id="workview-goals" class="workview-panel" data-workview="goals" hidden>
+                            <section id="autonomy-section">
+                                <h2>Autonomous goals</h2>
+                                <div class="kv">Scheduler <strong id="autonomy-status">—</strong></div>
+                                <div class="autonomy-actions">
+                                    <button id="autonomy-toggle" type="button">Enable autonomy</button>
+                                    <button id="goals-refresh" type="button">Refresh</button>
+                                </div>
+                                <p class="hint">Disabled by default. Only executes goals added here; one at a time.</p>
+                                <form id="goal-form">
+                                    <input id="goal-title" maxlength="160" placeholder="Goal title" required />
+                                    <textarea id="goal-prompt" placeholder="Exact task Hermes should complete…" required></textarea>
+                                    <label>Priority (0–100) <input id="goal-priority" max="100" min="0" type="number" value="50" /></label>
+                                    <button type="submit">Add goal</button>
+                                </form>
+                                <p id="goal-feedback" role="status"></p>
+                                <div id="goal-list"></div>
+                            </section>
+                        </section>
+
+                        <!-- PLANS: formulation & investigation plans (phase415-review / phase41302 mount here) -->
+                        <section id="workview-plans" class="workview-panel" data-workview="plans" hidden>
+                            <section id="formulation-section">
+                                <h2>Goal formulation</h2>
+                                <p class="hint">Select a discovery and ask Hermes to formulate an evidence-backed proposal. No automatic coding. Approval creates a read-only investigation goal.</p>
+                                <button id="formulations-refresh" type="button">Refresh proposals</button>
+                                <p id="formulation-feedback" role="status"></p>
+                                <div id="formulation-list"></div>
+                            </section>
+                            <section>
+                                <h2>Investigation plans</h2>
+                                <p class="hint">Completed approved investigations can be converted into evidence-backed plans. Plans are review-only; no coding starts automatically.</p>
+                                <button id="plans-refresh" type="button">Refresh plans</button>
+                                <p id="plans-feedback" role="status"></p>
+                                <div id="plans-list"></div>
+                            </section>
+                        </section>
+
+                        <!-- BUILDS: evaluated implementation & review (phase415-review mounts here) -->
+                        <section id="workview-builds" class="workview-panel" data-workview="builds" hidden>
+                            <details class="fold" open>
+                                <summary>Evaluated implementation</summary>
+                                <section>
+                                    <h2>Evaluated implementation</h2>
+                                    <p class="hint">Approved, isolated candidate work only. No automatic merges.</p>
+                                    <button id="implementations-refresh" type="button">Refresh evaluations</button>
+                                    <p id="implementations-feedback" role="status"></p>
+                                    <div id="implementations-list"></div>
+                                </section>
+                            </details>
+                        </section>
+
+                        <!-- OVERVIEW: autonomous portfolio + registered projects (portfolio-view mounts here) -->
+                        <section id="workview-overview" class="workview-panel" data-workview="overview" hidden>
+                            <div id="overview-metrics" class="overview-metrics"></div>
+                            <div id="overview-active"></div>
+                            <!-- §4: attention, project summary, recent outcomes, autonomy control -->
+                            <div id="overview-attention"></div>
+                            <div id="overview-projects"></div>
+                            <div id="overview-outcomes"></div>
+                            <div id="overview-autonomy-row" class="overview-autonomy-row">
+                                <span id="overview-autonomy-status">—</span>
+                                <button id="overview-autonomy-toggle" type="button">Enable autonomy</button>
+                            </div>
+                            <button id="portfolio-refresh" type="button">Refresh portfolio</button>
+                            <p id="portfolio-status" role="status"></p>
+                            <div id="portfolio-proposals">
+                                <h3>Proposals awaiting decision</h3>
+                            </div>
+                            <div id="portfolio-list"></div>
+                            <div id="portfolio-detail"></div>
+                            <section>
+                                <h3>Ranked opportunities</h3>
+                                <div id="portfolio-opportunities"></div>
+                            </section>
+                            <section>
+                                <h3>Recent outcome records</h3>
+                                <div id="portfolio-experiences"></div>
+                            </section>
+                        </section>
+
+                        <!-- PORTFOLIO: strategic project management (§2/§12).
+                             Registered projects and registration live here as
+                             their own destination; ids are unchanged so
+                             portfolio-view's renderer follows. -->
+                        <section id="workview-portfolio" class="workview-panel" data-workview="portfolio" hidden>
+                            <!-- §12: the unified portfolio table + detail (portfolio-view.ts). -->
+                            <div id="portfolio-panel"></div>
+                            <!-- Legacy registered-projects block: kept CONNECTED (its rows and the
+                                 change-set detail region still render into it) but visually retired —
+                                 the §12 table above shows the same records with their actions. -->
+                            <div id="registered-projects" hidden>
+                                <h3>Registered projects</h3>
+                                <p class="hint">Every repository registered with Hermes Life, autonomous activity or not. Sync state and actions act on the backend directly; changes are reviewable as diffs before anything is applied.</p>
+                                <div id="registered-list"></div>
+                                <details id="registered-register">
+                                    <summary>Register a project…</summary>
+                                    <form id="registered-form">
+                                        <label>Name <input id="registered-name" name="name" required minlength="2" maxlength="48" pattern="[a-z][a-z0-9-]{1,47}" autocomplete="off"></label>
+                                        <label>Host repository path <input id="registered-host-path" name="host_path" required autocomplete="off" spellcheck="false"></label>
+                                        <label>Spec path (optional, inside the repository) <input id="registered-spec-path" name="spec_path" autocomplete="off" spellcheck="false"></label>
+                                        <p id="registered-error" role="alert" hidden></p>
+                                        <button id="registered-submit" type="submit">Register project</button>
+                                    </form>
+                                </details>
+                            </div>
+                        </section>
+
+                        <!-- REVIEWS: candidate review queue (spec §4) -->
+                        <section id="workview-reviews" class="workview-panel" data-workview="reviews" hidden>
+                            <section id="reviews-section">
+                                <h2>Reviews</h2>
+                                <p class="hint">Candidate runs whose independent tests passed or failed, awaiting a review decision. Open one to see its full diff and evidence in Builds.</p>
+                                <button id="reviews-refresh" type="button">Refresh reviews</button>
+                                <p id="reviews-status" role="status"></p>
+                                <div id="reviews-list"></div>
+                            </section>
+                        </section>
+
+                        <!-- RESULTS: integrated response & evidence (spec §4/§13).
+                             The response UI moved here from the standalone Results
+                             workspace; ids are unchanged so its renderer follows. -->
+                        <section id="workview-results" class="workview-panel" data-workview="results" hidden>
+                            <div id="results-library"></div>
+                            <section aria-label="Agent response workspace" id="response-workspace">
+                                <div id="response-chain"></div>
+                                <div class="response-top">
+                                    <div>
+                                        <h2>Response &amp; Evidence</h2>
+                                        <div class="response-meta">
+                                            <span id="response-source">Latest agent activity</span>
+                                            <span>Status <strong id="response-status">No task selected</strong></span>
+                                            <span>Task <strong id="response-id">—</strong></span>
+                                        </div>
+                                    </div>
+                                    <div class="response-actions">
+                                        <button aria-pressed="true" id="response-follow" type="button">Following live</button>
+                                        <button id="response-copy" type="button">Copy answer</button>
+                                    </div>
+                                </div>
+                                <div aria-label="Response content" class="response-tabs" role="tablist">
+                                    <button aria-selected="true" class="response-tab active" data-response-tab="answer" role="tab" type="button">Answer</button>
+                                    <button aria-selected="false" class="response-tab" data-response-tab="tools" role="tab" type="button">Tool activity (<span id="tool-count">0</span>)</button>
+                                    <button aria-selected="false" class="response-tab" data-response-tab="history" role="tab" type="button">History</button>
+                                </div>
+                                <div hidden id="response-error" role="alert"></div>
+                                <div class="response-pane" id="response-answer-panel" role="tabpanel">
+                                    <div class="format-switch">
+                                        <label><input id="response-raw-toggle" type="checkbox" /> Show raw text</label>
+                                    </div>
+                                    <article aria-live="polite" class="response-rich" id="response-rich"><p>Open a task to view its answer and evidence.</p></article>
+                                    <pre class="response-raw" hidden id="response-text"></pre>
+                                </div>
+                                <div class="response-pane" hidden id="response-tools-panel" role="tabpanel">
+                                    <div id="tool-events"></div>
+                                </div>
+                                <div class="response-pane" hidden id="response-history-panel" role="tabpanel">
+                                    <button id="refresh-history" type="button">Refresh history</button>
+                                    <div id="task-history"></div>
+                                </div>
+                            </section>
+                        </section>
+
+                    </div>
+                <!-- /#workview-outlet -->
+                </div>
+                <!-- /#work-main -->
+        </section>
+
+        <!-- ===================== ATTENTION CENTER · items awaiting your decision =====================
+         One aggregate over the SAME work records Work uses: proposed plans,
+         candidates awaiting review, blocked/failed runs, pending memory
+         reviews. No queued intent is ever presented as success (spec §4). -->
+    <section id="workspace-attention" class="workspace-view" data-layout="focus" hidden>
+        <header class="workspace-heading">
+            <div>
+                <h2>Attention <small>items awaiting your decision</small></h2>
+                <p>Everything here is blocked on a human authority boundary — nothing is running on hope.</p>
+            </div>
+        </header>
+        <div id="attention-list" class="attention-list"></div>
+    </section>
+
+    <!-- ===================== CHAT WORKSPACE · the conversational interface =====================
+         Chat and Projects are two EQUAL, independent primary views (user brief
+         hermashauigoalexplained.md): neither is nested inside the other, neither
+         requires the other to be open, and they share only infrastructure —
+         filesystem, execution state and file-change events — never presentation.
+         Projects is its own top-level workspace, below. -->
+    <section id="workspace-conversations" class="workspace-view" data-layout="focus" hidden>
+        <div id="chat-focus-host" class="chat-focus-host"></div>
+    </section>
+
+    <!-- ===================== PROJECT WORKSPACE · the IDE =====================
+         A VS Code-style environment for files, directories and registered
+         workspaces. Runs WITHOUT an active conversation, fills the whole main
+         stage beneath the shared navigation, and has no enclosing Conversations
+         container or heading. -->
+    <section id="workspace-projects" class="workspace-view" data-layout="focus" hidden>
+        <section id="project-focus-host" class="hc415-project-host" role="region" aria-label="Project workspace"></section>
+    </section>
+
+    <!-- ===================== SETTINGS · shell (HL-UI-PLAN-001 G4) =====================
+         Reachable top-level destination. Its contents are scoped in a follow-up;
+         this section says so rather than inventing settings. -->
+    <section id="workspace-settings" class="workspace-view" data-layout="focus" hidden>
+        <header class="workspace-heading">
+            <div>
+                <h2>Settings <small>workspace preferences</small></h2>
+                <p>Settings contents are scoped in a follow-up. Account actions stay in the top bar: Logout and Passkey.</p>
+            </div>
+        </header>
+    </section>
+
+    <!-- ===================== RESEARCH · session with sources, findings, questions =====================
+         Spec §4 Research: one session surface with thread, sources,
+         claims/findings, open questions and note links. Data comes only from
+         real endpoints — /api/library/* (sources), /api/discoveries (findings),
+         /api/curiosity (open questions), /api/memory/* (vault note links).
+         Promotion to durable knowledge is an explicit action (POST /memory/notes),
+         never an automatic side effect (spec §5 source-of-truth boundaries). -->
+    <section id="workspace-research" class="workspace-view" data-layout="focus" hidden>
+        <header class="workspace-heading">
+            <div>
+                <h2>Research <small>sources, findings, open questions</small></h2>
+                <p>Every fact traces to a registered source, a discovery record or a vault note — nothing here is invented.</p>
+            </div>
+        </header>
+        <form id="research-session-form" class="research-session" role="search">
+            <label for="research-query" class="sr-only">Research topic or question</label>
+            <input id="research-query" type="search" placeholder="Research topic — search sources, findings, questions and vault notes…" autocomplete="off" />
+            <button type="submit">Search</button>
+        </form>
+        <div id="research-status" role="status" aria-live="polite"></div>
+        <div class="research-columns">
+            <section class="research-col">
+                <h3>Sources &amp; matched facts</h3>
+                <div id="research-sources"></div>
+            </section>
+            <section class="research-col">
+                <h3>Findings (discoveries)</h3>
+                <div id="research-findings"></div>
+            </section>
+            <section class="research-col">
+                <h3>Open questions</h3>
+                <div id="research-questions"></div>
+            </section>
+            <section class="research-col">
+                <h3>Vault note links</h3>
+                <div id="research-notes"></div>
+            </section>
+        </div>
+    </section>
+
+    <!-- ---------- KNOWLEDGE DECK · indexed research reference library ---------- -->
+        <section id="workspace-knowledge" class="workspace-view" data-layout="focus" hidden>
+            <header class="knowledge-header">
+                <div>
+                    <h2>Knowledge Deck</h2>
+                    <p>Browse and search indexed references available to Hermes. Separate from Discover and Memory.</p>
+                </div>
+                <button id="knowledge-refresh" type="button">Refresh sources</button>
+            </header>
+            <form id="knowledge-search-form" class="knowledge-search" role="search">
+                <label for="knowledge-query" class="sr-only">Search indexed knowledge</label>
+                <input id="knowledge-query" type="search" placeholder="Search indexed document text…" autocomplete="off" />
+                <button type="submit">Search</button>
+                <button id="knowledge-clear" type="button">Clear</button>
+            </form>
+            <p id="knowledge-status" role="status" aria-live="polite">Open Knowledge Deck to load registered sources.</p>
+            <div class="knowledge-grid">
+                <div class="knowledge-panel knowledge-panel--sources">
+                    <h3>Registered sources</h3>
+                    <p id="knowledge-source-count" class="knowledge-note"></p>
+                    <div id="knowledge-source-list"></div>
+                </div>
+                <div class="knowledge-panel knowledge-panel--results">
+                    <h3 id="knowledge-results-title">Indexed content search</h3>
+                    <div id="knowledge-results"></div>
+                </div>
+                <div class="knowledge-panel knowledge-panel--detail">
+                    <h3>Source details</h3>
+                    <div id="knowledge-detail"><p class="knowledge-empty">Select a source or search result.</p></div>
+                </div>
+            </div>
+
+            <!-- ===== P4: Obsidian vault (memory service) — health, search, note detail =====
+                 Same Knowledge context, one store: the vault behind the /memory API.
+                 Sync status is shown only after the service verifies real files (spec §6). -->
+            <div id="vault-memory-block" class="knowledge-vault">
+                <header class="knowledge-vault-head">
+                    <h3>Obsidian vault <small>memory service</small></h3>
+                    <div id="vault-health" role="status" aria-live="polite">Checking vault health…</div>
+                </header>
+                <form id="vault-search-form" class="knowledge-search" role="search">
+                    <label for="vault-query" class="sr-only">Search the Obsidian vault</label>
+                    <input id="vault-query" type="search" placeholder="Search vault notes…" autocomplete="off" />
+                    <button type="submit">Search vault</button>
+                </form>
+                <div id="vault-results" class="knowledge-panel knowledge-panel--results"></div>
+            </div>
+
+            <!-- ===== Episodic memories (hermeshaobsidianexpansion.md §6A.2/§6A.10) ===== -->
+            <div id="episodic-memory-block" class="knowledge-vault">
+                <header class="knowledge-vault-head">
+                    <h3>Episodic memory <small>significant experiences</small></h3>
+                    <div id="episodic-health" role="status" aria-live="polite">Loading…</div>
+                </header>
+                <div class="memory-filter-bar">
+                    <select id="episodic-kind-filter" aria-label="Filter by kind">
+                        <option value="">All kinds</option>
+                        <option value="significant_conversation">Significant conversations</option>
+                        <option value="shared_discovery">Shared discoveries</option>
+                        <option value="milestone">Milestones</option>
+                        <option value="unfinished_discussion">Unfinished discussions</option>
+                        <option value="lesson_learned">Lessons learned</option>
+                        <option value="humorous_exchange">Humorous exchanges</option>
+                        <option value="important_decision">Important decisions</option>
+                    </select>
+                    <button id="episodic-refresh" type="button">Refresh</button>
+                </div>
+                <div id="episodic-list" class="knowledge-panel knowledge-panel--results"></div>
+            </div>
+
+            <!-- ===== Relational memory (hermeshaobsidianexpansion.md §6A.2/§6A.10) ===== -->
+            <div id="relational-memory-block" class="knowledge-vault">
+                <header class="knowledge-vault-head">
+                    <h3>Relational memory <small>conversational patterns &amp; shared references</small></h3>
+                    <div id="relational-health" role="status" aria-live="polite">Loading…</div>
+                </header>
+                <div class="memory-filter-bar">
+                    <select id="relational-category-filter" aria-label="Filter by category">
+                        <option value="">All categories</option>
+                        <option value="shared_reference">Shared references</option>
+                        <option value="conversational_dynamic">Conversational dynamics</option>
+                        <option value="collaborative_pattern">Collaborative patterns</option>
+                        <option value="evolving_understanding">Evolving understanding</option>
+                        <option value="shared_humour">Shared humour</option>
+                        <option value="recurring_theme">Recurring themes</option>
+                    </select>
+                    <button id="relational-refresh" type="button">Refresh</button>
+                </div>
+                <div id="relational-list" class="knowledge-panel knowledge-panel--results"></div>
+            </div>
+
+            <!-- ===== Consolidation status (hermeshaobsidianexpansion.md §6A.6) ===== -->
+            <div id="consolidation-block" class="knowledge-vault">
+                <header class="knowledge-vault-head">
+                    <h3>Memory consolidation <small>periodic dedup &amp; theme detection</small></h3>
+                    <div id="consolidation-health" role="status" aria-live="polite">Not checked yet</div>
+                </header>
+                <div class="memory-filter-bar">
+                    <button id="consolidation-run" type="button">Run now</button>
+                    <button id="consolidation-refresh" type="button">Refresh</button>
+                </div>
+                <div id="consolidation-detail" class="knowledge-panel knowledge-panel--results">
+                    <p class="knowledge-empty">Consolidation runs automatically every 6 hours. Use "Run now" to force a pass.</p>
+                </div>
+            </div>
+
+            <!-- ===== Regroup: Memory folded into Knowledge (one intelligence surface).
+                 The memory module (phase41303-memory.ts) mounts by element id, so the
+                 section moves verbatim; the old ?view=system deep link redirects here. -->
+            <div id="memory-section">
+                <h2>Learned profile &amp; memory review</h2>
+                <p class="hint">What Hermes has learned from past work, with the evidence it was drawn from. A correction here changes what future tasks are told, so every correction records who decided it and why. Retired memories stay in the record; they are never silently rewritten.</p>
+                <div class="memory-actions"><button id="memory-refresh" type="button">Refresh</button></div>
+                <p id="memory-feedback" role="status"></p>
+                <form id="memory-correct-form" hidden>
+                    <p class="memory-target" id="memory-correct-target"></p>
+                    <label>Action <select id="memory-correct-action">
+                        <option value="supersede">Replace with new wording</option>
+                        <option value="delete">Invalidate — remove with no replacement</option>
+                        <option value="merge">Merge into another memory</option>
+                    </select></label>
+                    <label id="memory-merge-label" hidden>Merge into <select id="memory-correct-merge"></select></label>
+                    <label id="memory-content-label">New wording <textarea id="memory-correct-content" maxlength="1600"></textarea></label>
+                    <label>Reason (required) <input id="memory-correct-rationale" maxlength="500" placeholder="Why this change is correct…" /></label>
+                    <label>Decided by <input id="memory-correct-actor" maxlength="120" placeholder="user" /></label>
+                    <div class="memory-form-actions">
+                        <button id="memory-correct-submit" type="submit">Apply correction</button>
+                        <button id="memory-correct-cancel" type="button">Cancel</button>
+                    </div>
+                </form>
+                <h3>Memories</h3>
+                <div id="memory-profile-list"></div>
+                <h3>Pending reviews</h3>
+                <div id="memory-review-list"></div>
+                <h3>Technical lessons</h3>
+                <div id="memory-lesson-list"></div>
+                <h3>Recent corrections</h3>
+                <div id="memory-history-list"></div>
+            </div>
+        </section>
+
+        <!-- ---------- ACTIVITY · full-width execution timeline ---------- -->
+        <section id="workspace-activity" class="workspace-view" data-layout="focus" hidden>
+            <h2>Activity · live execution</h2>
+            <p class="hint">Every observable Hermes event in chronological order. Raw event names and payloads stay visible in the fold below each entry.</p>
+            <div id="activity-timeline" class="activity-timeline" aria-live="polite"></div>
+            <details class="fold">
+                <summary>Selected room</summary>
+                <section>
+                    <p id="room-info">Click a room to inspect its function.</p>
+                </section>
+            </details>
+        </section>
+
+        <!-- ---------- RESULTS folded into Work (spec §4/§13) ----------
+             The response & evidence UI now lives in the Work "Results" subview
+             (#workview-results). The id remains so a ?view=results deep link still
+             resolves; navigation-state redirects it to Work → Results. -->
+        <section id="workspace-results" class="workspace-view" data-layout="focus" hidden></section>
+
+        <!-- ---------- SYSTEM · learned profile, memory and lessons ---------- -->
+        <!-- workspace-system retired: Memory folded into Knowledge (regroup).
+             The ?view=system deep link redirects to knowledge in navigation-state. -->
+     </main>
+
+    <!-- ===================== Region D: contextual panel ===================== -->
+    <aside id="contextual-panel">
+        <!-- Home context: compact persona + submit a task + current/recent work -->
+        <div id="ctx-overview" class="ctx-block" hidden>
+            <section class="home-recent-strip" aria-label="Recent operation">
+                <div>
+                    <p class="hrs-eyebrow">Recent activity</p>
+                    <div id="home-recent-events" class="hrs-events" aria-live="polite"></div>
+                </div>
+                <div class="hrs-current">
+                    <p class="hrs-eyebrow">Current focus</p>
+                    <div class="kv">Active <strong id="home-current-active">No active task</strong></div>
+                    <div class="kv">Recent task <strong id="home-current-recent">—</strong></div>
+                    <div class="kv">Last outcome <strong id="home-current-outcome">—</strong></div>
+                    <div class="kv">Needs you <strong id="home-current-attention">None</strong></div>
+                    <button id="home-recent-open" type="button" class="hrs-cta">Open in Work →</button>
+                    <button id="home-open-attention" type="button" class="hrs-cta">Needs your input →</button>
+                </div>
+            </section>
+        </div>
+        <div id="ctx-home" class="ctx-block">
+            <div class="hc-side-title">Hermes / Director</div>
+            <div id="hc-room-info" class="hc-room-info" hidden aria-live="polite"><strong data-hc-room-title></strong><span data-hc-room-detail></span><button id="hc-room-info-close" type="button">Close room details</button></div>
+            <section class="persona-card" id="persona-card">
+                <div class="persona-head">
+                    <div class="avatar-mark">H</div>
+                    <div><h2 id="persona-display">Hermes</h2><p id="persona-subtitle">Resident software researcher</p></div>
+                    <span class="mood" id="persona-mood">Observant</span>
+                </div>
+                <div class="persona-compact-meta">
+                    <div class="kv">Status <strong id="persona-experience">— recorded outcomes</strong></div>
+                </div>
+                <p id="persona-feedback" role="status"></p>
+                <details class="persona-profile-detail">
+                    <summary>View persona profile</summary>
+                    <div class="persona-profile">
+                        <strong>Core identity · Fixed persona</strong>
+                        <p>Sharp, direct, dependable, curious, and unfiltered. A capable friend who gets things done, investigates root causes, and follows through.</p>
+                        <p>Style: natural, casual, precise. No corporate filler or forced slang.</p>
+                        <small>Hermes builds on verified task outcomes. Its foundational character is not controlled by sliders.</small>
+                    </div>
+                </details>
+            </section>
+            <!-- Director identity (HERMESHA §5/§7): current state, focus, owning
+                 project, recent completed work, pending decisions, and the
+                 available actions. The old in-column "Current work" status block
+                 duplicated these facts and is folded in here. -->
+            <section class="director-identity" id="director-identity">
+                <h2>Hermesha — Director</h2>
+                <div class="kv">Current state <strong id="director-state">Idle</strong></div>
+                <div class="kv">Current focus <strong id="director-focus">—</strong></div>
+                <div class="kv">Associated project <strong id="director-project">—</strong></div>
+                <div class="kv">Recent completed <strong id="director-recent">—</strong></div>
+                <div class="kv">Pending decisions <strong id="director-pending">None</strong></div>
+                <div class="director-actions">
+                    <button id="director-open-conversation" type="button">Open conversation</button>
+                    <button id="director-inspect-work" type="button">Inspect current work</button>
+                    <button id="director-view-activity" type="button">View activity</button>
+                </div>
+            </section>
+            <section class="home-new-task">
+                <h2>Ask Hermesha</h2>
+                <form id="task-form">
+                    <textarea id="prompt" minlength="1" placeholder="Ask Hermesha anything…" required></textarea>
+                    <button type="submit">Send</button>
+                    <p id="task-feedback"></p>
+                </form>
+                <p class="persona-narrative" id="persona-narrative">Watching the lab for new work.</p>
+            </section>
+        </div>
+
+        <!-- Work/selection context: current selection summary -->
+        <div id="ctx-inspector" class="ctx-block" hidden>
+            <h2>Inspector</h2>
+            <div id="ctx-inspector-body"></div>
+        </div>
+
+        <!-- Chat is docked here by main.v2 (moved from the floating corner). -->
+        <div id="chat-dock" class="ctx-block" hidden>
+            <h2 class="chat-dock-title">Hermes conversation</h2>
+            <div id="chat-host"></div>
+        </div>
+    </aside>
+
+</div>
+<script>
+window.__errs=[];window.addEventListener('error',e=>window.__errs.push(String(e.message)));
+const iso=d=>new Date(Date.now()-d*86400000).toISOString();
+const PLANS=[
+ {id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',state:'proposed',project:'hermes-life-test',created_at:iso(19),task_id:'t1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',criteria:6,auto_verifiable:6,deliverable_class:'code_change',workflow:{stage:'active',status:'Plan ready',next_action:'approve_plan',reason:'a plan exists and awaits approval'},report:JSON.stringify({summary:'Investigation (read-only) of the discovery marker hermes-life-test/main.py:2 found the root cause of the missing-tests TODO. The stub has nothing importable, so pytest collects zero tests.',objective:'Establish automated test coverage.',steps:['Inspect existing behaviour','Establish test environment','Implement regression tests','Verify candidate'],acceptance_criteria:['Regression tests pass','No behaviour change'],evidence:['Discovery marker main.py:2']})},
+ {id:'p2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',state:'approved',project:'hl-demo-worker',created_at:iso(21),approved_at:iso(20),workflow:{stage:'planning',status:'Awaiting build',next_action:'start_build'},report:JSON.stringify({summary:'Root-cause investigation of the reported marker in hl-demo-worker greeter flow.',objective:'Diagnose regression.'})}
+];
+window.__calls=[];window.fetch=(input,init)=>{
+ const url=String(input);window.__calls.push(url);const method=(init&&init.method)||'GET';
+ const respond=(b,s=200)=>Promise.resolve(new Response(typeof b==='string'?b:JSON.stringify(b),{status:s,headers:{'content-type':'application/json'}}));
+ if(url.includes('/api/investigation-plans/')&&url.endsWith('/criteria'))return respond({deliverable_class:'code_change',criteria:[]});
+ if(url.includes('/api/investigation-plans/'))return respond({});
+ if(url.includes('/api/investigation-plans'))return respond(PLANS);
+ if(url.includes('/api/implementations/53e5ba91-2add-4df6-b2e8-5bdf7f0e8265/review'))return respond({run:{id:'53e5ba91-2add-4df6-b2e8-5bdf7f0e8265',plan_id:'p2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',project:'hl-demo-worker',state:'candidate_passed'},candidate:{status:'passed'},baseline:{status:'passed'},plan:{id:'p2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',acceptance_criteria:['Farewell prints once','Teardown runs']},snapshot:{changed_files:2,files:[{change:'M',path:'greeter.py'},{change:'A',path:'test_greeter.py'}],diff:'- old farewell\n+ new farewell',snapshot_sha256:'abc123'},decision:null});
+ if(url.includes('/api/implementations/53e5ba91-2add-4df6-b2e8-5bdf7f0e8265/revisions'))return respond({attempts:[],review_history:[]});
+ if(url.includes('/api/implementations/53e5ba91-2add-4df6-b2e8-5bdf7f0e8265/verification'))return respond({disposition:'verified',attempt:1,criteria:[{verdict:'passed',ordinal:1,criterion:'Farewell prints once',reason:'verified'}],checks:[{status:'passed',kind:'pytest',ordinal:1,output:'3 passed'}]});
+ if(url.includes('/api/implementations/'))return respond({});
+ if(url.includes('/api/implementations'))return respond([{id:'53e5ba91-2add-4df6-b2e8-5bdf7f0e8265',plan_id:'p2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',project:'hl-demo-worker',state:'candidate_passed',created_at:iso(21),updated_at:iso(20),baseline_json:JSON.stringify({status:'passed',exit_code:0,python:'3.12',output:'1 passed'}),candidate_json:JSON.stringify({status:'passed',exit_code:0,python:'3.12',output:'3 passed'}),response:'Implemented greeter farewell; all tests pass.'}]);
+ if(url.includes('/api/verification/settings'))return respond({auto_revision:false,max_auto_revisions:1});
+ if(url.includes('/api/workflow/status'))return respond({chains:{'g1ffffffff-ffff-ffff-ffff-ffffffffffff':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'},'t1ccccccccccccccccccccccccccccccc':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'},'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'},'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'}},discoveries:{'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'}},tasks:[],snapshot:{}});
+ if(url.includes('/api/goals'))return respond([
+   {id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',title:'Add missing test coverage',prompt:'Establish automated test coverage.',state:'pending',priority:80,created_at:iso(2),updated_at:iso(1),workflow:{stage:'active',status:'Plan ready',next_action:'approve_plan'}},
+   {id:'g2ffffffff-ffff-ffff-ffff-ffffffffffff',title:'Improve farewell method',prompt:'Complete the farewell teardown.',state:'approved',priority:50,created_at:iso(30),updated_at:iso(20),workflow:{stage:'history',status:'Accepted — not applied'}}
+ ]);
+ if(url.includes('/api/discoveries'))return respond([]);
+ if(url.includes('/api/curiosity'))return respond([]);
+ if(url.includes('/api/tasks'))return respond([
+   {id:'t1ccccccccccccccccccccccccccccccc',prompt:'@hermes-life-test Check the greeting path',state:'completed',created_at:iso(1),updated_at:iso(0.2),result:'Greeting verified. Output matches spec.\n\nSecond paragraph of the durable report for export testing.',error:null,session_id:'sess-abc',conversation_id:'cccc1111-1111-1111-1111-111111111111',workflow:{outcome_class:'investigation'}},
+   {id:'t2ccccccccccccccccccccccccccccccc',prompt:'Long-running scan of worker projects',state:'cancelled',created_at:iso(2),updated_at:iso(1.5),result:null,error:'Cancelled by user',session_id:'sess-def',conversation_id:'cccc2222-2222-2222-2222-222222222222',workflow:{outcome_class:'report'}},
+   {id:'t3ccccccccccccccccccccccccccccccc',prompt:'@hl-demo-worker Investigate flaky evaluation',state:'running',created_at:iso(0.1),updated_at:iso(0.05),result:null,error:null,session_id:'sess-ghi',conversation_id:null},
+   {id:'t4ccccccccccccccccccccccccccccccc',prompt:'Broken import in candidate',state:'failed',created_at:iso(3),updated_at:iso(2.8),result:null,error:'ImportError: greeter',session_id:'sess-jkl',conversation_id:null,workflow:{outcome_class:'implementation'}},
+ ]);
+ if(url.includes('/api/events'))return respond([
+   {task_id:'t1ccccccccccccccccccccccccccccccc',type:'task.queued',timestamp:iso(1)},
+   {task_id:'t1ccccccccccccccccccccccccccccccc',type:'task.started',timestamp:iso(0.9)},
+   {task_id:'t1ccccccccccccccccccccccccccccccc',type:'task.completed',timestamp:iso(0.2)},
+   {task_id:'t2ccccccccccccccccccccccccccccccc',type:'task.queued',timestamp:iso(2)},
+   {task_id:'t2ccccccccccccccccccccccccccccccc',type:'task.started',timestamp:iso(1.9)},
+   {task_id:'t2ccccccccccccccccccccccccccccccc',type:'task.cancelled',timestamp:iso(1.5)},
+   {task_id:'t3ccccccccccccccccccccccccccccccc',type:'task.queued',timestamp:iso(0.1)},
+   {task_id:'t3ccccccccccccccccccccccccccccccc',type:'task.started',timestamp:iso(0.05)},
+ ]);
+ if(url.includes('/api/autonomy/projects/'))return respond({milestones:[{id:'m1',project_name:'hl-auto-demo',title:'Fixture coverage pass',state:'completed'},{id:'m2',project_name:'hl-auto-demo',title:'Blocked evaluation repair',state:'blocked',blocker:'worker unreachable'}]});
+ if(url.includes('/api/autonomy/projects'))return respond({projects:[{id:'a1',name:'hl-auto-demo',origin:'autonomous',remote_path:'/home/glenn/experiments/hl-auto-demo',status:'active'}]});
+ if(url.includes('/api/proposals'))return respond({proposals:[{id:'pr1',opportunity_id:'o1',version:2,title:'Scaffold tests for hermes-life-test',status:'awaiting_approval',specification:'Create pytest scaffolding in the test project.',estimated_cost:'~$0.40'}]});
+ if(url.includes('/api/autonomy/experiences'))return respond({experiences:[{id:'e1',project_name:'hl-auto-demo',classification:'success',lesson:'Fixture-first scaffolding pays off',measured_result:'milestone completed',task_id:'t1ccccccccccccccccccccccccccccccc'}]});
+ if(url.includes('/api/opportunities/ranked'))return respond({opportunities:[]});
+ if(url.includes('/api/autonomy/config'))return respond({mode:'observe'});
+ if(url.includes('/api/projects/'))return respond({project:'hermes-life',output:'---GIT-STATUS--- M src/app.py\n---GIT-DIFF--- diff here\n---END-DIFF---'});
+ if(url.includes('/api/projects'))return respond({projects:[{name:'hermes-life',host_path:'/home/gayzer/Apps/hermes-life',remote_path:'/home/glenn/projects/hermes-life',commit_hash:'abc123def456',synced_at:'2026-11-28T10:00:00Z'}]});
+ if(url.includes('/api/autonomy'))return respond({enabled:false});
+ if(url.includes('/api/projects'))return respond({projects:[]});
+ if(url.includes('/api/attention'))return respond({items:[]});
+ if(url.includes('/api/personality'))return respond([]);
+ if(url.includes('/api/memory'))return respond({results:[]});
+ if(url.includes('/api/chat'))return respond({});
+ if(url.includes('/api/workflow'))return respond({chains:{}});
+ return respond({});
+};
+</script>
+<script type="module">
+  const {initContextInspector}=await import('/src/context-inspector.ts');initContextInspector();
+  await import('/src/work-workspace.ts');
+  await import('/src/work-reviews.ts');
+  await import('/src/portfolio-view.ts');
+  await import('/src/phase41302-workflow.ts');
+  await import('/src/phase415-review.ts');
+  document.getElementById('workspace-work').hidden=false;
+  const nav=await import('/src/navigation-state.ts');
+  nav.openWorkspace('work');nav.openWorkView('plans');
+  setTimeout(()=>{document.title='SHELL-READY:'+!!document.getElementById('hl415-planning');},1500);
+</script>
+</body>
+</html>
+
+</body>
+</html>
+
+</body>
+</html>
+
+</body>
+</html>

@@ -1,6 +1,6 @@
 .hl415{display:grid;gap:12px;min-width:0;margin:12px 0;color:#e1f2ef}
 .hl415-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.hl415-head h2{font-size:19px;margin:0}
+.hl415-head h2{font-size:22px;font-weight:600;margin:0}
 .hl415-card{border:1px solid #496975;background:#213b47;border-radius:10px;padding:14px;display:grid;gap:10px;overflow-wrap:anywhere}
 .hl415-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .hl415-caption{font-size:12px;color:#b3cbd1;line-height:1.5}
@@ -35,3 +35,38 @@
 .hl415-stage-complete{border-color:#3fbf7f;color:#a4e2c6}
 .hl415-stage-failed{border-color:#e06c6c;color:#ffb6b0}
 .hl415-stage-blocked{border-color:#d8b04a;color:#f0dca0}
+
+/* ---- redesign §7/§9/§10: master-detail workspaces ---- */
+.hl415-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 10px}
+.hl415-split{display:grid;grid-template-columns:minmax(230px,320px) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:900px){.hl415-split{grid-template-columns:minmax(0,1fr)}}
+.hl415-listpane{display:grid;gap:0;min-width:0;align-content:start}
+/* §7: the detail is flat workspace content — NO card chrome. A bordered,
+   darker box this large reads as a floating slab obstructing the page
+   (user report 2026-11-29); the workspace itself is the container. */
+.hl415-detail,.hl415-detail article{border:0;background:transparent;border-radius:0;padding:0;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.hl415-detail-title{margin:0;font-size:16px;font-weight:600;color:#e7f4f0}
+/* §7 plan detail: structured sections under Overview/Steps/Evidence/Verification */
+.hl415-plan-section{display:grid;gap:6px;min-width:0}
+.hl415-plan-h{margin:0;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#8FB6C2}
+.hl415-plan-body{display:grid;gap:6px;min-width:0}
+.hl415-plan-steps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.hl415-plan-step{display:flex;gap:8px;align-items:baseline;font-size:13px;color:#E4EDF2}
+.hl415-plan-step-mark{flex:0 0 auto;color:#8FD8C4}
+/* A retired legacy card must stay retired even against author display rules. */
+#workview-plans .hl413-hide-legacy{display:none!important}
+/* §9 Builds: compact run table — Run | Project | Verification | Review | Updated */
+#app #hl415-build .hl415-builds-row{display:grid;grid-template-columns:110px minmax(120px,1fr) 150px 170px 90px;align-items:center;gap:10px;min-height:44px;padding:4px 6px;border-bottom:1px solid #23343C;box-sizing:border-box}
+#app #hl415-build .hl415-builds-row-clickable{cursor:pointer}
+#app #hl415-build .hl415-builds-row:hover{background:#1C3039}
+#app #hl415-build .hl415-builds-row-selected{background:#203B42;box-shadow:inset 2px 0 0 #66CCB2}
+#app #hl415-build .hl415-builds-row-dim{opacity:.62}
+.hl415-builds-run{color:#E4EDF2;font-size:12px;font-weight:600}
+.hl415-builds-cell{color:#A0B1BA;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl415-builds-verified{color:#7DDFAE;font-size:12px}
+.hl415-filter{width:auto;min-width:130px;max-width:200px;padding:5px 8px;font-size:12px;color:#e2f1f2;background:#101c23;border:1px solid #293d46;border-radius:6px}
+/* §9: build detail is flat workspace content (same treatment as §7 plans). */
+#app #hl415-build .hl415-detail{border:0;background:transparent;border-radius:0;padding:0}
+.hl415-settings summary{cursor:pointer;color:#bce5d9;font-size:12px;font-weight:600}
+.hl415-settings[open] summary{margin-bottom:8px}
+.hl415-settings{border:1px solid #293D46;border-radius:7px;padding:6px 10px;background:#14262D}

@@ -126,6 +126,13 @@ function renderTraceInto(host:HTMLElement,t:{steps:TraceStep[]},live:boolean):vo
  // common case (one call, think, one call), which looks broken.
  let toolIdx=0;
  t.steps.forEach((step,i)=>{
+  // Skip rows whose step did not change since the last pass. A redraw runs every ~3s
+  // during a run; re-writing every row (each thought re-renders its markdown) is the
+  // steady churn in the thread. The signature includes the tool number, so a shifted
+  // numbering still rewrites the row.
+  const sig=JSON.stringify([step,step.kind==='tool'?toolIdx+1:0]);
+  const prev=flowEls.get(i);
+  if(prev&&prev.isConnected&&prev.dataset.sig===sig){if(step.kind==='tool')toolIdx++;return;}
   if(step.kind==='thought'){
    let d=flowEls.get(i) as HTMLDetailsElement|null;
    if(!d||!d.isConnected||!d.classList.contains('hc-trace-thought')){
@@ -140,13 +147,14 @@ function renderTraceInto(host:HTMLElement,t:{steps:TraceStep[]},live:boolean):vo
    let b=d.querySelector('.hc-body') as HTMLElement|null;
    if(!b){b=document.createElement('div');b.className='hc-body';d.append(b);}
    renderHermesMarkdown(b,step.text);
+   d.dataset.sig=sig;
    return;
   }
   if(step.kind==='text'){
    // Mid-turn narration the CLI spoke between calls — muted, not a bubble.
    let n=flowEls.get(i);
    if(!n||!n.isConnected||n.className!=='hc-trace-note'){n=document.createElement('div');n.className='hc-trace-note';host.append(n);flowEls.set(i,n);}
-   n.textContent=step.text;return;
+   n.textContent=step.text;n.dataset.sig=sig;return;
   }
   // Tool step: one row, numbered in call order across the whole turn.
   toolIdx++;
@@ -186,6 +194,7 @@ function renderTraceInto(host:HTMLElement,t:{steps:TraceStep[]},live:boolean):vo
    if(!more){more=document.createElement('details');more.className='hc-tool-more';const s2=document.createElement('summary');s2.textContent='output';const pre=document.createElement('pre');pre.className='hc-tool-result';more.append(s2,pre);row.append(more);}
    (more.querySelector('pre') as HTMLElement).textContent=step.result;
   }else more?.remove();
+  row.dataset.sig=sig;
  });
 }
 /** A finished turn's trace as a detached fragment for insertion after its
@@ -365,10 +374,13 @@ function fmtTokens(n:number){return n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'
 function fmtPricePerMillion(n:number){return typeof n==='number'&&Number.isFinite(n)?'$'+(n*1e6).toFixed(2):'—';}
 function refreshModelChoices(){
  const provider=chatProvider().value,previous=chatModel().value;
- chatModel().replaceChildren();
- const def=document.createElement('option');def.value='';def.textContent='Worker default';chatModel().append(def);
- for(const choice of allowedChatModels.filter(x=>x.provider===provider)){
-   const option=document.createElement('option');option.value=choice.model;option.textContent=choice.label;chatModel().append(option);
+ // Rebuild only when the list actually changed: this runs on every thread restore, and
+ // replacing an identical <select> is pure DOM churn.
+ const wanted=[{value:'',label:'Worker default'},...allowedChatModels.filter(x=>x.provider===provider).map(c=>({value:c.model,label:c.label}))];
+ const current=Array.from(chatModel().options).map(o=>({value:o.value,label:o.textContent??''}));
+ if(JSON.stringify(current)!==JSON.stringify(wanted)){
+   chatModel().replaceChildren();
+   for(const w of wanted){const option=document.createElement('option');option.value=w.value;option.textContent=w.label;chatModel().append(option);}
  }
  if(Array.from(chatModel().options).some(x=>x.value===previous))chatModel().value=previous;
  chatModel().disabled=!provider;
@@ -990,6 +1002,9 @@ async function renderFinished(taskId=''){
  // read followBottom() as false, which is why it landed at the very TOP.
  await render();
 }
+/** Write text only when it changed. The usage telemetry handler runs on every
+ *  session_usage event (many per second); unchanged writes still mutate the DOM. */
+function setText(node:Element|null,text:string):void{if(node&&node.textContent!==text)node.textContent=text;}
 function eventItem(e:Evt){if(e.task_id!==activeTask)return;if(e.sequence<=lastSeq)return;lastSeq=e.sequence;if(e.type==='hermes.text'){const delta=e.payload?.text;if(typeof delta==='string'){if(hasExplicitThoughtMarker(e.payload))showExplicitThought(e.task_id||'',delta);else streamBubble(e.task_id||'',delta);}return;}
 if(e.type==='hermes.session_usage'){
   // Real-time usage telemetry from the CLI during execution.
@@ -1000,24 +1015,24 @@ if(e.type==='hermes.session_usage'){
   if(typeof u.context_anchor_tokens==='number'&&typeof u.context_window==='number'&&u.context_window>0){
     const ratio=Math.min(100,100*(u.context_anchor_tokens as number)/(u.context_window as number));
     const txt=`Context: ${fmtTokens(u.context_anchor_tokens as number)} / ${fmtTokens(u.context_window as number)} — ${ratio.toFixed(0)}%`;
-    if(context){context.textContent=txt;context.title='Live update from running task';}
-    if(mContext)mContext.textContent=`Context: ${ratio.toFixed(0)}%`;
+    if(context){setText(context,txt);context.title='Live update from running task';}
+    if(mContext)setText(mContext,`Context: ${ratio.toFixed(0)}%`);
     if(progress){progress.value=ratio;progress.hidden=false;progress.className=ratio>=90?'crit':ratio>=70?'warn':'ok';}
   }else if(typeof u.context_anchor_tokens==='number'){
     const txt=`Context: ${fmtTokens(u.context_anchor_tokens as number)} input`;
-    if(context){context.textContent=txt;}
-    if(mContext)mContext.textContent=txt;
+    if(context){setText(context,txt);}
+    if(mContext)setText(mContext,txt);
   }
   const anchor=typeof u.context_anchor_tokens==='number'?u.context_anchor_tokens as number:null;
   const win=typeof u.context_window==='number'?u.context_window as number:null;
-  if(anchor!==null&&mTokens)mTokens.textContent=`Tokens: ${anchor.toLocaleString()} / ${win?win.toLocaleString():'—'}`;
+  if(anchor!==null&&mTokens)setText(mTokens,`Tokens: ${anchor.toLocaleString()} / ${win?win.toLocaleString():'—'}`);
   if(typeof u.input_tokens==='number'||typeof u.output_tokens==='number'){
     const total=((u.input_tokens as number)||0)+((u.output_tokens as number)||0);
-    if(tokens)tokens.textContent=`Tokens: ${fmtTokens(total)}`;
+    if(tokens)setText(tokens,`Tokens: ${fmtTokens(total)}`);
   }
   if(typeof u.estimated_cost_usd==='number'){
-    if(cost)cost.textContent=`Session: $${u.estimated_cost_usd.toFixed(2)}`;
-    if(mCost)mCost.textContent=`Cost: $${u.estimated_cost_usd.toFixed(2)}`;
+    if(cost)setText(cost,`Session: $${u.estimated_cost_usd.toFixed(2)}`);
+    if(mCost)setText(mCost,`Cost: $${u.estimated_cost_usd.toFixed(2)}`);
   }
   return;
 }

@@ -1,0 +1,107 @@
+<!doctype html>
+<!--
+  Plans master-detail harness — redesign §7.
+
+  Mounts the REAL phase415-review.ts against a stubbed fetch:
+
+      http://127.0.0.1:5173/harness/plans.html
+
+  Fixtures cover every plan state: proposed (awaiting approval, with steps,
+  criteria, evidence), approved-not-started (Start implementation), approved
+  with a run in progress, superseded duplicate. The legacy index.html markup
+  the module retires (formulation + investigation-plans card) is reproduced
+  verbatim so the de-nesting is exercised too. POSTs land in #wire.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plans harness — redesign §7</title>
+<link rel="stylesheet" href="/src/unified-layout.css">
+<style>
+  #app { display: block !important; height: auto !important; grid-template-areas: none !important; grid-template-rows: none !important; overflow: visible !important; }
+  body { margin: 0; padding: 22px; background: #0B1419; color: #E4EDF2; font-family: Inter, system-ui, sans-serif; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  .lede { color: #758B95; font-size: 12px; margin: 0 0 18px; }
+  #app { display: grid !important; grid-template-columns: minmax(0,1fr) var(--inspector-w, 348px); min-height: 400px; }
+  #workview-plans { border: 1px solid #293D46; border-radius: 8px; background: #111E25; padding: 6px; }
+  #wire { margin-top: 18px; font: 11px/1.6 monospace; color: #758B95; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Plans — master-detail (§7)</h1>
+  <p class="lede">Legacy card reproduced to prove de-nesting · POSTs land in the wire log.</p>
+  <div id="workview-plans" class="workview-panel" hidden>
+    <section id="formulation-section">
+      <h2>Goal formulation</h2>
+      <p class="hint">Select a discovery and ask Hermes to formulate an evidence-backed proposal.</p>
+      <button id="formulations-refresh" type="button">Refresh proposals</button>
+      <p id="formulation-feedback" role="status"></p>
+      <div id="formulation-list"></div>
+    </section>
+    <section>
+      <h2>Investigation plans</h2>
+      <p class="hint">Completed approved investigations can be converted into evidence-backed plans.</p>
+      <button id="plans-refresh" type="button">Refresh plans</button>
+      <p id="plans-feedback" role="status"></p>
+      <div id="plans-list"></div>
+    </section>
+    <div id="implementations-list"></div>
+  </div>
+  <div id="inspector-grip"></div>
+  <button id="ctx-collapse" type="button">»</button>
+  <aside id="contextual-panel">
+    <div id="ctx-home" class="ctx-block" hidden></div>
+    <div id="ctx-overview" class="ctx-block" hidden></div>
+    <div id="ctx-inspector" class="ctx-block" hidden>
+      <div id="ctx-inspector-body"></div>
+    </div>
+    <div id="chat-dock" class="ctx-block" hidden></div>
+  </aside>
+  <div id="wire"></div>
+</div>
+<script>
+  window.__errs = [];
+  window.addEventListener('error', (e) => window.__errs.push(String(e.message)));
+  const iso = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  const PLANS = [
+    { id: 'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', state: 'proposed', project: 'hermes-life-test', created_at: iso(19), task_id: 't1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', criteria: 6, auto_verifiable: 6, deliverable_class: 'code_change', workflow: { stage: 'active', status: 'Plan ready', next_action: 'approve_plan', reason: 'a plan exists and awaits approval' },
+      report: JSON.stringify({ summary: 'Add missing test coverage', objective: 'Establish automated test coverage for the existing application.', steps: ['Inspect existing behaviour', 'Establish test environment', 'Implement regression tests', 'Verify candidate'], acceptance_criteria: ['Regression tests pass', 'No behavior change', 'Coverage report produced'], evidence: ['Discovery main.py:2 TODO marker', 'Investigation transcript'], risks: ['Tests may depend on worker fixtures'] }) },
+    { id: 'p2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', state: 'approved', project: 'hl-demo-worker', created_at: iso(21), approved_at: iso(20), criteria: 4, auto_verifiable: 3, deliverable_class: 'code_change', workflow: { stage: 'planning', status: 'Awaiting build', next_action: 'start_build' },
+      report: JSON.stringify({ summary: 'Improve farewell method', objective: 'Complete the farewell handler teardown.', steps: ['Patch greeter.py', 'Verify candidate'], acceptance_criteria: ['Farewell prints once', 'Teardown runs'], evidence: ['Investigation transcript'] }) },
+    { id: 'p3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', state: 'approved', project: 'hl-demo-worker', created_at: iso(22), approved_at: iso(21), workflow: { stage: 'build', status: 'Building', next_action: 'none' },
+      report: JSON.stringify({ summary: 'Root-cause investigation of marker', objective: 'Diagnose the reported marker regression.' }) },
+    { id: 'p4bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', state: 'proposed', project: 'hl-demo-worker', created_at: iso(23), workflow: { stage: 'history', status: 'Superseded', reason: 'duplicate completed' },
+      report: JSON.stringify({ summary: 'Superseded duplicate proposal' }) },
+  ];
+  window.fetch = (input, init) => {
+    const url = String(input);
+    const method = (init && init.method) || 'GET';
+    const log = document.getElementById('wire');
+    const respond = (body, status = 200) => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+    log.textContent += `${method} ${url}\n`;
+    if (url.includes('/api/investigation-plans/') && url.endsWith('/criteria')) return respond({ deliverable_class: 'code_change', compiler_note: 'ok', criteria: [{ ordinal: 1, criterion_text: 'Regression tests pass', checks: [{ kind: 'pytest' }] }] });
+    if (url.includes('/api/investigation-plans/')) return respond({});                    // approve POSTs
+    if (url.includes('/api/investigation-plans')) return respond(PLANS);
+    if (url.includes('/api/implementations/')) return respond({});                        // review-state etc
+    if (url.includes('/api/implementations')) return respond([]);
+    if (url.includes('/api/verification/settings')) return respond({ auto_revision: false, max_auto_revisions: 1 });
+    log.textContent += '  (unstubbed)\n';
+    return Promise.resolve(new Response('[]', { status: 200 }));
+  };
+</script>
+<script type="module">
+  document.getElementById('workview-plans').hidden = false;
+  const nav = await import('/src/navigation-state.ts');
+  nav.openWorkspace('work');
+  nav.openWorkView('plans');
+  const { initContextInspector } = await import('/src/context-inspector.ts');
+  initContextInspector();
+  await import('/src/phase415-review.ts');
+  addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    const legacy = [...document.querySelectorAll('#workview-plans > section')].map(s => s.hidden || s.style.display === 'none' ? 'hidden' : 'VISIBLE');
+    document.querySelector('.lede').textContent += ` · planning ${document.getElementById('hl415-planning') ? 'MOUNTED' : 'NOT MOUNTED'} · legacy sections [${legacy.join(', ')}] · errors: ${window.__errs.length || 'none'}`;
+  }, 800));
+</script>
+</body>
+</html>

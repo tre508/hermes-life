@@ -160,33 +160,52 @@
 
         <!-- ---------- WORK · task-centric lifecycle + management ---------- -->
         <section id="workspace-work" class="workspace-view" data-layout="workspace" hidden>
-                    <header class="workspace-heading">
-                        <div>
-                            <h2 id="work-heading">Work</h2>
-                            <p id="work-subheading" class="hint">Task board — pick a task to open its thread, composer, and context</p>
-                        </div>
-                    </header>
+            <!-- §2/§3 shared Work shell: one vertical, grouped sidebar +
+                 one edge-to-edge main column (header / toolbar / outlet).
+                 The workspace itself is the container — no nested dashboard
+                 boxes around the panels. -->
+            <aside id="work-sidebar">
+                <div class="work-sidebar-title">Work</div>
+                <nav id="work-subnav" aria-label="Work views">
+                    <button type="button" data-workview="overview">Overview</button>
+                    <button type="button" data-workview="portfolio">Project Portfolio</button>
+                    <div class="work-nav-group" role="presentation">Intelligence</div>
+                    <button type="button" data-workview="discoveries">Discoveries</button>
+                    <div class="work-nav-group" role="presentation">Planning</div>
+                    <button type="button" data-workview="goals">Goals</button>
+                    <button type="button" data-workview="plans">Plans</button>
+                    <div class="work-nav-group" role="presentation">Execution</div>
+                    <button type="button" data-workview="tasks" class="active" aria-pressed="true">Tasks</button>
+                    <button type="button" data-workview="builds">Builds</button>
+                    <div class="work-nav-group" role="presentation">Outcomes</div>
+                    <button type="button" data-workview="reviews">Reviews</button>
+                    <button type="button" data-workview="results">Results</button>
+                </nav>
+                <button id="work-sidebar-foot" type="button" title="Open Goals — scheduler and autonomy controls">Autonomy & scheduler →</button>
+            </aside>
 
-                    <nav id="work-subnav" class="work-subnav" aria-label="Work views">
-                        <button type="button" data-workview="overview">Overview</button>
-                        <button type="button" data-workview="discoveries">Discoveries</button>
-                        <button type="button" data-workview="goals">Goals</button>
-                        <button type="button" data-workview="plans">Plans</button>
-                        <button type="button" data-workview="tasks" class="active" aria-pressed="true">Tasks</button>
-                        <button type="button" data-workview="builds">Builds</button>
-                        <button type="button" data-workview="reviews">Reviews</button>
-                        <button type="button" data-workview="results">Results</button>
-                    </nav>
+            <div id="work-main">
+                <header class="workspace-heading" id="work-header">
+                    <div>
+                        <h2 id="work-heading">Tasks</h2>
+                        <p id="work-subheading" class="hint">Pick a task to open its thread, composer, and context</p>
+                    </div>
+                    <div id="work-header-actions" class="work-header-actions"></div>
+                </header>
 
-                    <!-- Work subview panels: only one visible at a time -->
-                    <div id="workview-outlet">
+                <!-- §3 shared filter toolbar: 40–44px contextual row. Empty
+                     until a view populates it (phase 4); hidden while empty. -->
+                <div id="work-toolbar" class="work-toolbar" hidden></div>
+
+                <!-- Work subview panels: only one visible at a time -->
+                <div id="workview-outlet">
 
                         <!-- TASKS: 3-column layout (list | detail+thread+composer | context) -->
                         <section id="workview-tasks" class="workview-panel" data-workview="tasks">
                             <div class="work-grid">
                                 <div class="work-list">
                                     <div id="task-list-container">
-                                        <h2>Work <small id="work-task-count"></small></h2>
+                                        <p class="hint"><span id="work-task-count"></span></p>
                                         <div id="task-list"></div>
                                     </div>
                                 </div>
@@ -283,11 +302,44 @@
 
                         <!-- OVERVIEW: autonomous portfolio + registered projects (portfolio-view mounts here) -->
                         <section id="workview-overview" class="workview-panel" data-workview="overview" hidden>
-                            <h2>Overview · Projects portfolio</h2>
-                            <p class="hint">Autonomous and user projects with real milestone state, proposals awaiting your decision, ranked opportunities, and outcome records. Pause, resume, cancel and bounded retries act on the backend directly.</p>
+                            <div id="overview-metrics" class="overview-metrics"></div>
+                            <div id="overview-active"></div>
+                            <!-- §4: attention, project summary, recent outcomes, autonomy control -->
+                            <div id="overview-attention"></div>
+                            <div id="overview-projects"></div>
+                            <div id="overview-outcomes"></div>
+                            <div id="overview-autonomy-row" class="overview-autonomy-row">
+                                <span id="overview-autonomy-status">—</span>
+                                <button id="overview-autonomy-toggle" type="button">Enable autonomy</button>
+                            </div>
                             <button id="portfolio-refresh" type="button">Refresh portfolio</button>
                             <p id="portfolio-status" role="status"></p>
-                            <div id="registered-projects">
+                            <div id="portfolio-proposals">
+                                <h3>Proposals awaiting decision</h3>
+                            </div>
+                            <div id="portfolio-list"></div>
+                            <div id="portfolio-detail"></div>
+                            <section>
+                                <h3>Ranked opportunities</h3>
+                                <div id="portfolio-opportunities"></div>
+                            </section>
+                            <section>
+                                <h3>Recent outcome records</h3>
+                                <div id="portfolio-experiences"></div>
+                            </section>
+                        </section>
+
+                        <!-- PORTFOLIO: strategic project management (§2/§12).
+                             Registered projects and registration live here as
+                             their own destination; ids are unchanged so
+                             portfolio-view's renderer follows. -->
+                        <section id="workview-portfolio" class="workview-panel" data-workview="portfolio" hidden>
+                            <!-- §12: the unified portfolio table + detail (portfolio-view.ts). -->
+                            <div id="portfolio-panel"></div>
+                            <!-- Legacy registered-projects block: kept CONNECTED (its rows and the
+                                 change-set detail region still render into it) but visually retired —
+                                 the §12 table above shows the same records with their actions. -->
+                            <div id="registered-projects" hidden>
                                 <h3>Registered projects</h3>
                                 <p class="hint">Every repository registered with Hermes Life, autonomous activity or not. Sync state and actions act on the backend directly; changes are reviewable as diffs before anything is applied.</p>
                                 <div id="registered-list"></div>
@@ -302,19 +354,6 @@
                                     </form>
                                 </details>
                             </div>
-                            <div id="portfolio-proposals">
-                                <h3>Proposals awaiting decision</h3>
-                            </div>
-                            <div id="portfolio-list"></div>
-                            <div id="portfolio-detail"></div>
-                            <section>
-                                <h3>Ranked opportunities</h3>
-                                <div id="portfolio-opportunities"></div>
-                            </section>
-                            <section>
-                                <h3>Recent outcome records</h3>
-                                <div id="portfolio-experiences"></div>
-                            </section>
                         </section>
 
                         <!-- REVIEWS: candidate review queue (spec §4) -->
@@ -332,7 +371,9 @@
                              The response UI moved here from the standalone Results
                              workspace; ids are unchanged so its renderer follows. -->
                         <section id="workview-results" class="workview-panel" data-workview="results" hidden>
+                            <div id="results-library"></div>
                             <section aria-label="Agent response workspace" id="response-workspace">
+                                <div id="response-chain"></div>
                                 <div class="response-top">
                                     <div>
                                         <h2>Response &amp; Evidence</h2>
@@ -371,7 +412,10 @@
                         </section>
 
                     </div>
-                </section>
+                <!-- /#workview-outlet -->
+                </div>
+                <!-- /#work-main -->
+        </section>
 
         <!-- ===================== ATTENTION CENTER · items awaiting your decision =====================
          One aggregate over the SAME work records Work uses: proposed plans,
