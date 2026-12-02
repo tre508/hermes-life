@@ -237,6 +237,18 @@ const EVENT_LABELS: Readonly<Record<string, string>> = Object.freeze({
   'verification.failed': 'Verification failed', 'verification.criteria_compiled': 'Criteria compiled',
   'verification.auto_revision_queued': 'Automatic revision queued',
   'memory.extraction_summary': 'Memory extracted', 'memory.extraction_failed': 'Memory extraction failed',
+  // MEM-AUD-12: vault events describe real external activity only.
+  'memory.vault_changed': 'Vault note changed',
+  'memory.projection_written': 'Memory note written',
+  'memory.projection_status': 'Memory note updated',
+  'memory.projection_external_edit': 'Vault note edited by hand',
+  'memory.theme_recorded': 'Recurring theme recorded',
+  'memory.verification_changed': 'Memory verification changed',
+  'memory.disputed': 'Memory disputed',
+  'memory.superseded': 'Memory superseded',
+  'memory.evidence_classified': 'Memory evidence classified',
+  'memory.relation_recorded': 'Memory linked',
+  'memory.retrieval_audited': 'Retrieval audited',
   'reflection.recorded': 'Reflection recorded', 'personality.profile_corrected': 'Profile corrected',
 });
 

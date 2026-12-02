@@ -80,8 +80,16 @@ def submit(client, prompt):
         if client.get(f'/api/tasks/{task_id}').json()['state'] == 'completed':
             break
         time.sleep(.01)
-    time.sleep(.2)
-    return task_id
+    # MEM-AUD-02: formation is a durable background JOB, not inline work — wait
+    # for this task's jobs to settle instead of assuming a fixed delay.
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        jobs = client.get('/api/memory/jobs').json()['jobs']
+        mine = [j for j in jobs if j.get('task_id') == task_id]
+        if mine and all(j['status'] in ('done', 'skipped') for j in mine):
+            return task_id
+        time.sleep(.02)
+    raise AssertionError('memory formation jobs did not settle')
 
 
 def memories(client):

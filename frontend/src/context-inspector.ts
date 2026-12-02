@@ -14,7 +14,8 @@
  * Views register renderers; this module owns the panel shell, the
  * visibility rules (Work workspace only) and the re-render wiring.
  *
- * HA-032 (spec §3.2): a resident pick is a real 'resident' selection that
+ * HA-032 (hermesha-unified-ui-spec.md §3 — Home contextual focus): a resident
+ * pick is a real 'resident' selection that
  * carries the resident record. navigation-state's SelectionKind and the
  * Home scope's acceptance list are not ours to extend, so 'resident'
  * selections live in this module's own selection store (setInspectorSelection)
@@ -61,7 +62,8 @@ export interface ResidentRecord {
     taskId: string | null;
     /** Last N relevant events, newest first (N≈5). */
     events: ResidentEventLine[];
-    /** The room's own existing dashboard view (spec §4) — no new destination. */
+    /** The room's own existing dashboard view (hermesha-unified-ui-spec.md §3) —
+     * no new destination. */
     view: string;
     workspace?: Workspace;
     workView?: WorkView;
@@ -242,7 +244,8 @@ function render() {
     syncAside();
 }
 
-// HA-032 (spec §3.2): the resident card — role/title, active operation, the
+// HA-032 (hermesha-unified-ui-spec.md §3 — Home contextual focus): the resident
+// card — role/title, active operation, the
 // owning project/task/goal rows, the last N events and the actions. It replaces
 // the floating #town-selection popover, which is retired.
 registerKindRenderer('bubble', (sel, body) => {

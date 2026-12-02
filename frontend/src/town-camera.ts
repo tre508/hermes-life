@@ -1,5 +1,6 @@
 /**
- * World camera framing (HERMESHA spec §2/§11) — pure math, no Three.js.
+ * World camera framing (hermesha-unified-ui-spec.md §3 — World overview and
+ * contextual focus; camera reframes on resize/selection) — pure math, no Three.js.
  *
  * The World uses a PERSPECTIVE "operations-centre" eye (decided 2026-11-23),
  * not the old top-down orthographic floor plan. Framing fits the bounds'

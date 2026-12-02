@@ -19,10 +19,12 @@ class KnowledgeTests(unittest.TestCase):
     def test_authoritative_spec_and_vault_are_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             home=Path(tmp); repo=home/'repo'; repo.mkdir()
-            (repo/'HERMES_LIFE_DEV_SPEC.md').write_text('# Source of truth\nUse test-driven validation')
+            spec_file=repo/'hermesha master spec/HERMES_LIFE_MASTER_DEV_SPEC.md'
+            spec_file.parent.mkdir(parents=True)
+            spec_file.write_text('# Source of truth\nUse test-driven validation')
             vault=home/'vault'; issues=vault/'Hermes-Life/Projects/Hermes-Life/CURRENT_ISSUES_01.md'
             issues.parent.mkdir(parents=True); issues.write_text('# Current issues\nDuplicate discoveries')
-            proj={'name':'hermes-life','host_path':str(repo),'spec_path':'HERMES_LIFE_DEV_SPEC.md','remote_path':'/home/hermes/workspaces/hermes-life/commit'}
+            proj={'name':'hermes-life','host_path':str(repo),'spec_path':'hermesha master spec/HERMES_LIFE_MASTER_DEV_SPEC.md','remote_path':'/home/hermes/workspaces/hermes-life/commit'}
             wm=SimpleNamespace(_read=lambda name:proj)
             memory=SimpleNamespace(retrieve_notes=lambda query,limit:'[Curated memory]')
             manager=module.ProjectKnowledge(SimpleNamespace(project_workspaces=wm,vault_memory=memory))
@@ -33,6 +35,6 @@ class KnowledgeTests(unittest.TestCase):
             self.assertIn('Use test-driven validation',text)
             self.assertIn('Duplicate discoveries',text)
             self.assertIn('[Curated memory]',text)
-            self.assertEqual((repo/'HERMES_LIFE_DEV_SPEC.md').read_text(),'# Source of truth\nUse test-driven validation')
+            self.assertEqual((repo/'hermesha master spec/HERMES_LIFE_MASTER_DEV_SPEC.md').read_text(),'# Source of truth\nUse test-driven validation')
 
 if __name__ == '__main__':unittest.main()

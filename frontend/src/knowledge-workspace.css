@@ -30,3 +30,7 @@
 @media(max-width:750px) { #app #workspace-knowledge { overflow-y:auto; height:auto; min-height:100%; } #app #workspace-knowledge .knowledge-grid { display:flex; flex-direction:column; min-height:auto; flex:none; } #app #workspace-knowledge .knowledge-panel { min-height:180px; max-height:320px; flex:none; } #app #workspace-knowledge .knowledge-panel--detail { max-height:350px; } }
 
 #app #workspace-knowledge .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+
+/* MEM-AUD-03: memory control actions (suppress / delete / restore) */
+.memory-control-actions{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.memory-control-btn{font-size:11px;padding:3px 8px}

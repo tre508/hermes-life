@@ -5,7 +5,8 @@ function homeSession(action: 'enter' | 'finish'): void {
     window.dispatchEvent(new CustomEvent('hermes:home-session', { detail: { action } }));
 }
 /**
- * World composer (HERMESHA spec §5/§6) — the conversation as part of the World.
+ * World composer (hermesha-unified-ui-spec.md §3 — Home live conversation slot,
+ * conversation as part of the World).
  *
  * ONE composer bar bound to the canonical thread: Send hands the text to the
  * chat via `hermes:open-in-chat` with `submit:true`, so the message travels the

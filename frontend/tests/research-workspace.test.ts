@@ -1,4 +1,4 @@
-/** P5 Research workspace + §3 navigation grouping — spec hermesha-ui-ux-obsidian-spec.md.
+/** P5 Research workspace + §3 navigation grouping — spec memory-and-identity.md §8.
  *
  * Verified invariants:
  *  - §3: the nav rail exposes every WORKSPACES entry and carries the four

@@ -7,9 +7,9 @@
     <link rel="stylesheet" href="/src/gate.css" />
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/unified-layout.css" />
-    <link rel="stylesheet" href="/src/work-records.css" />
     <link rel="stylesheet" href="/src/command-centre.css" />
     <link rel="stylesheet" href="/src/knowledge-workspace.css" />
+    <link rel="stylesheet" href="/src/work-records.css" />
 </head>
 <body>
 <div id="app" class="layout-workspace">
@@ -551,7 +551,7 @@
                 <div id="vault-results" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Episodic memories (hermeshaobsidianexpansion.md §6A.2/§6A.10) ===== -->
+            <!-- ===== Episodic memories (memory-and-identity.md §5.1/§6) ===== -->
             <div id="episodic-memory-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Episodic memory <small>significant experiences</small></h3>
@@ -573,7 +573,21 @@
                 <div id="episodic-list" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Relational memory (hermeshaobsidianexpansion.md §6A.2/§6A.10) ===== -->
+            <!-- ===== MEM-AUD-03: memory controls (suppress / delete / restore) ===== -->
+            <div id="memory-controls-block" class="knowledge-vault">
+                <header class="knowledge-vault-head">
+                    <h3>Memory controls <small>suppress, delete or restore what is remembered</small></h3>
+                    <div id="memory-controls-health" role="status" aria-live="polite">Loading…</div>
+                </header>
+                <div class="memory-filter-bar">
+                    <input id="memory-controls-search" type="search" placeholder="Search memories…"
+                           aria-label="Search memories" autocomplete="off" />
+                    <button id="memory-controls-refresh" type="button">Refresh</button>
+                </div>
+                <div id="memory-controls-list" class="knowledge-panel knowledge-panel--results"></div>
+            </div>
+
+            <!-- ===== Relational memory (memory-and-identity.md §5.1/§6) ===== -->
             <div id="relational-memory-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Relational memory <small>conversational patterns &amp; shared references</small></h3>
@@ -594,7 +608,7 @@
                 <div id="relational-list" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Consolidation status (hermeshaobsidianexpansion.md §6A.6) ===== -->
+            <!-- ===== Consolidation status (memory-and-identity.md §5.2) ===== -->
             <div id="consolidation-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Memory consolidation <small>periodic dedup &amp; theme detection</small></h3>
@@ -772,6 +786,12 @@ window.__calls=[];window.fetch=(input,init)=>{
  if(url.includes('/api/implementations/'))return respond({});
  if(url.includes('/api/implementations'))return respond([{id:'53e5ba91-2add-4df6-b2e8-5bdf7f0e8265',plan_id:'p2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',project:'hl-demo-worker',state:'candidate_passed',created_at:iso(21),updated_at:iso(20),baseline_json:JSON.stringify({status:'passed',exit_code:0,python:'3.12',output:'1 passed'}),candidate_json:JSON.stringify({status:'passed',exit_code:0,python:'3.12',output:'3 passed'}),response:'Implemented greeter farewell; all tests pass.'}]);
  if(url.includes('/api/verification/settings'))return respond({auto_revision:false,max_auto_revisions:1});
+ if(url.includes('/api/memory/suppressions'))return respond({suppressions:[{id:'s1',kind:'episodic',target_id:'ep1',scope_kind:'memory',scope_id:'ep1',action:'suppress',reason:'not useful',actor:'gayzer',created_at:'2026-11-28T10:00:00Z',restored_at:null,restored_by:null}]});
+ if(url.includes('/api/memory/search'))return respond({results:[{kind:'semantic',id:'m1',title:'Dark mode preference',preview:'The user prefers dark mode in every surface.'}]});
+ if(url.includes('/api/memory/episodic'))return respond({memories:[{id:'ep1',kind:'significant_conversation',title:'Greeting discussion',summary:'We discussed the greeting method at length.',context:'ctx',significance:null,retrieval_triggers:'[]',emotional_context:null,created_at:'2026-11-28T10:00:00Z',status:'active'}]});
+ if(url.includes('/api/memory/relational'))return respond({memories:[{id:'rl1',category:'shared_reference',title:'Shared greeting',context:'We keep referencing the same greeting pattern.',significance:null,retrieval_triggers:'[]',related_memory_ids:'[]',reinforced_count:2,last_reinforced_at:'2026-11-28T10:00:00Z',created_at:'2026-11-28T10:00:00Z',status:'active'}]});
+ if(url.includes('/api/memory/health'))return respond({vault_root:'/tmp',reachable:true,notes:3,indexed:3,last_scan:'2026-11-28T10:00:00Z',status:'ok'});
+ if(url.includes('/api/memory/graph'))return respond({notes:[],links:[]});
  if(url.includes('/api/workflow/status'))return respond({chains:{'g1ffffffff-ffff-ffff-ffff-ffffffffffff':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'},'t1ccccccccccccccccccccccccccccccc':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'},'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'},'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'}},discoveries:{'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee':{discovery_id:'d1eeeeee-eeee-eeee-eeee-eeeeeeeeeeee',goal_id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',task_id:'t1ccccccccccccccccccccccccccccccc',plan_id:'p1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',stage:'active',status:'Plan ready',next_action:'approve_plan'}},tasks:[],snapshot:{}});
  if(url.includes('/api/goals'))return respond([
    {id:'g1ffffffff-ffff-ffff-ffff-ffffffffffff',title:'Add missing test coverage',prompt:'Establish automated test coverage.',state:'pending',priority:80,created_at:iso(2),updated_at:iso(1),workflow:{stage:'active',status:'Plan ready',next_action:'approve_plan'}},
@@ -820,11 +840,15 @@ window.__calls=[];window.fetch=(input,init)=>{
   await import('/src/portfolio-view.ts');
   await import('/src/phase41302-workflow.ts');
   await import('/src/phase415-review.ts');
+  await import('/src/knowledge-workspace.ts');
   document.getElementById('workspace-work').hidden=false;
   const nav=await import('/src/navigation-state.ts');
   nav.openWorkspace('work');nav.openWorkView('plans');
   setTimeout(()=>{document.title='SHELL-READY:'+!!document.getElementById('hl415-planning');},1500);
 </script>
+</body>
+</html>
+
 </body>
 </html>
 

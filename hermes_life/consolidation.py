@@ -1,4 +1,4 @@
-"""Memory consolidation service (hermeshaobsidianexpansion.md §6A.6).
+"""Memory consolidation service (memory-and-identity.md §5.2 (consolidation)).
 
 Periodically associates related memories, identifies recurring themes,
 reduces redundancy, and marks outdated understanding. Follows the same
@@ -8,10 +8,14 @@ Consolidation never deletes data — it supersedes, merges, or archives.
 All actions are logged as events for user inspection.
 """
 import json
+import math
+import re
 import threading
 from datetime import datetime, timezone, timedelta
 from uuid import uuid4
 from .store import now
+from .memory_evidence import MemoryEvidence
+from .vault_writer import VaultWriter
 
 # Kinds that can be consolidated (superseded/merged).
 CONSOLIDATABLE_EPISODIC_KINDS = frozenset({
@@ -27,6 +31,24 @@ CONSOLIDATABLE_RELATIONAL_CATEGORIES = frozenset({
 # Minimum age (days) before a memory is eligible for consolidation.
 MIN_AGE_DAYS = 1
 
+# Words that carry no theme signal. The old theme pass flagged any 4+ char
+# word shared by three memories, which made "testing" / "worker" / "project"
+# themes — generic vocabulary, not durable knowledge (MEM-AUD-10).
+THEME_STOPWORDS = frozenset({
+    'this', 'that', 'with', 'from', 'have', 'been', 'were', 'what', 'when',
+    'where', 'which', 'about', 'into', 'their', 'them', 'then', 'they',
+    'just', 'also', 'could', 'said', 'there', 'more', 'some', 'would',
+    'other', 'than', 'very', 'after', 'well', 'even', 'still', 'such',
+    'because', 'should', 'shall', 'does', 'doing', 'done', 'does', 'will',
+    'were', 'been', 'being', 'both', 'each', 'every', 'while', 'under',
+    'over', 'made', 'make', 'many', 'most', 'much', 'must', 'only', 'same',
+    'some', 'such', 'than', 'then', 'these', 'those', 'through', 'until',
+    'used', 'using', 'need', 'needs', 'want', 'know', 'like', 'knows',
+    'task', 'tasks', 'please', 'hermes', 'work', 'works', 'worked',
+    'working', 'thing', 'things', 'something', 'anything', 'everything',
+    'nothing', 'really', 'quite', 'rather', 'maybe', 'perhaps', 'again',
+})
+
 
 class MemoryConsolidation:
     """Periodic memory consolidation — association, dedup, theme detection.
@@ -35,10 +57,14 @@ class MemoryConsolidation:
     threaded-loop pattern as DecisionEngine.
     """
 
-    def __init__(self, store):
+    def __init__(self, store, writer=None):
         self.store = store
         self.stop_event = threading.Event()
         self.worker = None
+        # MEM-AUD-06: consolidation supersedes records, so it must also move
+        # the vault projection — otherwise the vault keeps advertising a
+        # superseded memory as active.
+        self.writer = writer or VaultWriter(store)
 
     # ------------------------------------------------------------------- settings
 
@@ -56,11 +82,43 @@ class MemoryConsolidation:
                 'next_run': base.get('next_run'),
                 'last_error': base.get('last_error'),
                 'total_consolidated': int(base.get('total_consolidated', 0)),
+                # MEM-AUD-09: the merge thresholds are settings, not constants.
+                'episodic_similarity_threshold': float(
+                    base.get('episodic_similarity_threshold', 0.80)),
+                'relational_trigger_threshold': float(
+                    base.get('relational_trigger_threshold', 0.70)),
+                'min_age_days': int(base.get('min_age_days', MIN_AGE_DAYS)),
+                'time_proximity_days': int(base.get('time_proximity_days', 30)),
+                'require_corroboration': bool(
+                    base.get('require_corroboration', 1)),
             }
 
-    def configure(self, enabled, interval=None):
+    def configure(self, enabled, interval=None, **thresholds):
         if interval is not None and not 3600 <= interval <= 86400:
             raise ValueError('Consolidation interval must be 3600–86400 seconds')
+        # MEM-AUD-09: the merge thresholds are configurable — an operator can
+        # make consolidation stricter or looser without editing code.
+        allowed = {
+            'episodic_similarity_threshold': (0.5, 1.0),
+            'relational_trigger_threshold': (0.3, 1.0),
+            'min_age_days': (0, 365),
+            'time_proximity_days': (1, 3650),
+            'require_corroboration': (0, 1),
+        }
+        updates = {}
+        for name, value in thresholds.items():
+            if name not in allowed:
+                raise ValueError(f'Unknown consolidation setting: {name}')
+            if value is None:
+                continue
+            low, high = allowed[name]
+            number = float(value)
+            if not low <= number <= high:
+                raise ValueError(
+                    f'{name} must be between {low} and {high}')
+            updates[name] = int(number) if name in (
+                'min_age_days', 'time_proximity_days',
+                'require_corroboration') else number
         with self.store.lock:
             if interval is None:
                 self.store.connection.execute(
@@ -70,6 +128,10 @@ class MemoryConsolidation:
                 self.store.connection.execute(
                     'UPDATE consolidation_settings SET enabled=?,interval_seconds=? WHERE id=1',
                     (int(enabled), interval))
+            for name, value in updates.items():
+                self.store.connection.execute(
+                    f'UPDATE consolidation_settings SET {name}=? WHERE id=1',
+                    (value,))
             self.store.connection.commit()
         self.store.emit('consolidation.configured',
                         {'enabled': enabled, 'interval': interval})
@@ -173,6 +235,13 @@ class MemoryConsolidation:
             k = str(r['kind'])
             by_kind.setdefault(k, []).append(dict(r))
 
+        cfg = self.settings()
+        threshold = cfg['episodic_similarity_threshold']
+        min_age = cfg['min_age_days']
+        proximity_days = cfg['time_proximity_days']
+        require_corroboration = cfg['require_corroboration']
+        corrections = self._correction_map()
+
         for kind, group in by_kind.items():
             if kind not in CONSOLIDATABLE_EPISODIC_KINDS:
                 continue
@@ -187,26 +256,50 @@ class MemoryConsolidation:
                 for j in range(i + 1, len(group)):
                     if group[j]['id'] in to_supersede:
                         continue
+                    # MEM-AUD-09: a memory that is too young, or explicitly
+                    # corrected by the user, is never auto-merged. Similarity
+                    # is a CANDIDATE match, not proof of equivalence.
+                    if not self._eligible_for_merge(group[i], min_age):
+                        continue
+                    if not self._eligible_for_merge(group[j], min_age):
+                        continue
                     score = self._keyword_overlap(
                         group[i]['summary'] + ' ' + str(group[i].get('context', '')),
                         group[j]['summary'] + ' ' + str(group[j].get('context', '')),
                     )
-                    if score >= 0.55:
-                        # Keep the older one (more established), supersede the newer
-                        older = group[i]
-                        newer = group[j]
-                        self._supersede_episodic(newer['id'], older['id'],
-                                                  f'Consolidation: merged duplicate {kind} '
-                                                  f'(similarity {score:.0%})')
-                        to_supersede.add(newer['id'])
-                        actioned += 1
+                    if score < threshold:
+                        continue
+                    if require_corroboration and not self._corroborated(
+                            group[i], group[j], proximity_days):
                         details.append({
-                            'action': 'superseded',
+                            'action': 'candidate_only',
                             'kind': kind,
-                            'kept': older['id'],
-                            'removed': newer['id'],
+                            'kept': group[i]['id'],
+                            'removed': group[j]['id'],
                             'similarity': round(score, 2),
+                            'reason': 'similarity alone is not proof — no corroboration',
                         })
+                        continue
+                    # MEM-AUD-09: an explicit correction wins over the older
+                    # record. A corrected-but-once-recorded memory must not be
+                    # buried by an inference that merely shares vocabulary.
+                    older, newer = self._pick_survivor(
+                        group[i], group[j], corrections)
+                    if older is None:
+                        continue
+                    survivor, superseded = older, newer
+                    self._supersede_episodic(superseded['id'], survivor['id'],
+                                             f'Consolidation: merged duplicate {kind} '
+                                             f'(similarity {score:.0%}, corroborated)')
+                    to_supersede.add(superseded['id'])
+                    actioned += 1
+                    details.append({
+                        'action': 'superseded',
+                        'kind': kind,
+                        'kept': survivor['id'],
+                        'removed': superseded['id'],
+                        'similarity': round(score, 2),
+                    })
 
         return {'actioned': actioned, 'details': details}
 
@@ -217,7 +310,8 @@ class MemoryConsolidation:
 
         with self.store.lock:
             rows = self.store.connection.execute(
-                '''SELECT id, category, title, retrieval_triggers, context
+                '''SELECT id, category, title, retrieval_triggers, context,
+                          created_at, reinforced_count, last_reinforced_at
                    FROM hl_relational_memories
                    WHERE status='active'
                    ORDER BY category, reinforced_count DESC'''
@@ -230,6 +324,13 @@ class MemoryConsolidation:
         for r in rows:
             c = str(r['category'])
             by_cat.setdefault(c, []).append(dict(r))
+
+        cfg = self.settings()
+        threshold = cfg['relational_trigger_threshold']
+        min_age = cfg['min_age_days']
+        proximity_days = cfg['time_proximity_days']
+        require_corroboration = cfg['require_corroboration']
+        corrections = self._correction_map()
 
         for cat, group in by_cat.items():
             if cat not in CONSOLIDATABLE_RELATIONAL_CATEGORIES:
@@ -244,90 +345,272 @@ class MemoryConsolidation:
                 for j in range(i + 1, len(group)):
                     if group[j]['id'] in to_supersede:
                         continue
+                    if not self._eligible_for_merge(group[i], min_age):
+                        continue
+                    if not self._eligible_for_merge(group[j], min_age):
+                        continue
                     score = self._trigger_overlap(
                         json.loads(group[i].get('retrieval_triggers', '[]')),
                         json.loads(group[j].get('retrieval_triggers', '[]')),
                     )
-                    if score >= 0.60:
-                        # Keep the one with more reinforcements
-                        older = group[i] if group[i].get('reinforced_count', 1) >= group[j].get('reinforced_count', 1) else group[j]
-                        newer = group[j] if older['id'] == group[i]['id'] else group[i]
-                        self._supersede_relational(newer['id'], older['id'],
-                                                    f'Consolidation: merged {cat} '
-                                                    f'(trigger overlap {score:.0%})')
-                        to_supersede.add(newer['id'])
-                        actioned += 1
+                    if score < threshold:
+                        continue
+                    if require_corroboration and not self._corroborated(
+                            group[i], group[j], proximity_days):
                         details.append({
-                            'action': 'superseded',
+                            'action': 'candidate_only',
                             'category': cat,
-                            'kept': older['id'],
-                            'removed': newer['id'],
+                            'kept': group[i]['id'],
+                            'removed': group[j]['id'],
                             'similarity': round(score, 2),
+                            'reason': 'trigger overlap alone is not proof — no corroboration',
                         })
+                        continue
+                    # MEM-AUD-09: correction-aware selection. A corrected
+                    # memory survives; reinforcement count no longer decides
+                    # on its own.
+                    survivor, superseded = self._pick_survivor(
+                        group[i], group[j], corrections)
+                    if survivor is None:
+                        continue
+                    self._supersede_relational(superseded['id'], survivor['id'],
+                                                f'Consolidation: merged {cat} '
+                                                f'(trigger overlap {score:.0%}, corroborated)')
+                    to_supersede.add(superseded['id'])
+                    actioned += 1
+                    details.append({
+                        'action': 'superseded',
+                        'category': cat,
+                        'kept': survivor['id'],
+                        'removed': superseded['id'],
+                        'similarity': round(score, 2),
+                    })
 
         return {'actioned': actioned, 'details': details}
 
-    def _identify_recurring_themes(self):
-        """Pass 3: Identify recurring themes across episodic memories of the same kind.
+    # ------------------------------------------------------- merge guards
 
-        Rather than creating new memory records directly, this logs observations
-        that the user can review and optionally promote.
+    def _eligible_for_merge(self, row, min_age_days):
+        """MIN_AGE_DAYS was declared and never used — a brand-new memory is
+        not yet settled enough to be merged into an older one."""
+        if not min_age_days:
+            return True
+        stamp = row.get('created_at')
+        if not stamp:
+            return True
+        try:
+            created = datetime.fromisoformat(str(stamp).replace('Z', '+00:00'))
+        except (TypeError, ValueError):
+            return True
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        age_days = (datetime.now(timezone.utc) - created).total_seconds() / 86400
+        return age_days >= min_age_days
+
+    def _corroborated(self, row_a, row_b, proximity_days):
+        """Similarity is a CANDIDATE match, not proof of equivalence.
+
+        Two memories are only treated as the same when they agree on
+        WHEN they happened (time proximity) AND on WHAT they are about
+        (shared explicit retrieval triggers). Two different events that share
+        vocabulary — two "greeting method" discussions a year apart — stay
+        separate.
         """
-        themes_found = 0
-        observations = []
+        try:
+            a = datetime.fromisoformat(str(row_a.get('created_at')).replace('Z', '+00:00'))
+            b = datetime.fromisoformat(str(row_b.get('created_at')).replace('Z', '+00:00'))
+            if a.tzinfo is None:
+                a = a.replace(tzinfo=timezone.utc)
+            if b.tzinfo is None:
+                b = b.replace(tzinfo=timezone.utc)
+            near_in_time = abs((a - b).total_seconds()) <= proximity_days * 86400
+        except (TypeError, ValueError):
+            near_in_time = False
+        triggers_a = set(json.loads(row_a.get('retrieval_triggers') or '[]'))
+        triggers_b = set(json.loads(row_b.get('retrieval_triggers') or '[]'))
+        return near_in_time and bool(triggers_a & triggers_b)
 
+    def _correction_map(self):
+        """memory id -> number of explicit corrections against it."""
+        try:
+            with self.store.lock:
+                rows = self.store.connection.execute(
+                    "SELECT memory_id, COUNT(*) AS n FROM hl_memory_corrections"
+                    " GROUP BY memory_id").fetchall()
+        except Exception:
+            return {}
+        return {row['memory_id']: int(row['n']) for row in rows}
+
+    def _pick_survivor(self, row_a, row_b, corrections):
+        """Choose which of two similar memories survives the merge.
+
+        The explicit correction wins: if the user corrected one of them, that
+        one is the current truth and the other is the outdated claim. With no
+        correction, the older, more established record survives.
+        """
+        corrected_a = corrections.get(row_a['id'], 0)
+        corrected_b = corrections.get(row_b['id'], 0)
+        if corrected_a and not corrected_b:
+            return row_a, row_b
+        if corrected_b and not corrected_a:
+            return row_b, row_a
+        if corrected_a and corrected_b:
+            # Both were corrected — leave both alone rather than guess.
+            return None, None
+        older = row_a if str(row_a.get('created_at') or '') <= str(row_b.get('created_at') or '') else row_b
+        newer = row_b if older['id'] == row_a['id'] else row_a
+        return older, newer
+
+    def _identify_recurring_themes(self):
+        """Pass 3: identify recurring themes — as DURABLE, linked records.
+
+        The old pass flagged any 4+ character word shared by three memories.
+        Words like "testing", "worker" or "project" hit that threshold
+        constantly, so the output was noise; it was never persisted, never
+        linked back to the memories behind it, and the event fired once per
+        kind while the observation list kept accumulating across kinds (so
+        the payload mixed kinds after the first iteration).
+
+        Now a theme is a PHRASE (two or more meaningful words) that recurs
+        across distinct memories, is persisted with the memories that
+        produced it, is linked to those memories with a 'recurring_reference'
+        relation, and produces exactly ONE event per pass.
+        """
+        min_memories = 3
         with self.store.lock:
             rows = self.store.connection.execute(
-                '''SELECT id, kind, summary, context, retrieval_triggers, created_at
+                '''SELECT id, kind, title, summary, context, retrieval_triggers, created_at
                    FROM hl_episodic_memories
                    WHERE status='active'
-                   ORDER BY kind, created_at ASC'''
-            ).fetchall()
+                   ORDER BY created_at ASC''').fetchall()
+            relational = self.store.connection.execute(
+                '''SELECT id, category, title, context, retrieval_triggers, created_at
+                   FROM hl_relational_memories
+                   WHERE status='active'
+                   ORDER BY created_at ASC''').fetchall()
+        memories = [dict(r) for r in rows]
+        for row in relational:
+            record = dict(row)
+            record['kind'] = f'relational:{record.get("category") or "other"}'
+            memories.append(record)
+        if len(memories) < min_memories:
+            return {'themes_found': 0, 'observations': [], 'persisted': []}
 
-        if len(rows) < 3:
-            return {'themes_found': 0, 'observations': []}
+        phrase_docs: dict[str, set[str]] = {}
+        phrase_kinds: dict[str, set[str]] = {}
+        for memory in memories:
+            text = ' '.join([
+                str(memory.get('title') or ''),
+                str(memory.get('summary') or memory.get('context') or ''),
+            ]).lower()
+            for phrase in self._candidate_phrases(text):
+                phrase_docs.setdefault(phrase, set()).add(memory['id'])
+                phrase_kinds.setdefault(phrase, set()).add(str(memory.get('kind') or ''))
 
-        by_kind: dict[str, list[dict]] = {}
-        for r in rows:
-            k = str(r['kind'])
-            by_kind.setdefault(k, []).append(dict(r))
+        observations = []
+        total = len(memories)
+        for phrase, docs in phrase_docs.items():
+            if len(docs) < min_memories:
+                continue
+            # IDF-style weighting: a phrase in EVERY memory is the topic of
+            # the corpus, not a recurring theme, so it scores lower than a
+            # phrase that recurs across a meaningful SUBSET of memories.
+            score = len(docs) * math.log(1 + total / len(docs))
+            observations.append({
+                'theme': phrase,
+                'kinds': sorted(phrase_kinds.get(phrase, set())),
+                'memory_ids': sorted(docs)[:20],
+                'count': len(docs),
+                'score': round(score, 3),
+            })
+        observations.sort(key=lambda o: (-o['score'], -o['count'], o['theme']))
 
-        for kind, group in by_kind.items():
-            # Look for groups of 3+ with shared keywords in summaries
-            word_map: dict[str, list[str]] = {}
-            for mem in group:
-                text = (str(mem.get('summary', '')) + ' ' + str(mem.get('context', ''))).lower()
-                # Extract significant words (4+ chars, not common stopwords)
-                stopwords = {'this', 'that', 'with', 'from', 'have', 'been', 'were',
-                             'what', 'when', 'where', 'which', 'about', 'into',
-                             'their', 'them', 'then', 'they', 'just', 'also', 'could',
-                             'said', 'there', 'more', 'some', 'would', 'other', 'than',
-                             'very', 'after', 'well', 'even', 'still', 'such', 'because'}
-                words = {w for w in text.split() if len(w) >= 4 and w not in stopwords}
-                for w in words:
-                    word_map.setdefault(w, []).append(mem['id'])
+        persisted = []
+        for observation in observations[:20]:
+            record = self._persist_theme(observation, memories)
+            persisted.append(record)
 
-            # Any word shared by 3+ distinct memories suggests a recurring theme
-            for word, mem_ids in word_map.items():
-                unique = set(mem_ids)
-                if len(unique) >= 3:
-                    themes_found += 1
-                    observations.append({
-                        'theme_keyword': word,
-                        'kind': kind,
-                        'memory_ids': sorted(unique)[:10],  # cap for readability
-                        'count': len(unique),
-                    })
+        # ONE event per pass — the payload now matches the observations.
+        if observations:
+            self.store.emit('consolidation.themes_found', {
+                'themes': observations[:5],
+                'theme_count': len(observations),
+            })
 
-            # Log the top themes as events if any were found
-            if observations:
-                top = sorted(observations, key=lambda o: -o['count'])[:5]
-                self.store.emit('consolidation.themes_found', {
-                    'kind': kind,
-                    'themes': top,
-                })
+        return {'themes_found': len(observations), 'observations': observations[:20],
+                'persisted': persisted}
 
-        return {'themes_found': themes_found, 'observations': observations[:20]}
+    # -------------------------------------------------------- theme helpers
+
+    def _candidate_phrases(self, text):
+        """Meaningful two-or-three word phrases in a piece of text.
+
+        Single words are excluded on purpose: they are the noise source the
+        audit found ("testing", "worker", "project"). Punctuation and
+        stopwords break the phrase, so "the candidate workspace rebuild" and
+        "candidate workspace rebuild" are different candidates.
+        """
+        words = [w for w in re.findall(r"[a-z0-9][a-z0-9_\-']*", text.lower())]
+        cleaned = [w for w in words if w not in THEME_STOPWORDS and len(w) >= 3]
+        phrases = set()
+        for size in (2, 3):
+            for index in range(len(cleaned) - size + 1):
+                phrase = ' '.join(cleaned[index:index + size])
+                if len(phrase) >= 8:
+                    phrases.add(phrase)
+        return phrases
+
+    def _persist_theme(self, observation, memories):
+        """Persist a theme and LINK it to the memories that produced it."""
+        theme = observation['theme']
+        memory_ids = observation['memory_ids']
+        kinds = observation['kinds']
+        with self.store.lock:
+            row = self.store.connection.execute(
+                'SELECT id FROM hl_memory_themes WHERE theme=?', (theme,)).fetchone()
+            if row is None:
+                theme_id = str(uuid4())
+                self.store.connection.execute(
+                    '''INSERT INTO hl_memory_themes
+                       (id,theme,kinds,summary,memory_ids,occurrences,status,created_at,updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?)''',
+                    (theme_id, theme, json.dumps(kinds),
+                     self._theme_summary(observation, memories),
+                     json.dumps(memory_ids), observation['count'], 'active',
+                     now(), now()))
+            else:
+                theme_id = row['id']
+                self.store.connection.execute(
+                    '''UPDATE hl_memory_themes
+                       SET kinds=?, summary=?, memory_ids=?, occurrences=?,
+                           updated_at=? WHERE id=?''',
+                    (json.dumps(kinds), self._theme_summary(observation, memories),
+                     json.dumps(memory_ids), observation['count'], now(), theme_id))
+            self.store.connection.commit()
+        # Link the theme to its memories so a theme is traceable to its
+        # provenance (spec §7 relations).
+        try:
+            evidence = MemoryEvidence(self.store)
+            for memory_id in memory_ids[:20]:
+                evidence.link('semantic', theme_id, 'semantic', memory_id,
+                              relation='recurring_reference',
+                              note=f'theme: {theme}')
+        except Exception:
+            pass  # relation tables may be absent on minimal databases
+        self.store.emit('memory.theme_recorded', {
+            'theme': theme, 'theme_id': theme_id, 'kinds': kinds,
+            'occurrences': observation['count']}, origin='consolidation')
+        return {'id': theme_id, 'theme': theme, 'kinds': kinds,
+                'count': observation['count'], 'memory_ids': memory_ids}
+
+    @staticmethod
+    def _theme_summary(observation, memories):
+        """A concise summary WITH provenance — the theme plus where it came from."""
+        theme = observation['theme']
+        count = observation['count']
+        kinds = ', '.join(observation['kinds'][:3])
+        return (f'Recurring theme "{theme}" observed in {count} memories '
+                f'({kinds}).')
 
     # ------------------------------------------------------------------- helpers
 
@@ -365,6 +648,11 @@ class MemoryConsolidation:
         return len(intersection) / len(union) if union else 0.0
 
     def _supersede_episodic(self, old_id, new_id, rationale):
+        """Supersede an episodic memory AND persist why (MEM-AUD-05).
+
+        The rationale used to be accepted and thrown away, so a consolidation
+        and a mistake looked identical from the record.
+        """
         with self.store.lock:
             self.store.connection.execute(
                 '''UPDATE hl_episodic_memories
@@ -372,8 +660,18 @@ class MemoryConsolidation:
                    WHERE id=? AND status='active' ''',
                 (new_id, now(), old_id))
             self.store.connection.commit()
+        try:
+            MemoryEvidence(self.store).record_supersede('episodic', old_id, new_id, rationale)
+        except Exception:
+            pass  # relation tables may be absent on minimal databases
+        # MEM-AUD-06: the projection follows the record.
+        try:
+            self.writer.set_status(old_id, 'superseded', rationale)
+        except Exception:
+            pass
 
     def _supersede_relational(self, old_id, new_id, rationale):
+        """Supersede a relational memory AND persist why (MEM-AUD-05)."""
         with self.store.lock:
             self.store.connection.execute(
                 '''UPDATE hl_relational_memories
@@ -381,6 +679,15 @@ class MemoryConsolidation:
                    WHERE id=? AND status='active' ''',
                 (new_id, now(), old_id))
             self.store.connection.commit()
+        try:
+            MemoryEvidence(self.store).record_supersede('relational', old_id, new_id, rationale)
+        except Exception:
+            pass
+        # MEM-AUD-06: the projection follows the record.
+        try:
+            self.writer.set_status(old_id, 'superseded', rationale)
+        except Exception:
+            pass
 
         # Also merge retrieval triggers from the superseded into the kept memory
         with self.store.lock:
@@ -444,8 +751,33 @@ def add_consolidation_routes(app, runtime):
         interval = payload.get('interval_seconds')
         if interval is not None:
             interval = int(interval)
-        return consolidation.configure(enabled, interval)
+        # MEM-AUD-09: the merge thresholds are configurable settings.
+        thresholds = {name: payload.get(name) for name in (
+            'episodic_similarity_threshold', 'relational_trigger_threshold',
+            'min_age_days', 'time_proximity_days', 'require_corroboration')
+            if name in payload}
+        try:
+            return consolidation.configure(enabled, interval, **thresholds)
+        except ValueError as exc:
+            from fastapi import HTTPException
+            raise HTTPException(422, str(exc))
 
     @app.post('/api/consolidation/run')
     def consolidation_run():
         return consolidation.tick(force=True)
+
+    @app.get('/api/memory/themes')
+    def memory_themes(limit: int = 50):
+        """Durable recurring themes (MEM-AUD-10)."""
+        with consolidation.store.lock:
+            rows = consolidation.store.connection.execute(
+                'SELECT * FROM hl_memory_themes WHERE status=?'
+                ' ORDER BY occurrences DESC, updated_at DESC LIMIT ?',
+                ('active', min(max(int(limit), 1), 200))).fetchall()
+        themes = []
+        for row in rows:
+            record = dict(row)
+            record['kinds'] = json.loads(record.get('kinds') or '[]')
+            record['memory_ids'] = json.loads(record.get('memory_ids') or '[]')
+            themes.append(record)
+        return {'themes': themes}

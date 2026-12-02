@@ -305,7 +305,9 @@ export function initChatAttach(){
 export function chatAttachmentBlock():string{
   if(!chips.length)return '';
   // HA-037: uploads are distinguished from references to original hosted
-  // resources (spec §4.2) — both are ordinary host paths for the worker.
+  // resources (ex-build-spec §4.2 — doc removed; workspace-ownership contract:
+  // HL-BUILD-001, engineering-contracts.md §10.1) — both are ordinary host paths
+  // for the worker.
   const uploaded=chips.filter(c=>c.kind!=='url'&&c.uploaded).map(c=>c.value);
   const hosted=chips.filter(c=>c.kind!=='url'&&!c.uploaded).map(c=>c.value);
   const urls=chips.filter(c=>c.kind==='url').map(c=>c.value);

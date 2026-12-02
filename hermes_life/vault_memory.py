@@ -11,6 +11,8 @@ import re
 from difflib import SequenceMatcher
 from pathlib import Path
 from .conversation_recall import stamp, tokens
+from . import secret_screen
+from . import memory_scope as scope
 
 FOLDERS = {'preference':'Preferences', 'decision':'Decisions', 'project':'Projects', 'correction':'Corrections', 'workflow':'Workflows'}
 PRIVATE = re.compile(r'(?i)(?:password\s*[:=]|api[_ -]?key\s*[:=]|bearer\s+[a-z0-9]|sk-[a-z0-9]|private[_ -]?key|-----BEGIN .*PRIVATE KEY-----)')
@@ -58,8 +60,11 @@ def parse_json(text):
     return json.loads(text)
 
 class VaultMemory:
-    def __init__(self,store,recall,adapter=None):
+    def __init__(self,store,recall,adapter=None,writer=None):
         self.store=store;self.recall=recall;self.adapter=adapter
+        # MEM-AUD-12: the vault watcher must be able to tell the system's own
+        # mirror writes from a human editing the vault.
+        self.writer=writer
         self.vault=Path(os.getenv('HERMES_LIFE_OBSIDIAN_VAULT','/run/media/gayzer/black/obsidian/hermes')).expanduser()
         self.base=self.vault/'Hermes-Life'/'Memory'
         with self.store.lock:
@@ -125,11 +130,17 @@ class VaultMemory:
         dest.mkdir(parents=True,exist_ok=True)
         path=dest/(entry['id']+'.md')
         if path.exists():return
+        # MEM-AUD-14: the mirror body is screened too — a projection must not
+        # be the place a credential survives after the memory path refused it.
+        if secret_screen.contains_secret(entry.get('content','')):
+            return 'rejected_private'
         body=f'# {entry["kind"].capitalize()}\n\n{entry["content"].replace("---","- - -")}\n'
         note='---\n'+'\n'.join(self._note_keys(entry))+'\n---\n\n'+body
         tmp=dest/(entry['id']+'.tmp')
         with tmp.open('w',encoding='utf-8') as file:file.write(note)
         tmp.replace(path)
+        if self.writer is not None:
+            self.writer.note_self_write(path)
 
     def mirror_memory(self,entry):
         """Mirror a memory. The vault is secondary, so a vault failure never fails the caller."""
@@ -164,6 +175,10 @@ class VaultMemory:
             tmp=path.with_name(path.name+'.tmp')
             with tmp.open('w',encoding='utf-8') as file:file.write(note)
             tmp.replace(path)
+            # MEM-AUD-12: our own write must not come back as external
+            # activity from the vault watcher.
+            if self.writer is not None:
+                self.writer.note_self_write(path)
             return 'marked'
         except (OSError,ValueError):return 'failed'
 
@@ -259,7 +274,11 @@ class VaultMemory:
             return 0
         row,answer,existing=data
         user=row['content']
-        if len(user)>6000 or PRIVATE.search(user):
+        # MEM-AUD-14: screen BOTH sides of the exchange before anything is
+        # proposed, stored or mirrored. The old screen only looked at the
+        # user turn, so an assistant echo of a credential was extracted and
+        # stored as a durable memory.
+        if len(user)>6000 or secret_screen.contains_secret(user) or secret_screen.contains_secret(answer):
             report('skipped', 'length_limit_or_private_content')
             return 0
         try:
@@ -280,6 +299,12 @@ class VaultMemory:
                 quote=compact(item.get('evidence',''))
                 if kind not in FOLDERS:
                     counts['reject_invalid_kind'] += 1
+                    continue
+                # MEM-AUD-14: a candidate that carries a credential is
+                # rejected — a credential is never stored as a memory, not
+                # even when the extractor quoted it verbatim.
+                if secret_screen.contains_secret(content) or secret_screen.contains_secret(quote):
+                    counts['reject_private_content'] += 1
                     continue
                 if not 12<=len(content)<=1000 or not 8<=len(quote)<=600:
                     # HA-030: the live rejection breakdown (24 invalid_lengths against stored
@@ -323,9 +348,12 @@ class VaultMemory:
                                  evidence_excerpt=quote,origin=origin)
                     counts['reviews'] += 1
                     continue
+                # MEM-AUD-04: the memory is scoped to the project the task
+                # belongs to (user-global when the task is not project work).
                 entry=self.recall.remember(content,kind,conversation_id,row['id'],
                                            evidence_excerpt=quote,origin=origin,
-                                           confidence=evidence_confidence(origin,quote,content))
+                                           confidence=evidence_confidence(origin,quote,content),
+                                           project_scope=scope.project_for_task(self.store,task_id))
                 entry.update(source_conversation_id=conversation_id,source_turn_id=row['id'])
                 existing.append(entry);made+=1
                 counts['stored'] += 1

@@ -1,5 +1,6 @@
 /**
- * Attention Center (P3, spec §4).
+ * Attention Center (P3; hermesha-unified-ui-spec.md §2 — global Attention
+ * indicator and utilities).
  *
  * ONE aggregate surface for items awaiting a human decision:
  *   - proposed investigation plans   (same predicate and same approve
@@ -10,15 +11,16 @@
  *   - pending memory reviews         (unresolved candidate-vs-existing conflicts)
  *
  * Every item carries Why / Evidence / Authority needed / Next action
- * (spec §4). Actions hit the SAME work records and endpoints Work uses —
+ * (hermesha-unified-ui-spec.md §5). Actions hit the SAME work records and endpoints Work uses —
  * this module creates nothing, authorizes nothing the Work view cannot,
  * and never treats a queued intent as a success.
  *
- * Data boundaries (spec §5): all four sources are the Hermes work graph /
+ * Data boundaries (hermesha-unified-ui-spec.md §5): all four sources are the Hermes work graph /
  * database, not the vault, not derived animation state.
  *
  * Deliberately NOT implemented: a "permission requests" attention category
- * (spec §9). No pending-request surface exists — /api/approvals is a grants
+ * (approval invariants: engineering-contracts.md §9.3, HL-FLOW-001). No
+ * pending-request surface exists — /api/approvals is a grants
  * ledger, not a request queue — so the category is omitted rather than faked.
  */
 import { openWorkView, openWorkspace, setSelection } from './navigation-state.ts';

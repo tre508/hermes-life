@@ -305,7 +305,7 @@ An entire generated investigation paragraph is being used as the plan's title. T
 
 A plan should have a concise title, summary and structured contents.
 
-## Recommended master-detail layout
+## new master-detail layout
 
 ```
 ┌──────────────────┬───────────────────────────┬────────────────────────────────────────────┐

@@ -338,3 +338,10 @@
 #hc-sidebar-expand:hover{background:#20515a;border-color:#9ce5c7}
 #hermes-chat-root.hc-sidebar-collapsed #hc-thread-sidebar{display:none}
 #hermes-chat-root.hc-sidebar-collapsed #hc-sidebar-expand{display:inline-flex}
+
+/* MEM-AT-04: a provider/model limitation is reported, so it is marked where
+   the metrics are read — not hidden in a tooltip nobody opens. */
+.hc-metric-limited{
+   color:var(--hc-warn,#f0b429);
+   text-decoration:underline dotted;
+}

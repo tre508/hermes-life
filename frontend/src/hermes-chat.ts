@@ -586,7 +586,7 @@ async function refreshChatUsage(taskId:string){
  if(mCost)mCost.textContent='Cost: —';
  if(!taskId)return;
  try{
-   const record=await request<{model?:string;provider?:string;context_window?:number;input_tokens?:number;output_tokens?:number;turn_input_tokens?:number;context_anchor_tokens?:number;api_call_count?:number;estimated_cost_usd?:number;cost_source?:string;model_source?:string}>(`/api/chat/usage/${encodeURIComponent(taskId)}`);
+   const record=await request<{model?:string;provider?:string;context_window?:number;input_tokens?:number;output_tokens?:number;turn_input_tokens?:number;context_anchor_tokens?:number;api_call_count?:number;estimated_cost_usd?:number;cost_source?:string;model_source?:string;limitations?:string[]}>(`/api/chat/usage/${encodeURIComponent(taskId)}`);
    // HL-CHAT-004: context utilization (occupied window) vs token consumption (spend) are different measurements.
    // The CLI's `_usage_anchor` is the size of the LAST request's prompt — the context
    // actually occupied, and the only figure a meter should be drawn from. The stream's
@@ -652,6 +652,18 @@ async function refreshChatUsage(taskId:string){
       cost.title=(SOURCES[record.cost_source||'']||'Reported by the runtime')
         +(typeof record.api_call_count==='number'?` · ${record.api_call_count.toLocaleString()} API calls this turn`:'');
       if(mCost)mCost.textContent=`Cost: $${record.estimated_cost_usd.toFixed(2)}`;
+   }
+   // MEM-AT-04: the limitations of the provider/model that ran are REPORTED,
+   // not left for the user to discover by hitting them.
+   const limits=record.limitations||[];
+   if(limits.length){
+      const note=limits.join('\n');
+      context.title=note;
+      tokens.title=note;
+      cost.title=note;
+      for(const metric of [mContext,mTokens,mCost]){
+         if(metric)metric.classList.add('hc-metric-limited');
+      }
    }
  }catch { /* model override may not have been selected; telemetry unavailable */ }
 }

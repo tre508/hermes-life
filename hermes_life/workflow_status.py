@@ -35,7 +35,9 @@ RUN_STATES = {
 }
 
 REVIEW_DECISIONS = {
-    # HA-012: an accepted candidate is NOT an applied host change (spec §4.4).
+    # HA-012: an accepted candidate is NOT an applied host change (ex-build-spec
+    # §4.4 — doc removed; surviving contract HL-BUILD-005, engineering-contracts.md
+    # §10.6).
     # 'Completed'/'integrated' are reserved for runs that actually reached the
     # host — state='applied' (see the review branch of _derive).
     'accepted': ('history', 'Accepted — not yet applied to host', 'open_apply'),

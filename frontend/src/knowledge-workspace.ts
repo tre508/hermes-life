@@ -40,6 +40,16 @@ async function readJSON(url: string, signal?: AbortSignal): Promise<unknown> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json() as Promise<unknown>;
 }
+/** MEM-AUD-03: the controls act on memory records, so they need POST bodies. */
+async function postJSON(url: string, body: unknown): Promise<unknown> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json() as Promise<unknown>;
+}
 function showStatus(message: string, error = false) {
   const n = el('knowledge-status'); if (!n) return;
   n.textContent = message;
@@ -262,7 +272,8 @@ async function showVaultNote(noteId: string): Promise<void> {
   }
 }
 
-/** Note graph (spec §6 GET /memory/graph): resolved outgoing links,
+/** Note graph (memory graph contract: memory-and-identity.md; GET /memory/graph):
+ * resolved outgoing links,
  *  backlinks and project clusters, all clickable into the same note view. */
 async function showNoteGraph(noteId: string): Promise<void> {
   const host = el<HTMLDivElement>('vault-results');
@@ -307,7 +318,205 @@ async function showNoteGraph(noteId: string): Promise<void> {
 }
 
 // =============================================================================
-// Episodic memory views (hermeshaobsidianexpansion.md §6A.2/§6A.10)
+// MEM-AUD-03: memory controls — inspect, suppress, delete, restore
+// =============================================================================
+
+type MemorySearchResult = {
+  kind: string; id: string; title: string; preview: string;
+};
+
+type MemorySuppression = {
+  id: string; kind: string | null; target_id: string | null;
+  scope_kind: string; scope_id: string | null; action: string;
+  reason: string | null; actor: string | null; created_at: string;
+  restored_at: string | null; restored_by: string | null;
+};
+
+function controlButton(label: string, onClick: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.className = 'wr-btn wr-btn-small memory-control-btn';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+async function loadMemoryControls(): Promise<void> {
+  const host = el('memory-controls-list');
+  if (!host) return;
+  const health = el('memory-controls-health');
+  const query = el<HTMLInputElement>('memory-controls-search')?.value.trim() || '';
+  host.replaceChildren();
+  if (health) health.textContent = 'Loading memory controls…';
+  try {
+    const supp = await readJSON('/api/memory/suppressions') as { suppressions?: MemorySuppression[] };
+    const active = (supp?.suppressions || []).filter(s => !s.restored_at);
+    if (health) {
+      health.textContent = active.length
+        ? `${active.length} suppressed or deleted`
+        : 'Nothing suppressed — every memory is available to retrieval';
+    }
+    if (active.length) {
+      host.append(make('strong', 'Suppressed / deleted'));
+      for (const row of active) {
+        const card = document.createElement('article');
+        card.className = 'knowledge-match';
+        const what = row.scope_kind === 'memory'
+          ? `${row.kind} ${row.target_id}`
+          : `${row.scope_kind} ${row.scope_id || ''}`;
+        card.append(make('strong', `${row.action === 'delete' ? 'Deleted' : 'Suppressed'} · ${what}`));
+        card.append(make('small', `${when(row.created_at)} · ${row.actor || 'user'}`
+          + (row.reason ? ` · ${row.reason}` : '')));
+        if (row.scope_kind === 'memory' && row.target_id && row.kind) {
+          const actions = document.createElement('div');
+          actions.className = 'memory-control-actions';
+          actions.append(controlButton('Restore', async () => {
+            await postJSON('/api/memory/restore', { kind: row.kind, id: row.target_id });
+            await loadMemoryControls();
+          }));
+          card.append(actions);
+        }
+        host.append(card);
+      }
+    }
+    if (query.length >= 2) {
+      const found = (await readJSON(`/api/memory/records/search?q=${encodeURIComponent(query)}&limit=30`)) as { results?: MemorySearchResult[] };
+      const results = found?.results || [];
+      host.append(make('strong', `Search results for “${query}”`));
+      if (!results.length) {
+        host.append(make('p', 'No memories match that search.', 'knowledge-empty'));
+      }
+      for (const mem of results) {
+        const card = document.createElement('article');
+        card.className = 'knowledge-match';
+        card.append(make('strong', `[${mem.kind}] ${mem.title}`));
+        card.append(make('small', mem.preview));
+        const actions = document.createElement('div');
+        actions.className = 'memory-control-actions';
+        actions.append(controlButton('Suppress', async () => {
+          await postJSON('/api/memory/suppress', {
+            kind: mem.kind, id: mem.id, reason: 'suppressed from Knowledge', actor: 'user' });
+          await loadMemoryControls();
+        }));
+        actions.append(controlButton('Correct', async () => {
+          // MEM-AT-20: correcting a retained memory SUPERSEDES it with a new
+          // record — the old row keeps its history, the new one wins.
+          const replacement = window.prompt('What is the correct version?', mem.title || '');
+          if (replacement === null || replacement.trim().length < 4) return;
+          const rationale = window.prompt('Why is this the correct version?', 'corrected from Knowledge') || 'corrected from Knowledge';
+          await postJSON('/api/memories', {
+            content: replacement.trim(), kind: mem.kind, supersedes: mem.id,
+            rationale, decided_by: 'user', origin: 'explicit' });
+          await loadMemoryControls();
+        }));
+        actions.append(controlButton('Delete', async () => {
+          if (!window.confirm('Delete this memory? Its content is redacted and the reason is recorded.')) return;
+          await postJSON('/api/memory/delete', {
+            kind: mem.kind, id: mem.id, reason: 'deleted from Knowledge', actor: 'user' });
+          await loadMemoryControls();
+        }));
+        card.append(actions);
+        host.append(card);
+      }
+    }
+  } catch (err) {
+    if (health) health.textContent = `Memory controls unavailable: ${str(err)}`;
+  }
+}
+
+// =============================================================================
+// Retrieval audit + memory correction (MEM-AT-20)
+// =============================================================================
+//
+// MEM-AT-20: "A retained memory can be traced, corrected and suppressed
+// through supported controls without editing unrelated history." Tracing was
+// shipped backend-side (MEM-AUD-07 request-level audit) but had NO user-facing
+// surface, so the user could not see what the model was actually told. This
+// panel shows each retrieval: which identity revision was in force, which
+// memory ids (and revisions) were selected, the layers that contributed, and
+// the token budget used.
+
+type RetrievalAuditRow = {
+  id: string; request_id: string | null; task_id: string | null;
+  audience: string | null; identity_revision: string | null;
+  selected_ids: string[]; selected_revisions: Record<string, unknown>;
+  layers: string[]; status: string; duration_ms: number | null;
+  context_tokens: number | null; budget_total_tokens: number | null;
+  created_at: string;
+};
+
+async function loadRetrievalAudit(): Promise<void> {
+  const host = el('retrieval-audit-list'); if (!host) return;
+  const health = el('retrieval-audit-health');
+  host.replaceChildren();
+  if (health) health.textContent = 'Loading retrieval audit…';
+  try {
+    const data = await readJSON('/api/memory/retrieval-audit?limit=25') as { audits?: RetrievalAuditRow[] };
+    const audits = data?.audits || [];
+    if (health) {
+      health.textContent = audits.length
+        ? `${audits.length} recent retrievals — what the model was told`
+        : 'No retrievals recorded yet.';
+    }
+    if (!audits.length) {
+      host.append(make('p', 'Nothing has been retrieved yet.', 'knowledge-empty'));
+      return;
+    }
+    for (const audit of audits) {
+      const card = document.createElement('article');
+      card.className = 'knowledge-match';
+      card.append(make('strong', audit.task_id ? `Task ${audit.task_id}` : 'Retrieval'));
+      const when_ = audit.created_at ? when(audit.created_at) : '';
+      card.append(make('small', [when_, audit.status,
+        audit.layers?.length ? `layers: ${audit.layers.join(', ')}` : '',
+        audit.context_tokens != null ? `${audit.context_tokens} tokens` : '',
+      ].filter(Boolean).join(' · ')));
+      const ids = audit.selected_ids || [];
+      card.append(make('small', ids.length
+        ? `Memories: ${ids.join(', ')}`
+        : 'No memories selected — the model was told nothing from memory.'));
+      if (audit.identity_revision) {
+        card.append(make('small', `Identity revision: ${audit.identity_revision}`));
+      }
+      const actions = document.createElement('div');
+      actions.className = 'memory-control-actions';
+      actions.append(controlButton('Trace', async () => {
+        await showRetrievalTrace(audit);
+      }));
+      card.append(actions);
+      host.append(card);
+    }
+  } catch (err) {
+    if (health) health.textContent = `Retrieval audit unavailable: ${str(err)}`;
+  }
+}
+
+async function showRetrievalTrace(audit: RetrievalAuditRow): Promise<void> {
+  const detail = el('retrieval-audit-detail'); if (!detail) return;
+  detail.replaceChildren();
+  const revisions = audit.selected_revisions || {};
+  const rows = (audit.selected_ids || []).map(id => {
+    const rev = (revisions[id] || {}) as Record<string, unknown>;
+    const origin = rev.origin ? ` · origin: ${String(rev.origin)}` : '';
+    const evidence = rev.evidence_class ? ` · evidence: ${String(rev.evidence_class)}` : '';
+    const anchor = rev.source_anchor ? ` · source: ${String(rev.source_anchor)}` : '';
+    return make('li', `${id} (${String(rev.source || 'memory')})`
+      + `${rev.revision ? ` · revision ${String(rev.revision)}` : ''}${evidence}${origin}${anchor}`);
+  });
+  detail.append(make('h4', `What the model was told${audit.task_id ? ` — ${audit.task_id}` : ''}`));
+  if (rows.length) {
+    const list = document.createElement('ul');
+    list.className = 'knowledge-trace-list';
+    for (const row of rows) list.append(row);
+    detail.append(list);
+  } else {
+    detail.append(make('p', 'No memory was selected for this retrieval.', 'knowledge-empty'));
+  }
+  detail.append(make('p', 'To change what is remembered, correct or suppress it in Memory controls above.'));
+}
+
+// =============================================================================
+// Episodic memory views (memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)/§6A.10)
 // =============================================================================
 
 type EpisodicMemory = {
@@ -336,6 +545,24 @@ async function loadEpisodicMemories(): Promise<void> {
       card.append(make('strong', `[${mem.kind.replace(/_/g, ' ')}] ${mem.title}`));
       card.append(make('small', `created ${when(mem.created_at)} · ${mem.status}${mem.context ? ` · ${mem.context.slice(0, 120)}` : ''}`));
       card.append(make('span', mem.summary, 'knowledge-excerpt'));
+      {
+        const actions = document.createElement('div');
+        actions.className = 'memory-control-actions';
+        actions.append(controlButton('Suppress', async () => {
+          await postJSON('/api/memory/suppress', {
+            kind: 'episodic', id: mem.id, reason: 'suppressed from Knowledge', actor: 'user' });
+          await loadEpisodicMemories();
+          await loadMemoryControls();
+        }));
+        actions.append(controlButton('Delete', async () => {
+          if (!window.confirm('Delete this memory? Its content is redacted and the reason is recorded.')) return;
+          await postJSON('/api/memory/delete', {
+            kind: 'episodic', id: mem.id, reason: 'deleted from Knowledge', actor: 'user' });
+          await loadEpisodicMemories();
+          await loadMemoryControls();
+        }));
+        card.append(actions);
+      }
       if (mem.significance) {
         card.append(make('small', `Why it matters: ${mem.significance.slice(0, 200)}`, 'knowledge-note'));
       }
@@ -349,7 +576,7 @@ async function loadEpisodicMemories(): Promise<void> {
 }
 
 // =============================================================================
-// Relational memory views (hermeshaobsidianexpansion.md §6A.2/§6A.10)
+// Relational memory views (memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)/§6A.10)
 // =============================================================================
 
 type RelationalMemory = {
@@ -379,6 +606,24 @@ async function loadRelationalMemories(): Promise<void> {
       card.append(make('strong', `[${mem.category.replace(/_/g, ' ')}] ${mem.title}`));
       card.append(make('small',
         `reinforced ${count}× · last ${when(mem.last_reinforced_at)}${mem.context ? ` · ${mem.context.slice(0, 100)}` : ''}`));
+      {
+        const actions = document.createElement('div');
+        actions.className = 'memory-control-actions';
+        actions.append(controlButton('Suppress', async () => {
+          await postJSON('/api/memory/suppress', {
+            kind: 'relational', id: mem.id, reason: 'suppressed from Knowledge', actor: 'user' });
+          await loadRelationalMemories();
+          await loadMemoryControls();
+        }));
+        actions.append(controlButton('Delete', async () => {
+          if (!window.confirm('Delete this memory? Its content is redacted and the reason is recorded.')) return;
+          await postJSON('/api/memory/delete', {
+            kind: 'relational', id: mem.id, reason: 'deleted from Knowledge', actor: 'user' });
+          await loadRelationalMemories();
+          await loadMemoryControls();
+        }));
+        card.append(actions);
+      }
       // Show top retrieval triggers as chips
       const triggers = safeJSON(mem.retrieval_triggers) as string[];
       if (triggers.length) {
@@ -403,7 +648,7 @@ async function loadRelationalMemories(): Promise<void> {
 }
 
 // =============================================================================
-// Consolidation status (hermeshaobsidianexpansion.md §6A.6)
+// Consolidation status (memory-and-identity.md §5.2 (consolidation))
 // =============================================================================
 
 async function loadConsolidationStatus(): Promise<void> {
@@ -511,11 +756,16 @@ function boot() {
   el('episodic-kind-filter')?.addEventListener('change', () => void loadEpisodicMemories());
   // Relational memory controls
   el('relational-refresh')?.addEventListener('click', () => void loadRelationalMemories());
+  el('memory-controls-refresh')?.addEventListener('click', () => void loadMemoryControls());
+  // MEM-AT-20: retrieval audit surface.
+  el('retrieval-audit-refresh')?.addEventListener('click', () => void loadRetrievalAudit());
+  el('memory-controls-search')?.addEventListener('input', () => void loadMemoryControls());
   el('relational-category-filter')?.addEventListener('change', () => void loadRelationalMemories());
   // Consolidation controls
   el('consolidation-refresh')?.addEventListener('click', () => void loadConsolidationStatus());
   el('consolidation-run')?.addEventListener('click', () => void triggerConsolidation());
-  // Cross-surface handoff (spec §7): Research hands over a note id and the
+  // Cross-surface handoff (hermesha-unified-ui-spec.md §5): Research hands over a
+  // note id and the
   // same Knowledge context opens the exact original vault note.
   window.addEventListener('hermes:open-note', (ev: Event) => {
     const detail = (ev as CustomEvent).detail as { note_id?: unknown } | null;
@@ -529,6 +779,8 @@ function boot() {
     if (!initialLoad) void loadSources();
     void loadEpisodicMemories();
     void loadRelationalMemories();
+    void loadMemoryControls();
+    void loadRetrievalAudit();
     void loadConsolidationStatus();
   });
   // Navigation can be restored before this module subscribes (initial URL deep link).

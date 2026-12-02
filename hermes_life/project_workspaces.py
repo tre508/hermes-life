@@ -369,7 +369,8 @@ class ProjectWorkspaces:
     # boundary the picker browses — <primary allowed root>/hermes-uploads/ —
     # under the same denylist, size limit and atomic write as project writes.
     # The stored file is referenced by absolute host path; contents are never
-    # injected and the upload grants no modification authority (spec §4.2).
+    # injected and the upload grants no modification authority (ex-build-spec
+    # §4.2 — doc removed; permission scopes: HL-AUTO-004, engineering-contracts.md).
 
     @staticmethod
     def _upload_dir():
@@ -420,7 +421,9 @@ class ProjectWorkspaces:
         return {'path': str(target), 'name': target.name, 'size': st.st_size, 'mtime': st.st_mtime}
 
     def search(self, name, query, limit=200):
-        """D12: content search across the workspace (spec §4.3 Search view).
+        """D12: content search across the workspace (ex-build-spec §4.3 Search
+        view — doc removed; registered-project registry: HL-PROJECT-001,
+        engineering-contracts.md §12.1).
 
         Same walk rules as tree(): denylist, MAX_DEPTH, bounded volume. Files
         above the read cap are SKIPPED AND COUNTED — honest about what was not
@@ -472,7 +475,8 @@ class ProjectWorkspaces:
         """D1: a host-side file fact, emitted AFTER the filesystem changed.
 
         The event store already carries the durable record; this only adds the
-        live notification the Projects workspace subscribes to (spec §4.4
+        live notification the Projects workspace subscribes to (ex-build-spec
+        §4.4 — doc removed; surviving event contract: HL-EVENT-001..004,
         "shared file change events"). Task-id stays None — these are host
         writes, not task executions.
         """

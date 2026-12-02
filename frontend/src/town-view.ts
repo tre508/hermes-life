@@ -34,7 +34,9 @@ let refreshing = false;
 let refreshQueued: ReturnType<typeof setTimeout> | undefined;
 /** Task ids owned by an investigation goal, from the last authoritative snapshot. */
 const goalTasks = new Set<string>();
-/** task_id -> goal title, for the resident card's "Why" answer (spec §8/§10). */
+/** task_id -> goal title, for the resident card's "Why" answer (work-graph
+ * mapping — former master-spec §8/§10; resolve via hermesha master spec/
+ * requirement-map.md: HL-UI-GOALS-001..005, HL-BUILD-001..005). */
 const goalTitles = new Map<string, string>();
 let ui: Ui | null = null;
 let bubbleController: BubbleController | null = null;
@@ -289,7 +291,8 @@ function storedMotion(): boolean {
 
 function buildUi(host: HTMLElement): Ui {
   // The World's operational status belongs in the ONE global status strip
-  // (spec §5) — not a block wedged between the canvas and the composer. All ids
+  // (hermesha-unified-ui-spec.md §3 — Home layout) — not a block wedged between
+  // the canvas and the composer. All ids
   // are unchanged, so renderUi() keeps updating the same elements.
   const stage = document.getElementById('status-world')
     || host.closest('.world-wrap') || host.parentElement || host;
@@ -607,7 +610,7 @@ function showBuilding(location: LocationId): void {
   setSelection('home', { kind: 'room', id: location });
   const info = document.getElementById('room-info');
   if (info) info.textContent = `${locationLabel(location)}: ${locationPurpose(location)}`;
-  renderer?.focusRoom?.(location);  // spec §2/§11: zoom to the selected room
+  renderer?.focusRoom?.(location);  // hermesha-unified-ui-spec.md §3: zoom to the selected room
   // HA-032: a room pick replaces any resident card in the inspector.
   setInspectorSelection(null);
 }
@@ -635,7 +638,8 @@ function recentEventsFor(role: Role): ResidentEventLine[] {
   return recentEvents.get(role) ?? [];
 }
 
-/** HA-032: the resident record a 'resident' selection carries (spec §3.2). */
+/** HA-032: the resident record a 'resident' selection carries
+ * (hermesha-unified-ui-spec.md §3 — Home contextual focus). */
 function residentRecord(role: Role): ResidentRecord {
   const resident = town.residents[role];
   const place = TOWN_LOCATIONS[resident.location];

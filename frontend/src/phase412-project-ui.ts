@@ -228,7 +228,8 @@ function setup():boolean{
   const cmGet=()=>projectEditor.get();
   const cmSet=(v:string)=>projectEditor.set(v,openFileState?.path||'');
   sbPreviewWrap.append(sbPreviewHead,sbPreview,sbMd,sbEditor,editorLib);
-  // HA-011: the always-on attachment meter is UNMOUNTED (spec §4.3 forbids a
+  // HA-011: the always-on attachment meter is UNMOUNTED (ex-build-spec §4.3 —
+  // doc removed; hermesha-unified-ui-spec.md §4 forbids permanently exposed
   // permanent attachment panel in the IDE); the contextual attach toggles stay.
   // The rail's thread-list analog: project identity first (registered list +
   // registration), then the file tree as the main list, attachments as its composer.
@@ -271,7 +272,9 @@ function setup():boolean{
   const viewSearch=document.createElement('section');viewSearch.id='hc415-view-search';viewSearch.className='hc415-view';
   const viewScm=document.createElement('section');viewScm.id='hc415-view-scm';viewScm.className='hc415-view';
   const viewSettings=document.createElement('section');viewSettings.id='hc415-view-settings';viewSettings.className='hc415-view';
-  // Settings rows (spec §4 ⚙): editor prefs that apply to the CodeMirror view
+  // Settings rows (ex-build-spec §4 ⚙ — doc removed; Projects editor settings
+  // contract: docs/hl-work-001-unified-work-management.md): editor prefs that
+  // apply to the CodeMirror view
   // IMMEDIATELY via compartments (no rebuild, no cursor loss) and persist in
   // localStorage — a settings menu that actually works, not a stub.
   function settingsRow(name:string,control:HTMLElement,hint?:string):HTMLElement{
@@ -698,7 +701,9 @@ function setup():boolean{
     rememberRecent(name); // HA-043: Recent Workspaces (MRU) records opened workspaces
     // HA-008: the conversation→project scope map is written ONLY by the
     // composer's explicit scope chip (chat-attach.ts) — an IDE selection must
-    // never silently re-scope a conversation (spec §4.4). A USER-driven
+    // never silently re-scope a conversation (ex-build-spec §4.4 — doc removed;
+    // hermesha-unified-ui-spec.md §4: Chat must not require a registered project).
+    // A USER-driven
     // selection also drops a stale open-file request; the open-file handler's
     // own call (fromOpenFile=true) keeps it.
     if(!fromOpenFile)pendingOpen=null;
@@ -740,7 +745,8 @@ function setup():boolean{
       }catch{/* the file may have been deleted by the task; the tree refresh above reflects it */}
     })();
   });
-  // ── D1: live file-change events (spec §4.4 "shared file change events") ────
+  // ── D1: live file-change events (ex-build-spec §4.4 "shared file change
+  // events" — doc removed; surviving event contract: HL-EVENT-001..004) ────
   // Subscribes to the EXISTING `hermes:event` fan-out (main.v2 dispatches one
   // DOM event per stream record). Replayed history is tagged `historical` and
   // IGNORED: a page-load replay must never trigger refresh loops — the tree
@@ -1556,7 +1562,8 @@ function setup():boolean{
   if(form&&input)form.addEventListener('submit',(ev)=>{
     if(input.dataset.hc415Injected==='1'){delete input.dataset.hc415Injected;return}
     // HA-008: scope comes from the conversation's EXPLICIT choice (the
-    // composer scope chip), never the live IDE selection (spec §4.4).
+    // composer scope chip), never the live IDE selection (ex-build-spec §4.4 —
+    // doc removed; hermesha-unified-ui-spec.md §4).
     const name=projectByConversation()[conversationIdNow()]||'';
     if(!name)return;const value=input.value.trim();if(!value||/^@project\s+\S+/i.test(value))return;
     // SSHFS architecture: /file reads the host path directly; attachment modes do not

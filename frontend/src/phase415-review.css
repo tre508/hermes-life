@@ -40,12 +40,21 @@
 .hl415-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 10px}
 .hl415-split{display:grid;grid-template-columns:minmax(230px,320px) minmax(0,1fr);gap:14px;align-items:start}
 @media (max-width:900px){.hl415-split{grid-template-columns:minmax(0,1fr)}}
-.hl415-listpane{display:grid;gap:0;min-width:0;align-content:start}
+.hl415-listpane{display:flex;flex-direction:column;gap:0;min-width:0;overflow:hidden}
+/* §7: rows must shrink to the list column, not overflow into the detail pane.
+   An auto grid column would size to nowrap min-content (measured 443px in a
+   320px column) and bleed ~120px into the detail view. Flex column + min-width:0
+   lets each row's title/meta ellipsize inside the column instead. */
+.hl415-listpane .wr-row{min-width:0;width:100%;box-sizing:border-box}
 /* §7: the detail is flat workspace content — NO card chrome. A bordered,
    darker box this large reads as a floating slab obstructing the page
    (user report 2026-11-29); the workspace itself is the container. */
 .hl415-detail,.hl415-detail article{border:0;background:transparent;border-radius:0;padding:0;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
 .hl415-detail-title{margin:0;font-size:16px;font-weight:600;color:#e7f4f0}
+/* §7 plan detail header: concise title over its project, tone-coded status badge to the right */
+.hl415-plan-head{align-items:flex-start}
+.hl415-title-block{display:flex;flex-direction:column;gap:2px;min-width:0}
+.hl415-plan-project{font-size:12px;font-weight:600;color:#8FB6C2}
 /* §7 plan detail: structured sections under Overview/Steps/Evidence/Verification */
 .hl415-plan-section{display:grid;gap:6px;min-width:0}
 .hl415-plan-h{margin:0;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#8FB6C2}

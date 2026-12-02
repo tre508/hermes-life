@@ -1,9 +1,11 @@
-"""Global search aggregate — HERMESHA spec §2/§3/§5.
+"""Global search aggregate — hermesha-unified-ui-spec.md §2 (Global utilities:
+search, Attention, settings, status).
 
 ONE read-only endpoint that answers "where is X?" across the Hermes work graph,
 the canonical conversation store, the vault and the reference library. It
 invents no records, ranks what exists, and reports a degraded source explicitly
-rather than pretending it returned nothing (spec §5/§12).
+rather than pretending it returned nothing (engineering-contracts.md — API
+honesty contract; former master-spec §12 via requirement-map.md: HL-KNOW-001..003).
 
 Design:
   * every source is a bounded SQL LIKE query (or an existing service search),
@@ -351,7 +353,8 @@ class SearchService:
 
 
 def add_search_routes(app, runtime) -> None:
-    """Register /search on the FastAPI app (spec §2/§3/§5)."""
+    """Register /search on the FastAPI app (hermesha-unified-ui-spec.md §2 —
+    Global utilities)."""
     search = SearchService(runtime)
 
     @app.get('/api/search')

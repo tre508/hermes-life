@@ -550,7 +550,7 @@
                 <div id="vault-results" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Episodic memories (hermeshaobsidianexpansion.md §6A.2/§6A.10) ===== -->
+            <!-- ===== Episodic memories (memory-and-identity.md §5.1/§6) ===== -->
             <div id="episodic-memory-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Episodic memory <small>significant experiences</small></h3>
@@ -572,7 +572,34 @@
                 <div id="episodic-list" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Relational memory (hermeshaobsidianexpansion.md §6A.2/§6A.10) ===== -->
+            <!-- ===== MEM-AUD-03: memory controls (suppress / delete / restore) ===== -->
+            <div id="memory-controls-block" class="knowledge-vault">
+                <header class="knowledge-vault-head">
+                    <h3>Memory controls <small>suppress, delete or restore what is remembered</small></h3>
+                    <div id="memory-controls-health" role="status" aria-live="polite">Loading…</div>
+                </header>
+                <div class="memory-filter-bar">
+                    <input id="memory-controls-search" type="search" placeholder="Search memories…"
+                           aria-label="Search memories" autocomplete="off" />
+                    <button id="memory-controls-refresh" type="button">Refresh</button>
+                </div>
+                <div id="memory-controls-list" class="knowledge-panel knowledge-panel--results"></div>
+            </div>
+
+            <!-- ===== MEM-AT-20: retrieval audit — what the model was actually told ===== -->
+            <div id="retrieval-audit-block" class="knowledge-vault">
+                <header class="knowledge-vault-head">
+                    <h3>Retrieval audit <small>what the model was told, and from where</small></h3>
+                    <div id="retrieval-audit-health" role="status" aria-live="polite">Loading…</div>
+                </header>
+                <div class="memory-filter-bar">
+                    <button id="retrieval-audit-refresh" type="button">Refresh</button>
+                </div>
+                <div id="retrieval-audit-list" class="knowledge-panel knowledge-panel--results"></div>
+                <div id="retrieval-audit-detail" class="knowledge-panel knowledge-panel--detail"></div>
+            </div>
+
+            <!-- ===== Relational memory (memory-and-identity.md §5.1/§6) ===== -->
             <div id="relational-memory-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Relational memory <small>conversational patterns &amp; shared references</small></h3>
@@ -593,7 +620,7 @@
                 <div id="relational-list" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Consolidation status (hermeshaobsidianexpansion.md §6A.6) ===== -->
+            <!-- ===== Consolidation status (memory-and-identity.md §5.2) ===== -->
             <div id="consolidation-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Memory consolidation <small>periodic dedup &amp; theme detection</small></h3>

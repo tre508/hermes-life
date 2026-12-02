@@ -24,15 +24,21 @@ from .implementation_review import ImplementationReview
 from .implementation_revision import ImplementationRevision
 from .verification import VerificationEngine  # HL-VERIFY-001
 from .workflow_status import WorkflowStatus  # HL-UI-STATE-001
-from .personality import Personality, PersonalityAdapter
+from .personality import Personality, PersonalityAdapter, add_identity_routes
 from .conversation_memory import ConversationMemory
 from .conversation_recall import Recall
 from .vault_memory import VaultMemory  # PHASE49_VAULT_MEMORY
 from .memory_service import MemoryService, add_memory_routes  # P4_OBSIDIAN_ADAPTER
-from .extended_memory import EpisodicMemory, RelationalMemory, add_extended_memory_routes  # hermeshaobsidianexpansion.md §6A.2
-from .autonomous_memory import AutonomousMemory, add_autonomous_memory_routes  # hermeshaobsidianexpansion.md §6A.5
-from .consolidation import MemoryConsolidation, add_consolidation_routes  # hermeshaobsidianexpansion.md §6A.6
-from .retrieval import RetrievalPipeline, add_retrieval_routes  # hermeshaobsidianexpansion.md §6A.7
+from .extended_memory import EpisodicMemory, RelationalMemory, add_extended_memory_routes  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
+from .autonomous_memory import AutonomousMemory, add_autonomous_memory_routes  # memory-and-identity.md §5.1 (formation)
+from .consolidation import MemoryConsolidation, add_consolidation_routes  # memory-and-identity.md §5.2 (consolidation)
+from .retrieval import RetrievalPipeline, add_retrieval_routes  # memory-and-identity.md §5.3 (retrieval)
+from .memory_jobs import MemoryJobStore, MemoryJobWorker, add_memory_job_routes  # MEM-AUD-02
+from .memory_controls import MemoryControls, add_memory_control_routes  # MEM-AUD-03
+from .memory_evidence import MemoryEvidence, add_memory_evidence_routes  # MEM-AUD-05
+from .retrieval_audit import RetrievalAudit, add_retrieval_audit_routes  # MEM-AUD-07
+from .memory_backup import add_backup_routes  # MEM-AT-18: backup/restore
+from .vault_writer import VaultWriter, add_vault_writer_routes  # MEM-AUD-06
 from .knowledge_library import KnowledgeLibrary
 from .search import add_search_routes  # HERMESHA §2/§3/§5 global search aggregate
 from .project_workspaces import ProjectWorkspaces, add_project_routes, add_fs_routes, SELECTOR  # PHASE411_PROJECT_WORKSPACES
@@ -227,12 +233,17 @@ class Runtime:
         # app (tests, CLI, background workers) failed its first task with
         # "no such table: chat_task_models". The runtime owns its schema.
         self.chat_models.migrate()
-        self.episodic_memory = EpisodicMemory(self.store)  # hermeshaobsidianexpansion.md §6A.2
-        self.relational_memory = RelationalMemory(self.store)  # hermeshaobsidianexpansion.md §6A.2
+        # MEM-AUD-06: ONE vault writer, created first so every component that
+        # writes generated content shares it (memory service, episodic and
+        # relational mirrors, consolidation).
+        self.vault_writer = VaultWriter(self.store)
+        self.episodic_memory = EpisodicMemory(self.store, writer=self.vault_writer)  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
+        self.relational_memory = RelationalMemory(self.store, writer=self.vault_writer)  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
         self.conversations = ConversationMemory(self.store)
         self.recall = Recall(self.store)
-        self.vault_memory = VaultMemory(self.store, self.recall)
-        self.memory = MemoryService(self.store)  # P4_OBSIDIAN_ADAPTER
+        self.vault_memory = VaultMemory(self.store, self.recall, writer=self.vault_writer)
+        # MEM-AUD-06: the service writes through the SAME vault writer.
+        self.memory = MemoryService(self.store, writer=self.vault_writer)  # P4_OBSIDIAN_ADAPTER
         self.knowledge_library = KnowledgeLibrary(self.store)
         timeout = int(os.getenv('HERMES_LIFE_TIMEOUT', '1800'))
 
@@ -241,7 +252,7 @@ class Runtime:
         # investigation cannot reach the interactive toolset.
         self.delegates = {profile: (adapter if adapter is not None else HermesAdapter(
             timeout_seconds=timeout, profile=profile)) for profile in PROFILES}
-        # Enhanced contextual retrieval pipeline (hermeshaobsidianexpansion.md §6A.7)
+        # Enhanced contextual retrieval pipeline (memory-and-identity.md §5.3 (retrieval))
         self.retrieval = RetrievalPipeline(
             store=self.store,
             recall=self.recall,
@@ -267,12 +278,25 @@ class Runtime:
         self.analysis_adapters = dict(self.delegates)
         self.analysis_adapter = self.analysis_adapters['read_only']
         self.vault_memory.adapter = self.analysis_adapter
-        # Autonomous episodic/relational memory formation (hermeshaobsidianexpansion.md §6A.5)
+        # Autonomous episodic/relational memory formation (memory-and-identity.md §5.1 (formation))
         self.autonomous_memory = AutonomousMemory(
             self.store, self.episodic_memory, self.relational_memory)
         self.autonomous_memory.adapter = self.analysis_adapter  # extraction answers in JSON, not in persona
-        # Memory consolidation service (hermeshaobsidianexpansion.md §6A.6)
-        self.consolidation = MemoryConsolidation(self.store)
+        # Memory consolidation service (memory-and-identity.md §5.2 (consolidation))
+        # MEM-AUD-06: consolidation writes projections through the same writer.
+        self.consolidation = MemoryConsolidation(self.store, writer=self.vault_writer)
+        # MEM-AUD-02: durable formation jobs. The worker is started in the
+        # lifespan (see startup), not here, so nothing runs before migrations.
+        self.memory_jobs = MemoryJobStore(self.store)
+        # MEM-AUD-03: user-facing suppression/deletion controls over every
+        # memory family (structured rows + vault notes).
+        self.memory_controls = MemoryControls(
+            self.store, episodic=self.episodic_memory,
+            relational=self.relational_memory, notes=self.memory)
+        # MEM-AUD-05: evidence classes, disputes, relations and source anchors.
+        self.memory_evidence = MemoryEvidence(self.store)
+        # MEM-AUD-07: request-level retrieval audit.
+        self.retrieval_audit = RetrievalAudit(self.store)
         #: Task id → explicit CLI session to continue, set by POST /api/tasks
         #: (convo-redesign.md §10). Popped by run_task; never persisted, because
         #: the task row records the session the CLI reports on exit instead.
@@ -317,6 +341,32 @@ class Runtime:
                 "SELECT 1 FROM goals g JOIN formulated_goals f ON f.goal_id=g.id "
                 "WHERE g.task_id=? AND f.state='approved' LIMIT 1", (ident,)).fetchone()
         return 'read_only' if row else 'interactive'
+
+    # ---- MEM-AUD-02: durable formation job handlers -------------------
+
+    def _run_vault_extraction_job(self, job):
+        """Vault extraction as a durable job. Vault extraction is already
+        idempotent per task (hl_memory_extraction_runs is keyed by task_id)."""
+        conversation_id = job.get('conversation_id')
+        task_id = job.get('task_id')
+        if not conversation_id or not task_id:
+            return {'skipped': True, 'reason': 'missing conversation_id or task_id'}
+        return {'stored': self.vault_memory.extract_completed(conversation_id, task_id)}
+
+    def _run_formation_job(self, job):
+        """Episodic + relational formation as a durable job."""
+        conversation_id = job.get('conversation_id')
+        task_id = job.get('task_id')
+        if not conversation_id or not task_id:
+            return {'skipped': True, 'reason': 'missing conversation_id or task_id'}
+        # MEM-AUD-03: a queued job consults the exclusion policy before it
+        # forms anything — a suppressed conversation/task must not produce new
+        # memories.
+        excluded = self.memory_controls.excluded_by_policy(
+            'formation', conversation_id=conversation_id, task_id=task_id)
+        if excluded:
+            return {'skipped': True, 'reason': excluded}
+        return {'memories_formed': self.autonomous_memory.extract_completed(conversation_id, task_id)}
 
     def run_task(self, ident):
         try:
@@ -380,23 +430,46 @@ class Runtime:
             # documented signature only, so an unconditional `resume=None` turns
             # their tasks into TypeErrors — i.e. silent failures.
             run_kwargs = {'resume': resume} if resume else {}
+            # MEM-AT-04: a provider change keeps the same approved identity
+            # revision and the same eligible context (both are read from the
+            # stores, not from the provider) — but the provider's LIMITS are
+            # named and recorded instead of left for the user to discover.
+            limitations = []
             if choice and scope == 'interactive':
+                limitations = runtime.chat_models.compute_limitations(
+                    choice['provider'], choice['model'],
+                    context_window=choice.get('context_window'))
+                run_kwargs['limitations'] = limitations
                 result = adapter.run(recall + context + prompt, on_event, ident,
                                      provider=choice['provider'], model=choice['model'], **run_kwargs)
             else:
                 result = adapter.run(recall + context + prompt, on_event, ident, **run_kwargs)
+            if limitations:
+                # The prompt size is only known once the run recorded it, so
+                # the limit is recomputed against the ACTUAL context tokens.
+                try:
+                    actual = (self.store.task(ident) or {}).get('context_tokens')
+                    limitations = runtime.chat_models.compute_limitations(
+                        choice['provider'], choice['model'],
+                        context_window=choice.get('context_window'),
+                        context_tokens=actual)
+                    runtime.chat_models.set_limitations(ident, limitations)
+                except Exception:
+                    pass
             cancelled = self._is_cancelled(ident)  # HA-022: a cancel settles the task first
             if not cancelled:
                 self.store.update_task(ident, 'completed', **result)
                 self.record_experience(ident, 'completed', prompt)
             if conversation_id:
                 self.conversations.finish(conversation_id, ident, result)
+                # MEM-AUD-02: formation is enqueued, not run inline. The two LLM
+                # calls no longer delay task settlement, and the job row is the
+                # durable, retryable record of the work (idempotency key per task).
                 try:
-                    self.vault_memory.extract_completed(conversation_id, ident)
-                except Exception as exc:
-                    self.store.emit("memory.extraction_failed", {"error":str(exc)[:400]}, ident)
-                try:
-                    self.autonomous_memory.extract_completed(conversation_id, ident)
+                    self.memory_jobs.enqueue('vault', conversation_id, ident,
+                                             key=f'vault:{ident}')
+                    self.memory_jobs.enqueue('formation', conversation_id, ident,
+                                             key=f'formation:{ident}')
                 except Exception as exc:
                     self.store.emit("autonomous_memory.extraction_failed", {"error":str(exc)[:400]}, ident)
             if not cancelled:
@@ -507,7 +580,16 @@ def create_app(database=None, adapter=None):
         autonomy.start()
         revisions.start()
         decision.start()
-        runtime.consolidation.start()  # hermeshaobsidianexpansion.md §6A.6
+        runtime.consolidation.start()  # memory-and-identity.md §5.2 (consolidation)
+        # MEM-AUD-02: recover jobs stranded 'running' by a crash, then run the
+        # formation worker. Formation is durable and asynchronous from here on.
+        runtime.memory_jobs.recover_running()
+        runtime.memory_worker = MemoryJobWorker(
+            runtime.store, runtime.memory_jobs, {
+                'vault': runtime._run_vault_extraction_job,
+                'formation': runtime._run_formation_job,
+            })
+        runtime.memory_worker.start()
         # HL-LIB-001 §4.4: backfill missing/stale chunk embeddings in a daemon thread
         # so startup never waits on the model; search stays functional meanwhile.
         def _backfill_library_embeddings():
@@ -527,7 +609,9 @@ def create_app(database=None, adapter=None):
             yield
         finally:
             decision.stop()
-            runtime.consolidation.stop()  # hermeshaobsidianexpansion.md §6A.6
+            if getattr(runtime, 'memory_worker', None) is not None:
+                runtime.memory_worker.stop()  # MEM-AUD-02
+            runtime.consolidation.stop()  # memory-and-identity.md §5.2 (consolidation)
             revisions.stop()
             autonomy.stop()
 
@@ -548,10 +632,17 @@ def create_app(database=None, adapter=None):
     add_fs_routes(app, runtime, runtime.project_workspaces)
     add_knowledge_routes(app, runtime.project_knowledge)
     add_memory_routes(app, runtime)  # P4_OBSIDIAN_ADAPTER
-    add_extended_memory_routes(app, runtime)  # hermeshaobsidianexpansion.md §6A.2
-    add_autonomous_memory_routes(app, runtime)  # hermeshaobsidianexpansion.md §6A.5
-    add_consolidation_routes(app, runtime)  # hermeshaobsidianexpansion.md §6A.6
-    add_retrieval_routes(app, runtime)  # hermeshaobsidianexpansion.md §6A.7
+    add_extended_memory_routes(app, runtime)  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
+    add_autonomous_memory_routes(app, runtime)  # memory-and-identity.md §5.1 (formation)
+    add_identity_routes(app, runtime)  # MEM-AUD-01: versioned approved identity
+    add_memory_job_routes(app, runtime)  # MEM-AUD-02: durable formation jobs
+    add_memory_control_routes(app, runtime)  # MEM-AUD-03: suppression/deletion controls
+    add_memory_evidence_routes(app, runtime)  # MEM-AUD-05: evidence/dispute/relations
+    add_retrieval_audit_routes(app, runtime)  # MEM-AUD-07: retrieval audit
+    add_backup_routes(app, runtime)  # MEM-AT-18: backup/restore
+    add_vault_writer_routes(app, runtime)  # MEM-AUD-06: projection + edit audit
+    add_consolidation_routes(app, runtime)  # memory-and-identity.md §5.2 (consolidation)
+    add_retrieval_routes(app, runtime)  # memory-and-identity.md §5.3 (retrieval)
     add_search_routes(app, runtime)  # HERMESHA §2/§3/§5: one global search aggregate
     add_approval_routes(app, runtime.project_workspaces)
     app.state.autonomy = autonomy
@@ -1548,9 +1639,14 @@ def create_app(database=None, adapter=None):
     def chat_usage(task_id: str):
         if not runtime.store.task(task_id):
             raise HTTPException(404, 'Task not found')
-        return runtime.chat_models.for_task(task_id) or {'task_id': task_id,
-                                                         'model': None, 'provider': None,
-                                                         'input_tokens': None, 'context_window': None}
+        record = runtime.chat_models.for_task(task_id) or {'task_id': task_id,
+                                                          'model': None, 'provider': None,
+                                                          'input_tokens': None, 'context_window': None}
+        # MEM-AT-04: the reported limitations travel with the usage record so
+        # the chat surface can show them instead of leaving the user to
+        # discover a provider's limits by hitting them.
+        record['limitations'] = runtime.chat_models.limitations_for(task_id)
+        return record
 
     @app.get('/api/chat/trace/{task_id}')
     def chat_trace(task_id: str):

@@ -21,7 +21,7 @@
   max-width: none !important; max-height: none !important;
 }
 
-/* The World's status is ONE inline row inside the global status strip (spec §5).
+/* The World's status is ONE inline row inside the global status strip (hermesha-unified-ui-spec.md §2 — shell global status strip).
    The disclosures open upward out of the strip as popovers. */
 .town-hud {
   display: flex; align-items: center; gap: 10px;

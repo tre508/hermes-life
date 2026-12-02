@@ -614,7 +614,8 @@ function mapWorkflowEventToRole(type: string): Role | null {
   if (/^(formulation|investigation)\./.test(type)) return 'planner';
 
   // Implementation events route to different residents based on the stage
-  // (spec §3: ONLY the executing category changes; the bubble still belongs
+  // (hermesha-unified-ui-spec.md §3 bubble lifecycle: ONLY the executing category
+  // changes; the bubble still belongs
   // to Hermes when no specialist reads it).
   // Builder-specific stages
   if (/^implementation\.(started|environment_|revision_started|revision_completed|revision_failed)\./.test(type)) return 'builder';
@@ -701,6 +702,20 @@ function formatEventLabel(type: string, payload: Record<string, unknown>): strin
     'verification.criteria_compiled': 'Criteria compiled',
     'memory.extraction_summary': 'Memory extracted',
     'memory.extraction_failed': 'Memory extraction failed',
+    // MEM-AUD-12: the vault events now describe REAL external activity.
+    // Before this, the watcher reported the system's own writes, so the
+    // World showed Hermes reacting to itself.
+    'memory.vault_changed': 'Vault note changed',
+    'memory.projection_written': 'Memory note written',
+    'memory.projection_status': 'Memory note updated',
+    'memory.projection_external_edit': 'Vault note edited by hand',
+    'memory.theme_recorded': 'Recurring theme recorded',
+    'memory.verification_changed': 'Memory verification changed',
+    'memory.disputed': 'Memory disputed',
+    'memory.superseded': 'Memory superseded',
+    'memory.evidence_classified': 'Memory evidence classified',
+    'memory.relation_recorded': 'Memory linked',
+    'memory.retrieval_audited': 'Retrieval audited',
     'reflection.recorded': 'Reflection recorded',
     'personality.profile_corrected': 'Profile corrected',
   };

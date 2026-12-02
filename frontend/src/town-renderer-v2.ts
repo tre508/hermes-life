@@ -889,7 +889,8 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   scene.background = starfield(track);
   scene.fog = new THREE.Fog(0x0a1220, 120, 320);
 
-  // Perspective "operations-centre" eye (spec §11, decided 2026-11-23): a raised
+  // Perspective "operations-centre" eye (hermesha-unified-ui-spec.md §3 World
+  // framing; decided 2026-11-23): a raised
   // view of the facility, not the old top-down floor plan. Framing is a
   // corner fit (town-camera.ts) so the facility fills the stage and nothing is
   // cropped; the pose is driven by mode (overview | focus).
@@ -985,7 +986,8 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   // starfield/nebula view the backdrop uses (the amendment's space-facing windows).
   textureCache.set('window', starfield(track));
 
-  // Focus affordance (spec §11): a soft ring under the selected room.
+  // Focus affordance (hermesha-unified-ui-spec.md §3 — contextual focus): a soft
+  // ring under the selected room.
   const focusRing = new THREE.Mesh(
     new THREE.RingGeometry(0.86, 1.0, 56),
     new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
@@ -1374,7 +1376,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     return null;
   };
 
-  /** Zoom to a room (spec §2/§11 focus mode). */
+  /** Zoom to a room (hermesha-unified-ui-spec.md §3 focus mode). */
   const focusRoom = (key: string) => {
     const room = resolveRoom(key);
     if (!room) return;

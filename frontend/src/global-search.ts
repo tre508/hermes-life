@@ -1,5 +1,6 @@
 /**
- * Global search (HERMESHA spec §2/§3/§5) — one aggregate field in the top bar.
+ * Global search (hermesha-unified-ui-spec.md §2 — Global utilities: search,
+ * Attention, settings, status) — one aggregate field in the top bar.
  *
  * Reads GET /api/search and routes every hit through the canonical
  * navigation-state intents. It invents no navigation path of its own: the

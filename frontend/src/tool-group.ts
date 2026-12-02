@@ -1,5 +1,6 @@
 /**
- * UI-VIS-007 / spec §8 — Tool activity grouping.
+ * UI-VIS-007 / hermesha-unified-ui-spec.md §4 (Chat agent-activity and tool-call
+ * presentation) — Tool activity grouping.
  *
  * Live payloads show tens or hundreds of `hermes.tool_use` + `hermes.tool_result`
  * events per task (recent diagnostic: 178 `hermes.text` alone on a single

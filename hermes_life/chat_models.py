@@ -43,7 +43,8 @@ _WRITABLE = ('provider', 'model', 'context_window', 'input_tokens', 'output_toke
              'context_anchor_tokens', 'api_call_count')
 
 # Added after the first release; migrate() ALTERs them in when absent.
-_ADDED_COLUMNS = (('session_id', 'TEXT'),
+_ADDED_COLUMNS = (('limitations', 'TEXT'),
+                  ('session_id', 'TEXT'),
                   ('cache_read_tokens', 'INTEGER'),
                   ('turn_input_tokens', 'INTEGER'),
                   ('model_source', 'TEXT'),
@@ -307,6 +308,64 @@ class ChatModels:
         self._write(task_id, model=model, context_window=_window_for(model),
                     model_source='worker_config')
         return True
+
+    def compute_limitations(self, provider, model, context_window=None,
+                            context_tokens=None):
+        """What this provider/model choice costs the user (MEM-AT-04).
+
+        The acceptance check is "same approved identity revision and eligible
+        context are used; LIMITATIONS ARE REPORTED" across a provider change.
+        The identity and the eligible context do not depend on the provider —
+        they are read from the same stores either way — so what changes is
+        what the model can do with them. Those limits are named here rather
+        than left for the user to discover.
+        """
+        limits = []
+        if not provider or not model:
+            limits.append('Worker default model: the runtime did not name a model for this turn.')
+        if context_window is None:
+            limits.append('Context window unknown for this model — context utilization cannot be measured.')
+        elif context_tokens is None:
+            limits.append(
+                f'Context window for this model is {context_window} tokens, but the prompt '
+                'size was not reported — whether the context fits cannot be confirmed.')
+        elif context_tokens > context_window:
+            limits.append(
+                f'Prompt ({context_tokens} tokens) exceeds this model\'s context window '
+                f'({context_window} tokens) — the provider may drop or truncate earlier context.')
+        return limits
+
+    def set_limitations(self, task_id, limitations):
+        """Record the reported limitations for this task."""
+        if not limitations:
+            return None
+        payload = json.dumps(list(limitations))
+        with self.store.lock:
+            exists = self.store.connection.execute(
+                'SELECT 1 FROM chat_task_models WHERE task_id=?', (task_id,)).fetchone()
+            if exists:
+                self.store.connection.execute(
+                    'UPDATE chat_task_models SET limitations=?,updated_at=? WHERE task_id=?',
+                    (payload, _now(), task_id))
+            else:
+                self.store.connection.execute(
+                    'INSERT INTO chat_task_models (task_id,provider,model,limitations,updated_at)'
+                    ' VALUES (?,?,?,?,?)',
+                    (task_id, '', '', payload, _now()))
+            self.store.connection.commit()
+        return list(limitations)
+
+    def limitations_for(self, task_id):
+        with self.store.lock:
+            row = self.store.connection.execute(
+                'SELECT limitations FROM chat_task_models WHERE task_id=?', (task_id,)).fetchone()
+        if row is None or not row['limitations']:
+            return []
+        try:
+            parsed = json.loads(row['limitations'])
+        except (TypeError, ValueError):
+            return []
+        return parsed if isinstance(parsed, list) else []
 
     def for_task(self, task_id):
         """The task's usage record, with cost derived when the runtime gave none."""

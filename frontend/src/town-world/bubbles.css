@@ -261,7 +261,8 @@
   word-wrap: break-word;
 }
 
-/* Expanded metadata: start/completion timestamps (spec §9) */
+/* Expanded metadata: start/completion timestamps (hermesha-unified-ui-spec.md
+   §3 — bubble hover/click details) */
 .town-bubble__times {
   display: block;
   font-size: 10px;

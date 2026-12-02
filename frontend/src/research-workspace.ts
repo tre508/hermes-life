@@ -1,5 +1,6 @@
 /**
- * Research workspace (P5, spec §4 Research).
+ * Research workspace (P5; hermesha-unified-ui-spec.md §5 — Work, Activity,
+ * Knowledge and Research).
  *
  * One session surface over REAL endpoints only — this module invents no
  * records and no progress:
@@ -11,7 +12,8 @@
  *   - Vault note links ......... /api/memory/search (Obsidian, read-only here)
  *
  * Promotion to durable knowledge is an EXPLICIT user action via
- * POST /api/memory/notes (spec §6 write pipeline: authorization policy,
+ * POST /api/memory/notes (memory write contract: memory-and-identity.md;
+ * authorization policy,
  * atomic write, vault verification) — never an automatic side effect, and
  * it preserves the evidence links in the note body.
  */
@@ -73,7 +75,8 @@ function sourceTitle(src: SourceRec | undefined, matchSourceId: unknown): string
     return `Source ${s(matchSourceId) || '—'}`;
 }
 
-/** One matched fact with its citation anchor (spec §4: every fact traceable
+/** One matched fact with its citation anchor (hermesha-unified-ui-spec.md §5:
+ * every fact traceable
  *  to a document/URL). The anchor is the registered source's own URL. */
 function factCard(match: LibraryMatch, openUrl: (url: string) => void): HTMLElement {
     const card = make('article', '', 'research-fact');
@@ -188,7 +191,8 @@ function render(openUrl: (url: string) => void, openNote: (id: string) => void, 
     }
 }
 
-/** Explicit promotion (spec §6 write pipeline): the user presses the button,
+/** Explicit promotion (memory write contract: memory-and-identity.md): the user
+ * presses the button,
  *  the service validates and atomically writes, and the response confirms the
  *  real revision. Queued intent is never displayed as success. */
 async function promoteFinding(d: Discovery): Promise<void> {
@@ -249,7 +253,8 @@ function openExternal(url: string): void {
 }
 
 /** Opening a vault note stays in ONE memory store: the Knowledge surface owns
- *  note detail, so Research hands over the note id to it (spec §7). */
+ *  note detail, so Research hands over the note id to it
+ *  (hermesha-unified-ui-spec.md §5 — cross-surface handoff). */
 function openVaultNote(noteId: string): void {
     if (!noteId) return;
     const input = $<HTMLInputElement>('vault-query');

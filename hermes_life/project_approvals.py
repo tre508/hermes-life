@@ -89,7 +89,9 @@ printf '%s\\n' __HERMES_PATCH_END__
                 if proc.returncode:
                     raise WorkspaceError('Could not apply reviewed changes: '+proc.stderr.decode(errors='replace')[-700:])
             # HA-006: the host tree just changed — shared file-change events so
-            # Projects/Chat see the applied files without a reload (spec §4.4).
+            # Projects/Chat see the applied files without a reload (ex-build-spec
+            # §4.4 — doc removed; apply contract HL-BUILD-005, engineering-contracts.md
+            # §10.6).
             self.manager.emit_applied_changes(name, host)
             return {'status':'applied', 'project':name, 'base_commit':rec['base'],
                     'sha256':rec['digest'], 'host_path':str(host),

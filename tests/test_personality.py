@@ -18,11 +18,15 @@ def seeded(path):
     return store
 
 
-def test_identity_is_fixed_and_reports_experience_count(tmp_path):
+def test_identity_seeded_versioned_and_reports_experience_count(tmp_path):
+    # MEM-AUD-01: identity is a versioned approved configuration. Revision 1 is
+    # seeded from the original built-in persona, so the persona text is unchanged;
+    # what changed is that it now carries a version, approver and effective time.
     profile = Personality(seeded(tmp_path / 'life.db')).get()
     assert profile['name'] == 'Hermes'
     assert profile['persona'] == PERSONA
-    assert profile['mode'] == 'fixed-with-experience'
+    assert profile['mode'] == 'versioned-identity'
+    assert profile['identity_revision']['version'] == 1
     assert profile['experience_count'] == 0
 
 

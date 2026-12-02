@@ -101,14 +101,19 @@ export interface ActivityVisual {
   screen: 'task' | 'dim';
   /** A short one-shot acknowledgement, played only as this state is *entered*. */
   flash: boolean;
-  /** The face this state wears (§4). It may never suggest work that is not happening. */
+  /** The face this state wears (HL-UX-WORLD-001..003 — resolve via
+   *  `hermesha master spec/requirement-map.md`). It may never suggest work that is not happening. */
   face: Expression;
-  /** Whether this state works *at a desk*, so a resident at its own station can sit down (§10). */
+  /** Whether this state works *at a desk*, so a resident at its own station can sit down
+   *  (World presentation — HL-WORLD-001..003 / HL-UX-WORLD-001..003, resolve via
+   *  `hermesha master spec/requirement-map.md`). */
   seat: boolean;
 }
 
 /**
- * `Activity` → how it looks. This is the master spec §6 mapping contract, in one place.
+ * `Activity` → how it looks. The World mapping contract (HL-WORLD-001..003 /
+ * HL-UX-WORLD-001..003; section numbers of the retired v2.2 master spec resolve
+ * through `hermesha master spec/requirement-map.md`), in one place.
  *
  * The two rules that carry the most weight:
  *   - only `working` gets `pose: 'working'` (and therefore the seated work pose, the lit station and

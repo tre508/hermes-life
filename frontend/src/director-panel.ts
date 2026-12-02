@@ -1,5 +1,6 @@
 /**
- * Director identity panel (HERMESHA spec §7).
+ * Director identity panel (hermesha-unified-ui-spec.md §3 — Home/Director
+ * identity and status view).
  *
  * Answers, in the operator's own panel: what Hermes is doing now, for which
  * project, what recently finished, what needs a decision, and what the operator

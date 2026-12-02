@@ -600,7 +600,9 @@ class ImplementationEngine:
                 'host_path': str(host)
             })
             # HA-006: the host tree just changed — shared file-change events so
-            # Projects/Chat see the applied files without a reload (spec §4.4).
+            # Projects/Chat see the applied files without a reload (ex-build-spec
+            # §4.4 — doc removed; apply contract HL-BUILD-005, engineering-contracts.md
+            # §10.6).
             self.runtime.project_workspaces.emit_applied_changes(project, host)
 
             return {'status': 'applied', 'run_id': ident, 'project': project,

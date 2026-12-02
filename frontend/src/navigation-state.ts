@@ -220,7 +220,8 @@ export function parseNavQuery(query: string): Partial<NavigationState> {
         else partial.workspace = view;
     }
 
-    // Workview renames (spec §4): old deep links keep working.
+    // Workview renames (hermesha-unified-ui-spec.md §2 — navigation): old deep
+    // links keep working.
     const LEGACY_WORKVIEWS: Record<string, WorkView> = {
         discover: 'discoveries', planning: 'plans', build: 'builds', projects: 'overview',
     };
@@ -401,7 +402,8 @@ export function openTask(taskId: string | null, options?: {
         conversationId: options?.conversationId ?? null,
         projectId: options?.projectId ?? null,
     });
-    // Results is an integrated Work destination (spec §4/§13), not a separate
+    // Results is an integrated Work destination (hermesha-unified-ui-spec.md §5 —
+    // Work), not a separate
     // workspace: opening a result lands in Work → Results.
     if (dest === 'results') setState({ workspace: 'work', workView: 'results' });
     else if (state.workspace !== 'work') setState({ workspace: 'work', workView: 'tasks' });

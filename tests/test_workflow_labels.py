@@ -1,4 +1,5 @@
-"""HA-012: a tested candidate is not an applied host change (spec §4.4).
+"""HA-012: a tested candidate is not an applied host change (ex-build-spec §4.4 —
+doc removed; surviving contract HL-BUILD-005, engineering-contracts.md §10.6).
 
 The workflow resolver must distinguish:
   - accepted, NOT applied  -> 'Accepted — not yet applied to host' (open_apply)

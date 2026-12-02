@@ -305,7 +305,8 @@
 #hc415-bottom-body{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 10px 10px}
 #hc415-bottom-body #hc415-status{padding:0;font-size:12px;color:#9fbfbd}
 #hc415-bottom-body #hc415-review{padding:0}
-/* Output pane (spec §6.453 — agent activity, output and logs): a timestamped
+/* Output pane (ex-build-spec §6.453 — doc removed; hermesha-unified-ui-spec.md
+   §4 — expandable execution/agent-activity cards): a timestamped
    log stream fed by every status line and agent task event. */
 #hc415-pane-output{display:flex;flex-direction:column;min-height:0}
 #hc415-output-label{font-size:12px;letter-spacing:.06em;color:#8fb8b5;margin-bottom:4px}
@@ -321,7 +322,8 @@
 #hc415-terminal-input{flex:1;min-width:0;background:#0a2430;border:1px solid #315d63;border-radius:5px;color:#e3f3ef;font:13px ui-monospace,monospace;padding:5px 8px;outline:none}
 #hc415-terminal-input:focus{border-color:#69c7aa}
 #hc415-terminal-input:disabled{opacity:.5}
-/* Settings view (spec §4 ⚙): live editor prefs, persisted in this browser. */
+/* Settings view (ex-build-spec §4 ⚙ — doc removed): live editor prefs, persisted
+   in this browser. */
 #hc415-view-settings{overflow-y:auto;padding:8px 10px}
 .hc415-set-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid #10262f;font-size:12px;color:#bcd8d4}
 .hc415-set-row .hc415-set-name{flex:1 1 auto}

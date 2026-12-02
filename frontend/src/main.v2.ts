@@ -109,7 +109,8 @@ onNavigationChange((nav) => {
         else projBtn.removeAttribute('aria-current');
     }
     window.dispatchEvent(new CustomEvent('hermes:workspace-shown', { detail: { workspace: id } }));
-    // Results is an integrated Work destination (spec §4/§13): load the canonical
+    // Results is an integrated Work destination (hermesha-unified-ui-spec.md §5 —
+    // Work): load the canonical
     // task when the Results subview is shown. Passive guard — only when changed.
     if (nav.workspace === 'work' && nav.workView === 'results' && nav.selectedTaskId && viewedTaskId !== nav.selectedTaskId) {
         setFollowLive(false);
@@ -264,7 +265,7 @@ function paintStatus() {
     if (latest) latest.textContent = latestEventType ? `Last event: ${latestEventType}` : '';
 }
 
-// ---- bottom-strip Activity link (spec §2: direct Activity link) ----
+// ---- bottom-strip Activity link (hermesha-unified-ui-spec.md §2 — navigation) ----
 $('status-open-activity')?.addEventListener('click', () => openActivityAll());
 
 // Regroup: the top-bar badge is Attention's primary access; Home's
@@ -272,7 +273,8 @@ $('status-open-activity')?.addEventListener('click', () => openActivityAll());
 $('attention-badge')?.addEventListener('click', () => { void refreshAttention(true); void openWorkspace('attention'); });
 $('home-open-attention')?.addEventListener('click', () => openWorkspace('attention'));
 
-// ---- inspector: resizable + collapsible (spec §2: 320–380px, resizable,
+// ---- inspector: resizable + collapsible (hermesha-unified-ui-spec.md §2:
+// 320–380px, resizable,
 //      collapsible; widths persist across routes and reload) ----
 const INSPECTOR_W_KEY = 'hermes-life-inspector-width';
 const INSPECTOR_COLLAPSED_KEY = 'hermes-life-inspector-collapsed';
@@ -552,7 +554,7 @@ async function hydrate() {
 // ============================= task submission =============================
 // The Home "New task" form is the same composer scaffold used in the
 // Work workspace — one code path, one draft ledger, one set of rules
-// (spec §6 "persistent conversation composer"). Bound to whatever
+// (hermesha-unified-ui-spec.md §4 — Chat persistent composer). Bound to whatever
 // conversation localStorage remembers; on first submission a new thread
 // is created and saved, so subsequent Home submissions become follow-ups
 // automatically without the user lifting a finger.

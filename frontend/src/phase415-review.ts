@@ -9,7 +9,7 @@ import { makeRefresh } from './refresh-feedback.ts';
 import { openWorkView, openTask, setSelection, getSelection } from './navigation-state.ts';
 import { registerKindRenderer, registerSummaryProvider, rerenderInspector } from './context-inspector.ts';
 import { deriveBuildStages, testOutcome, decisionLabel } from './build-lifecycle.ts';
-import { recordRow, searchInput, tabStrip, tableHead, emptyState, titleLine, shortStamp, type TabDef } from './work-records.ts';
+import { recordRow, searchInput, tabStrip, tableHead, emptyState, titleLine, shortStamp, badge, type TabDef } from './work-records.ts';
 import { mountLifecycleStrip } from './work-lifecycle.ts';
 type Rec=Record<string,unknown>;
 const $=(id:string)=>document.getElementById(id);
@@ -134,8 +134,15 @@ function renderPlanDetail(card:HTMLElement,p:Rec){
  const r=track(p);const d=r?decisionMap.get(s(r.id)):undefined;const spec=report(p);
  // §7: concise title + project + ONE status badge; approval controls stay
  // directly under the header so they are visible while the plan is read.
- const top=node('div','','hl415-row');top.append(node('h3',planTitle(p),'hl415-detail-title'),node('span',chip(p,status(r,d)),'hl415-chip'));card.append(top);
- card.append(node('p',`${s(p.project)?`Project ${s(p.project)} · `:''}Plan ${s(p.id).slice(0,8)} · Created ${stamp(p.created_at)}`,'hl415-caption'));
+ // §7 header: concise title over its project, then a single tone-coded status
+ // badge to the right — the workspace header, not a card slab.
+ const top=node('div','','hl415-row hl415-plan-head');
+ const titleBlock=node('div','','hl415-title-block');
+ titleBlock.append(node('h3',planTitle(p),'hl415-detail-title'));
+ if(s(p.project))titleBlock.append(node('span',s(p.project),'hl415-plan-project'));
+ top.append(titleBlock,badge('● '+chip(p,status(r,d))));
+ card.append(top);
+ card.append(node('p',`Plan ${s(p.id).slice(0,8)} · Created ${stamp(p.created_at)}`,'hl415-caption'));
  // §13: the plan's connected lifecycle, resolved from the shared chain index.
  const planStrip=node('div','','lc-strip-host');planStrip.dataset.recordId=s(p.id);void mountLifecycleStrip(planStrip,s(p.id));card.append(planStrip);
  // State-gated actions (§10: decision buttons only when the actual state permits them).
@@ -187,6 +194,8 @@ function renderPlanDetail(card:HTMLElement,p:Rec){
  const steps=arr(spec.steps),criteria=arr(spec.acceptance_criteria),evidence=arr(spec.evidence),risks=arr(spec.risks);
  const objective=s(spec.objective)||s(spec.summary)||wfReason(p);
  if(planDetailTab==='overview'){
+  // §7 Overview = the readable full plan (Objective/Implementation/Acceptance/
+  // Authorization), per HL-PLAN-001 — not a lone Status blurb.
   card.append(detailSection('Objective',(body)=>{
    body.append(node('p',objective||'No objective recorded for this plan.','hl415-caption'));
   }));
@@ -194,6 +203,21 @@ function renderPlanDetail(card:HTMLElement,p:Rec){
    body.append(node('p',wfReason(p)||stateMessage(p),'hl415-status'));
    if(wfNext(p)==='start_build')body.append(node('p','Next: start the build (one click, no project to type).','hl415-caption'));
    if(wfStatus(p)==='Superseded')body.append(node('p','Superseded by a completed duplicate of the same finding — no work needed.','hl415-caption'));
+  }));
+  card.append(detailSection('Implementation plan',(body)=>{
+   if(!steps.length){body.append(node('p','This plan records no implementation steps.','hl415-caption'));return}
+   const ol=node('ol','','hl415-plan-steps');
+   steps.forEach((st,i)=>{const li=node('li','','hl415-plan-step');li.append(node('span','○','hl415-plan-step-mark'),node('span',`${i+1}. ${st}`));ol.append(li)});
+   body.append(ol);
+   body.append(node('p','Planned steps — per-step progress is not tracked.','hl415-caption'));
+  }));
+  card.append(detailSection('Acceptance criteria',(body)=>{
+   if(!criteria.length){body.append(node('p','This plan defines no acceptance criteria — acceptance will be unavailable at review.','hl415-caption'));return}
+   body.append(node('p',`${criteria.length} criteria recorded.`,'hl415-caption'));
+   const ul=node('ul');criteria.forEach(v=>ul.append(node('li',v)));body.append(ul);
+  }));
+  card.append(detailSection('Authorization',(body)=>{
+   body.append(node('p','Approving this plan authorizes isolated candidate implementation only — it never modifies the host. Applying changes to the host is a separate, explicit approval.','hl415-status'));
   }));
  }else if(planDetailTab==='steps'){
   card.append(detailSection('Implementation plan',(body)=>{
@@ -469,7 +493,7 @@ function renderReview(){const root=reviewSection();
    }).then(async()=>{decisionMessage=`${title} recorded`;await refresh();await openReview(run,reviewHost)}).catch(e=>{reviewError=s(e);body.append(node('p',reviewError,'hl415-error'))}).finally(()=>{requestBusy=false;b.disabled=false});
   });if(decision==='accepted'&&(s(run.state)!=='candidate_passed'||(verdicts.length>0&&!verifiedAll)))b.disabled=true;actions.append(b)}
   // HA-007: an accepted candidate reaches the host only through THIS action
-  // (spec §4.4: candidate / review / APPLY → actual hosted filesystem changes).
+  // ((ex-build-spec §4.4 — doc removed; surviving contract HL-BUILD-005, engineering-contracts.md §10.6): candidate / review / APPLY → actual hosted filesystem changes).
   if(decisionMap.get(s(run.id))?.decision==='accepted'&&s(run.state)!=='applied'){
    actions.append(btn('Apply to host',()=>{
     if(requestBusy)return;

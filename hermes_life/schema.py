@@ -1,7 +1,8 @@
+import sqlite3
 """Explicit, versioned schema setup and single-owner restart recovery."""
 from .store import now
 
-SCHEMA_VERSION = 43
+SCHEMA_VERSION = 56
 DDL = r'''
 
             CREATE TABLE IF NOT EXISTS tasks (
@@ -881,7 +882,7 @@ def _upgrade_to_v40(connection):
 
 
 def _upgrade_to_v41(connection):
-    # Episodic and relational memory tables (hermeshaobsidianexpansion.md §6A.2)
+    # Episodic and relational memory tables (memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation))
     connection.executescript("""
     CREATE TABLE IF NOT EXISTS hl_episodic_memories (
         id TEXT PRIMARY KEY,
@@ -927,7 +928,7 @@ def _upgrade_to_v41(connection):
 
 
 def _upgrade_to_v42(connection):
-    """Consolidation settings table (hermeshaobsidianexpansion.md §6A.6)."""
+    """Consolidation settings table (memory-and-identity.md §5.2 (consolidation))."""
     connection.executescript("""
     CREATE TABLE IF NOT EXISTS consolidation_settings (
         id INTEGER PRIMARY KEY CHECK(id=1),
@@ -958,6 +959,354 @@ def _upgrade_to_v43(connection):
     if connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").fetchone():
         connection.execute('CREATE INDEX IF NOT EXISTS idx_events_task_id ON events(task_id)')
+    connection.commit()
+
+
+def _upgrade_to_v44(connection):
+    """MEM-AUD-01 (memory-and-identity.md §3.1): identity becomes a versioned,
+    approved configuration instead of a hardcoded constant.
+
+    - tasks gain applied_identity_revision so a run records WHICH approved
+      identity revision it received, not only a content hash.
+    - hl_identity_revisions itself is created (and seeded) by
+      Personality.__init__, following the same self-contained pattern as the
+      episodic/relational tables in extended_memory.py — the upgrade only
+      adds the tasks column so existing databases keep their history intact.
+    """
+    columns = {r[1] for r in connection.execute('PRAGMA table_info(tasks)')}
+    if columns and 'applied_identity_revision' not in columns:
+        connection.execute('ALTER TABLE tasks ADD COLUMN applied_identity_revision TEXT')
+    connection.commit()
+
+
+def _upgrade_to_v45(connection):
+    """MEM-AUD-03 (memory-and-identity.md §9): user-facing suppression and deletion.
+
+    The status CHECK constraints ('active','superseded','archived') cannot carry
+    a new value without rebuilding three tables, so suppression is a separate
+    column: a suppressed row stays in place (auditable, reversible) but is
+    excluded from every retrieval path, index and projection.
+
+    hl_memory_suppressions is the control ledger: one row per control action
+    with the actor, the reason and the scope it applies to.
+    """
+    for table in ('hl_memories', 'hl_episodic_memories', 'hl_relational_memories'):
+        columns = {r[1] for r in connection.execute(f'PRAGMA table_info({table})')}
+        if not columns:
+            continue
+        for name, ddl in (('suppressed_at', 'TEXT'), ('suppressed_by', 'TEXT'),
+                          ('suppression_reason', 'TEXT')):
+            if name not in columns:
+                connection.execute(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}')
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_suppressions (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        target_id TEXT,
+        scope_kind TEXT NOT NULL DEFAULT 'memory',
+        scope_id TEXT,
+        action TEXT NOT NULL CHECK(action IN ('suppress','delete')),
+        reason TEXT,
+        actor TEXT,
+        created_at TEXT NOT NULL,
+        restored_at TEXT,
+        restored_by TEXT
+    )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_memory_suppressions_scope'
+                       ' ON hl_memory_suppressions(scope_kind, scope_id)')
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_memory_suppressions_target'
+                       ' ON hl_memory_suppressions(kind, target_id)')
+    connection.commit()
+
+
+def _upgrade_to_v46(connection):
+    """MEM-AUD-04 (memory-and-identity.md §2/§5.3.5/§7): every memory record
+    carries a user scope and an optional project scope.
+
+    The status/suppression work (v45) added lifecycle columns; this adds
+    PERMISSION columns. Existing rows are backfilled with the default user
+    scope and no project scope (they were created before scoping existed and
+    are user-global by construction).
+    """
+    for table in ('hl_memories', 'hl_episodic_memories', 'hl_relational_memories'):
+        columns = {r[1] for r in connection.execute(f'PRAGMA table_info({table})')}
+        if not columns:
+            continue
+        if 'user_scope' not in columns:
+            connection.execute(
+                f"ALTER TABLE {table} ADD COLUMN user_scope TEXT NOT NULL DEFAULT 'default'")
+        if 'project_scope' not in columns:
+            connection.execute(f'ALTER TABLE {table} ADD COLUMN project_scope TEXT')
+        connection.execute(
+            f"UPDATE {table} SET user_scope='default' WHERE user_scope IS NULL OR user_scope=''")
+    # Index only tables that exist — a legacy database may predate some of them.
+    for table, index in (('hl_memories', 'idx_hl_memories_scope'),
+                         ('hl_episodic_memories', 'idx_hl_episodic_scope'),
+                         ('hl_relational_memories', 'idx_hl_relational_scope')):
+        if connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (table,)).fetchone():
+            connection.execute(
+                f'CREATE INDEX IF NOT EXISTS {index} ON {table}(user_scope, project_scope)')
+    connection.commit()
+
+
+def _upgrade_to_v47(connection):
+    """MEM-AUD-04: the scope vocabulary is recorded so the active scopes are
+    inspectable (and a later migration can extend it without guessing).
+    The per-row scope columns land in v46."""
+    connection.execute('CREATE TABLE IF NOT EXISTS hl_memory_scopes ('
+                       ' scope TEXT PRIMARY KEY, kind TEXT NOT NULL,'
+                       " created_at TEXT NOT NULL)")
+    connection.execute("INSERT OR IGNORE INTO hl_memory_scopes (scope,kind,created_at)"
+                       " VALUES ('default','user',CURRENT_TIMESTAMP)")
+    connection.commit()
+
+
+def _upgrade_to_v48(connection):
+    """MEM-AUD-05 (memory-and-identity.md §5.1/§5.2/§7): evidence classes,
+    unresolved contradictions, memory relations and source anchors.
+
+    - evidence_class classifies HOW a memory is known (user-stated, observed,
+      verified execution, external, inference). Default 'unknown' for rows
+      that predate the classification.
+    - dispute_state carries 'disputed' for unresolved contradictions. It is a
+      column rather than a status value because the status CHECK constraints
+      on these tables cannot take a new value without rebuilding them.
+    - hl_memory_relations records supports / supersedes / contradicts /
+      related / recurring-reference links between memories.
+    - hl_memory_sources records the message / event / note anchors and
+      excerpts a memory was derived from.
+    """
+    for table in ('hl_memories', 'hl_episodic_memories', 'hl_relational_memories'):
+        columns = {r[1] for r in connection.execute(f'PRAGMA table_info({table})')}
+        if not columns:
+            continue
+        for name, ddl in (('evidence_class', "TEXT NOT NULL DEFAULT 'unknown'"),
+                          ('dispute_state', "TEXT NOT NULL DEFAULT 'none'"),
+                          ('dispute_reason', 'TEXT')):
+            if name not in columns:
+                connection.execute(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}')
+        connection.execute(
+            f"UPDATE {table} SET evidence_class='unknown'"
+            " WHERE evidence_class IS NULL OR evidence_class=''")
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_relations (
+        id TEXT PRIMARY KEY,
+        from_id TEXT NOT NULL,
+        to_id TEXT,
+        relation TEXT NOT NULL CHECK(relation IN
+            ('supports','supersedes','contradicts','related','recurring_reference')),
+        note TEXT,
+        created_at TEXT NOT NULL
+    )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_memory_relations_from'
+                       ' ON hl_memory_relations(from_id, relation)')
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_memory_relations_to'
+                       ' ON hl_memory_relations(to_id, relation)')
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_sources (
+        id TEXT PRIMARY KEY,
+        memory_id TEXT NOT NULL,
+        source_kind TEXT NOT NULL,
+        source_id TEXT,
+        excerpt TEXT,
+        created_at TEXT NOT NULL
+    )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_memory_sources_memory'
+                       ' ON hl_memory_sources(memory_id)')
+    connection.commit()
+
+
+def _upgrade_to_v49(connection):
+    """MEM-AUD-04/MEM-AUD-11: record how many context tokens a run actually
+    received, so the budget is observable after the fact (not just asserted)."""
+    columns = {r[1] for r in connection.execute('PRAGMA table_info(tasks)')}
+    if columns and 'context_tokens' not in columns:
+        connection.execute('ALTER TABLE tasks ADD COLUMN context_tokens INTEGER')
+    connection.commit()
+
+
+def _upgrade_to_v50(connection):
+    """MEM-AUD-07: request-level retrieval audit.
+
+    The spec wants a record per retrieval REQUEST: request id, identity
+    revision, the memory ids/revisions that were actually selected, status,
+    timing and budget usage. Without it, "the model was told X" is
+    unfalsifiable — you only learn which memories reached the prompt by
+    reading the prompt builder.
+    """
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_retrieval_audit (
+        id TEXT PRIMARY KEY,
+        request_id TEXT NOT NULL,
+        task_id TEXT,
+        audience TEXT,
+        identity_revision TEXT,
+        prompt_digest TEXT,
+        selected_ids TEXT NOT NULL DEFAULT '[]',
+        selected_revisions TEXT NOT NULL DEFAULT '{}',
+        layers TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'ok',
+        duration_ms INTEGER,
+        context_tokens INTEGER,
+        budget_total_tokens INTEGER,
+        created_at TEXT NOT NULL
+    )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_retrieval_audit_created'
+                       ' ON hl_retrieval_audit(created_at DESC)')
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_retrieval_audit_request'
+                       ' ON hl_retrieval_audit(request_id)')
+    connection.commit()
+
+
+def _upgrade_to_v51(connection):
+    """MEM-AUD-08: FTS5 index over the memory corpus.
+
+    The index itself is maintained by `hermes_life.memory_fts.ensure_index`
+    (it syncs per source table by fingerprint), but the tables are created
+    here so the schema is explicit and the migration does not depend on a
+    retrieval request having happened first.
+    """
+    try:
+        connection.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS hl_memory_fts USING fts5(
+            body, memory_id UNINDEXED, source UNINDEXED,
+            user_scope UNINDEXED, project_scope UNINDEXED,
+            tokenize='porter unicode61')""")
+    except sqlite3.OperationalError:
+        # SQLite built without FTS5: retrieval falls back to keyword ranking.
+        pass
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_fts_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL)""")
+    connection.commit()
+
+
+def _upgrade_to_v52(connection):
+    """MEM-AUD-06/MEM-AUD-09.
+
+    * `hl_memory_projections` links a structured memory to the vault note
+      that projects it (single vault writer + revision bookkeeping). The
+      `hermes_memory_id` frontmatter alone was not enough: the system could
+      not tell a note it wrote from a note a human edited.
+    * `hl_memory_projection_edits` records an EXTERNAL edit to a projection
+      as a correction CANDIDATE — never an automatic overwrite.
+    * `consolidation_settings` gains the thresholds that were hardcoded and
+      the `MIN_AGE_DAYS` that was declared but never used.
+    """
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_projections (
+        id TEXT PRIMARY KEY,
+        memory_id TEXT NOT NULL,
+        family TEXT NOT NULL,
+        path TEXT NOT NULL,
+        revision TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        updated_at TEXT NOT NULL
+    )""")
+    connection.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_projections_memory'
+                       ' ON hl_memory_projections(memory_id)')
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_memory_projections_path'
+                       ' ON hl_memory_projections(path)')
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_projection_edits (
+        id TEXT PRIMARY KEY,
+        memory_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        previous_revision TEXT,
+        observed_revision TEXT,
+        actor TEXT NOT NULL DEFAULT 'external',
+        status TEXT NOT NULL DEFAULT 'candidate',
+        created_at TEXT NOT NULL
+    )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_projection_edits_memory'
+                       ' ON hl_memory_projection_edits(memory_id, created_at DESC)')
+    for name, ddl in (
+        ('episodic_similarity_threshold', 'REAL NOT NULL DEFAULT 0.80'),
+        ('relational_trigger_threshold', 'REAL NOT NULL DEFAULT 0.70'),
+        ('min_age_days', 'INTEGER NOT NULL DEFAULT 1'),
+        ('time_proximity_days', 'INTEGER NOT NULL DEFAULT 30'),
+        ('require_corroboration', 'INTEGER NOT NULL DEFAULT 1'),
+    ):
+        columns = {r[1] for r in connection.execute('PRAGMA table_info(consolidation_settings)')}
+        if name not in columns:
+            connection.execute(f'ALTER TABLE consolidation_settings ADD COLUMN {name} {ddl}')
+    connection.commit()
+
+
+def _upgrade_to_v53(connection):
+    """MEM-AUD-10: recurring themes become durable, inspectable records.
+
+    Before this, a theme was a transient event payload: it was never
+    persisted, never linked back to the memories that produced it, and the
+    event fired once per kind while the observation list kept accumulating —
+    so the payload mixed kinds after the first iteration.
+    """
+    connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_themes (
+        id TEXT PRIMARY KEY,
+        theme TEXT NOT NULL,
+        kinds TEXT NOT NULL DEFAULT '[]',
+        summary TEXT NOT NULL,
+        memory_ids TEXT NOT NULL DEFAULT '[]',
+        occurrences INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""")
+    connection.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_themes_theme'
+                       ' ON hl_memory_themes(theme)')
+    connection.execute('CREATE INDEX IF NOT EXISTS idx_memory_themes_status'
+                       ' ON hl_memory_themes(status, updated_at DESC)')
+    connection.commit()
+
+
+def _upgrade_to_v54(connection):
+    """MEM-AUD-13: verification status replaces arbitrary confidence.
+
+    The spec says "avoid arbitrary model-generated confidence scores; use
+    evidence classes and verification status". `hl_memories.confidence` was
+    a numeric score written by a heuristic; new records carry an explicit
+    verification status instead. The old column stays (schema compatibility
+    for existing rows) but is no longer written.
+    """
+    for table in ('hl_memories', 'hl_episodic_memories', 'hl_relational_memories'):
+        columns = {r[1] for r in connection.execute(f'PRAGMA table_info({table})')}
+        if columns and 'verification_status' not in columns:
+            connection.execute(
+                "ALTER TABLE " + table +
+                " ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'unverified'")
+    connection.commit()
+
+
+def _upgrade_to_v55(connection):
+    """MEM-AUD-15 batch A / MEM-AT-09: origin on episodic + relational rows.
+
+    The spec says assistant-generated suggestions and unverified claims are
+    not user preferences or confirmed events. `hl_memories` carried an
+    `origin` column; the episodic and relational families did not, so an
+    assistant-claimed fact mirrored into episodic context stayed `observed`
+    instead of being marked as an assistant claim.
+
+    Values: user_stated | observed | assistant_generated | unknown.
+    """
+    for table in ('hl_episodic_memories', 'hl_relational_memories'):
+        columns = {r[1] for r in connection.execute(f'PRAGMA table_info({table})')}
+        if columns and 'origin' not in columns:
+            connection.execute(
+                "ALTER TABLE " + table +
+                " ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'")
+    connection.commit()
+
+
+def _upgrade_to_v56(connection):
+    """MEM-AT-04: the retrieval audit records WHICH provider/model ran.
+
+    The acceptance check is "same approved identity revision and eligible
+    context are used; limitations are reported" across a provider change.
+    Without the provider on the audit row, that cannot be checked at all.
+    """
+    columns = {r[1] for r in connection.execute(
+        "PRAGMA table_info(hl_retrieval_audit)")}
+    if columns:
+        for name, kind in (('provider', 'TEXT'), ('model', 'TEXT'),
+                           ('limitations', 'TEXT')):
+            if name not in columns:
+                connection.execute(
+                    f"ALTER TABLE hl_retrieval_audit ADD COLUMN {name} {kind}")
     connection.commit()
 
 

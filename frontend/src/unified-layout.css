@@ -1875,7 +1875,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* The World's operational status lives in this same strip (spec §5): one bar at
+/* The World's operational status lives in this same strip (hermesha-unified-ui-spec.md
+   §2 — shell global status): one bar at
    the bottom of the app instead of a block between the canvas and the composer. */
 #app #status-strip #status-world {
     display: flex;
@@ -1963,7 +1964,7 @@
     color: #87e7ba;
 }
 
-/* ===== P1: inspector overlays content at 1024–1439px (spec §2) ===== */
+/* ===== P1: inspector overlays content at 1024–1439px (hermesha-unified-ui-spec.md §2) ===== */
 @media (max-width: 1439px) {
     #app.layout-home,
     #app.layout-workspace {
@@ -2238,7 +2239,7 @@
 }
 .director-actions button:hover { border-color: #7ab0a3; background: #153033; }
 
-/* Inspector room card: the room's own workspace action (spec §4). */
+/* Inspector room card: the room's own workspace action (hermesha-unified-ui-spec.md §3). */
 #ctx-inspector-body .ctx-open-workspace {
     margin-top: 8px; padding: 7px 10px; border-radius: 8px; cursor: pointer;
     border: 1px solid #7ab0a3; background: #17302c; color: #dceceb; font: inherit; font-size: 12.5px;
