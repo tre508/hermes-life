@@ -89,8 +89,14 @@ function setup():boolean{
   const info=document.createElement('p');info.id='hc415-info';
   const actions=document.createElement('div');actions.className='hc415-actions';
   const refresh=button('↻','hc415-refresh');refresh.title='Refresh projects';
-  const sync=button('Sync to work machine');const reviewBtn=button('Review changes');
-  head.append(info,actions);actions.append(refresh,sync,reviewBtn);
+  // P4 (spec §11): sync/review consolidate into the SOURCE CONTROL activity and
+  // leave the editor chrome. They render inside the SCM sidebar (line 453), not in
+  // the stage toolbar, so the editor no longer carries permanently-visible
+  // synchronization buttons. `refresh` keeps its project-list handler (setBusy
+  // binds it) but is rendered beside sync/review in the SCM view.
+  const sync=button('Sync to work machine','hc415-scm-tool');
+  const reviewBtn=button('Review changes','hc415-scm-tool');
+  head.append(info);actions.append(refresh,sync,reviewBtn);
   const status=document.createElement('div');status.id='hc415-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const reviewPanel=document.createElement('section');reviewPanel.id='hc415-review';reviewPanel.hidden=true;
   const reviewHeading=document.createElement('h3');reviewHeading.textContent='Proposed host changes';
@@ -120,7 +126,7 @@ function setup():boolean{
   const createRow=document.createElement('div');createRow.className='hc415-register-row';
   const regPath=document.createElement('input');regPath.id='hc415-register-path';regPath.maxLength=1024;regPath.autocomplete='off';regPath.spellcheck=false;regPath.placeholder='…or paste a directory path under an allowed root';
   const browseBtn=button('Browse…','hc415-register-btn');browseBtn.id='hc415-browse-path';browseBtn.title='Pick a directory from your machine — will pre-fill the project name';
-  browseBtn.onclick=()=>void nativeOpenFolder();
+  browseBtn.onclick=()=>void openHostedFolder();
   const createBtn=button('＋ Create','hc415-register-btn');createBtn.title='Create a brand-new project from the name above — makes the directory, seeds a README, and registers it. Git is optional: tick the checkbox to also initialize a repository (needed for sync/review).';
   const createGit=document.createElement('input');createGit.type='checkbox';createGit.id='hc415-create-git';
   const createGitLabel=document.createElement('label');createGitLabel.htmlFor='hc415-create-git';createGitLabel.textContent='git';createGitLabel.title='Also initialize a git repository (needed for sync/review). Leave unticked for a plain folder.';
@@ -146,7 +152,7 @@ function setup():boolean{
       const cta=button('Open Folder…','hc415-empty-cta');
       cta.id='hc415-empty-open';
       cta.title='Choose a registered project, register a directory, or create one';
-      cta.onclick=()=>void nativeOpenFolder();
+      cta.onclick=()=>void openHostedFolder();
       stageEmpty.append(title,hint,cta);
     }else{
       title.textContent='No file open';
@@ -307,21 +313,42 @@ function setup():boolean{
   const searchResults=document.createElement('div');searchResults.id='hc415-search-results';
   viewSearch.append(searchInput,searchNote,searchResults);
   const scmBody=document.createElement('div');scmBody.id='hc415-scm-body';viewScm.append(scmBody);
+  const scmState=document.createElement('div');scmState.id='hc415-scm-state';scmState.className='hc415-scm-state';scmState.hidden=true;
+  const comparePanel=document.createElement('div');comparePanel.className='hc415-compare';comparePanel.hidden=true;
   const views=document.createElement('div');views.id='hc415-views';
   // The tree and the attachment list MOVE into their views. Without these two
   // appends the containers exist and the handlers run against detached nodes:
   // every chip reports "310 files" while the explorer shows nothing at all.
   viewExplorer.append(sbTree);
   views.append(viewExplorer,viewSearch,viewScm,viewSettings);
+  // §6: the explorer's ROOT heading — workspace root name with an ALWAYS-visible
+  // LABELED toolbar (VS Code convention): New File / New Folder / Refresh /
+  // Collapse All / Upload. Hidden only until a workspace is chosen so the empty
+  // state keeps its single "Open Folder" door.
+  const explorerRoot=document.createElement('div');explorerRoot.id='hc415-explorer-root';
+  explorerRoot.className='hc415-explorer-root';explorerRoot.hidden=true;
+  const rootLabel=document.createElement('span');rootLabel.className='hc415-explorer-root-name';
+  const rootTools=document.createElement('span');rootTools.className='hc415-explorer-root-tools';
+  const rootTool=(label:string,title:string):HTMLButtonElement=>{const b=button(label,'hc415-root-tool');b.title=title;b.setAttribute('aria-label',label);return b};
+  const nfBtn=rootTool('New File','New file in the workspace root');
+  const nfdBtn=rootTool('New Folder','New folder in the workspace root');
+  const rfBtn=rootTool('Refresh','Reload the file tree');
+  const caBtn=rootTool('Collapse All','Collapse every folder in the tree');
+  nfBtn.onclick=()=>void newEntry('','file');
+  nfdBtn.onclick=()=>void newEntry('','folder');
+  rfBtn.onclick=()=>void loadTree();
+  caBtn.onclick=()=>{expanded=new Set();renderTree();saveExpanded()};
+  rootTools.append(nfBtn,nfdBtn,rfBtn,caBtn);
+  explorerRoot.append(rootLabel,rootTools);
+  viewExplorer.insertBefore(explorerRoot,sbTree);
 
   const viewTools=document.createElement('div');viewTools.className='hc415-view-tools';
   const collapseAll=button('⌄','hc415-icon-btn');collapseAll.id='hc415-collapse-all';collapseAll.title='Collapse all folders';
-  // D16 (review.md): the explorer's Upload was lost in the 2026-11-26 redesign —
-  // restored. Local files land IN the selected workspace via the same PUT write
-  // endpoint the editor uses (uncommitted host write; Review changes shows the
-  // diff). Text uploads go through UTF-8 decode; binary uploads are refused
-  // client-side; an existing file is never overwritten without a named confirm.
-  const uploadBtn=button('⬆','hc415-icon-btn');uploadBtn.id='hc415-upload';uploadBtn.title='Upload local files into this workspace';
+  // D16 (review.md): upload — Local files land IN the selected workspace via the
+  // same PUT write endpoint the editor uses (uncommitted host write; Review
+  // changes shows the diff). A LABELED button in the root toolbar; binary uploads
+  // are refused client-side and an existing file is never overwritten silently.
+  const uploadBtn=rootTool('Upload','Upload local files into this workspace');uploadBtn.id='hc415-upload';
   const sbInput=document.createElement('input') as HTMLInputElement;sbInput.type='file';sbInput.multiple=true;sbInput.hidden=true;
   function looksBinary(buf:ArrayBuffer):boolean{
     const bytes=new Uint8Array(buf.slice(0,8192));
@@ -344,8 +371,8 @@ function setup():boolean{
     sbInput.value='';
     await loadTree();
   };
-  viewTools.append(refresh,collapseAll,uploadBtn,sbInput);
-  sbHead.append(viewTools);
+  viewTools.append(refresh,collapseAll,sbInput);
+  rootTools.append(uploadBtn);
   const sideFoot=document.createElement('div');sideFoot.id='hc415-side-foot';sideFoot.append(sbStatus,sbVer);
   sidebar.append(sbHead,views,sideFoot);
 
@@ -360,13 +387,19 @@ function setup():boolean{
   const bottomPaneTerminal=document.createElement('div');bottomPaneTerminal.className='hc415-bottom-pane';bottomPaneTerminal.id='hc415-pane-terminal';
   const bottomPaneChanges=document.createElement('div');bottomPaneChanges.className='hc415-bottom-pane';bottomPaneChanges.id='hc415-pane-changes';
   const bottomPaneOutput=document.createElement('div');bottomPaneOutput.className='hc415-bottom-pane';bottomPaneOutput.id='hc415-pane-output';
+  const bottomPaneActivity=document.createElement('div');bottomPaneActivity.className='hc415-bottom-pane';bottomPaneActivity.id='hc415-pane-activity';
   // Spec §4 diagram + §6.452-456: Terminal | Changes | Output. Terminal is an
   // HONEST empty state — the backend exposes files/sync/review but no exec/PTY
   // endpoint, and the spec scopes terminals to "where supported by the existing
   // system" (§7: terminals are proposed enhancements, not confirmed
   // capabilities). Output is a real log stream: every status line plus agent
   // task events, timestamped, capped.
-  const BOTTOM_TABS:[string,string][]=[['terminal','Terminal'],['changes','Changes'],['output','Output']];
+  // Spec §4/§12: Changes | Output | Activity. Terminal is NOT displayed (the
+  // backend has no exec/PTY endpoint; P5 acceptance "unsupported terminal not
+  // displayed"). Output streams every status line + agent task event; Activity is
+  // a DEDICATED ledger of IDE operations (sync/review/apply/reject, file/new/
+  // delete/save) so it does not duplicate Output.
+  const BOTTOM_TABS:[string,string][]=[['changes','Changes'],['output','Output'],['activity','Activity']];
   const bottomBtns:Record<string,HTMLButtonElement>={};
   for(const [bid,label] of BOTTOM_TABS){
     const b=button(label,'hc415-bottom-tab');b.dataset.pane=bid;b.setAttribute('role','tab');bottomBtns[bid]=b;bottomTabs.append(b);
@@ -427,23 +460,43 @@ function setup():boolean{
   const outLabel=document.createElement('div');outLabel.id='hc415-output-label';outLabel.textContent='Agent activity & output';
   const log=document.createElement('ol');log.id='hc415-log';log.setAttribute('aria-label','Activity log');
   bottomPaneOutput.append(outLabel,log);
-  bottomBody.append(bottomPaneTerminal,bottomPaneChanges,bottomPaneOutput);
+  // Dedicated IDE operations ledger (P5 — sync/review/apply/reject + file ops).
+  const activityLabel=document.createElement('div');activityLabel.id='hc415-activity-label';activityLabel.textContent='IDE operations ledger';
+  const activityLog=document.createElement('ol');activityLog.id='hc415-activity-log';activityLog.setAttribute('aria-label','IDE operations ledger');
+  bottomPaneActivity.append(activityLabel,activityLog);
+  bottomBody.append(bottomPaneTerminal,bottomPaneChanges,bottomPaneOutput,bottomPaneActivity);
   bottom.append(bottomTabs,bottomBody);
-  // the stage keeps only the editor surface: the summary goes to Source control,
-  // the diff to the bottom panel, and sync/review become compact editor tools.
-  scmBody.append(info);editorTools.append(actions);
-  bottomPaneChanges.append(reviewPanel);
+  // P4: the SOURCE CONTROL activity owns sync/review — the workspace summary, the
+  // toolbar (sync + review) and the review diff/apply all live in the SCM sidebar,
+  // not in the editor toolbar or the bottom panel. Choosing Source Control shows
+  // them; the editor toolbar hides (VS Code: no permanent sync buttons in chrome).
+  scmBody.append(info,actions,scmState,comparePanel,reviewPanel);editorTools.hidden=true;
   // Breadcrumb row: the active document's path as segments, between the tabs and
   // the editor (the editor's own idea of "where am I", not the explorer's).
   const breadcrumb=document.createElement('div');breadcrumb.id='hc415-breadcrumb';breadcrumb.hidden=true;
   mainCol.append(editorHead,breadcrumb,stage,bottom);
 
   const ideStatus=document.createElement('div');ideStatus.id='hc415-ide-status';
-  const ideChips=document.createElement('div');ideChips.id='hc415-ide-chips';
-  const ideActions=document.createElement('div');ideActions.id='hc415-ide-actions';
-  ideStatus.append(ideChips,ideActions);
+  const ideStatusLeft=document.createElement('div');ideStatusLeft.id='hc415-ide-status-left';
+  const ideStatusRight=document.createElement('div');ideStatusRight.id='hc415-ide-status-right';
+  const ideCursor=document.createElement('span');ideCursor.className='hc415-status-item';ideCursor.dataset.kind='cursor';ideCursor.textContent='Ln 1, Col 1';
+  const ideEncoding=document.createElement('span');ideEncoding.className='hc415-status-item';ideEncoding.dataset.kind='encoding';ideEncoding.textContent='UTF-8';
+  const ideLanguage=document.createElement('span');ideLanguage.className='hc415-status-item';ideLanguage.dataset.kind='language';ideLanguage.textContent='Plain Text';
+  ideStatusRight.append(ideCursor,ideEncoding,ideLanguage);
+  ideStatus.append(ideStatusLeft,ideStatusRight);
 
+  // §5: clicking the ACTIVE activity collapses its sidebar (conventional IDE);
+  // picking a different activity opens that view and restores the sidebar.
+  let currentView: string | null = null;  // null → first setIdeView establishes, not toggles
+  let sidebarOpen=true;
+  function applySidebar(){
+    const pv=document.getElementById('hc415-project-view');
+    if(pv)pv.classList.toggle('ide-sidebar-collapsed',!sidebarOpen);
+    if(sidebar)sidebar.hidden=!sidebarOpen;
+  }
   function setIdeView(which:string){
+    if(which===currentView){ sidebarOpen=!sidebarOpen; applySidebar(); return; }
+    currentView=which; sidebarOpen=true; applySidebar();
     for(const [vid] of VIEWS)activityBtns[vid].setAttribute('aria-pressed',String(vid===which));
     activitySettings.setAttribute('aria-pressed',String(which==='settings'));
     viewExplorer.hidden=which!=='explorer';viewSearch.hidden=which!=='search';
@@ -451,18 +504,18 @@ function setup():boolean{
     viewSettings.hidden=which!=='settings';
     sbTitle.textContent=which==='explorer'?'EXPLORER':which==='search'?'SEARCH':which==='scm'?'SOURCE CONTROL':'SETTINGS';
     if(which==='search')searchInput.focus();
-    if(which==='scm')renderIdeChips();
+    if(which==='scm'){renderIdeChips();void renderScmState()}
   }
   for(const [vid] of VIEWS)activityBtns[vid].onclick=()=>setIdeView(vid);
   activitySettings.onclick=()=>setIdeView('settings');
   function setBottomTab(which:string){
     for(const [bid] of BOTTOM_TABS)bottomBtns[bid].setAttribute('aria-selected',String(bid===which));
-    bottomPaneTerminal.hidden=which!=='terminal';bottomPaneChanges.hidden=which!=='changes';bottomPaneOutput.hidden=which!=='output';
+    bottomPaneTerminal.hidden=which!=='terminal';bottomPaneChanges.hidden=which!=='changes';bottomPaneOutput.hidden=which!=='output';bottomPaneActivity.hidden=!bottomPaneActivity.dataset.ready||which!=='activity';
     if(which==='terminal')maybeConnect();
   }
   for(const [bid] of BOTTOM_TABS)bottomBtns[bid].onclick=()=>setBottomTab(bid);
   bottomToggle.onclick=()=>bottom.toggleAttribute('data-collapsed');
-  collapseAll.onclick=()=>{expanded=new Set();renderTree()};
+  collapseAll.onclick=()=>{expanded=new Set();renderTree();saveExpanded()};
   // Filter the rendered rows in place. Directories stay visible so the hierarchy
   // keeps its shape; a file row that does not match is hidden.
   searchInput.oninput=()=>{
@@ -569,15 +622,15 @@ function setup():boolean{
   sidebarGrip.setAttribute('aria-orientation','vertical');
   sidebar.after(sidebarGrip);
   const SIDEBAR_W_KEY='hermes-life-ide-sidebar-w';
-  const applySidebarW=(w:number)=>{view.style.gridTemplateColumns=`48px ${Math.min(640,Math.max(180,w))}px minmax(0,1fr)`};
-  try{const w=Number(localStorage.getItem(SIDEBAR_W_KEY));if(Number.isFinite(w)&&w>=180&&w<=640)applySidebarW(w)}catch{}
+  const applySidebarW=(w:number)=>{view.style.gridTemplateColumns=`48px ${Math.min(500,Math.max(180,w))}px minmax(0,1fr)`};
+  try{const w=Number(localStorage.getItem(SIDEBAR_W_KEY));if(Number.isFinite(w)&&w>=180&&w<=500)applySidebarW(w)}catch{}
   sidebarGrip.addEventListener('pointerdown',(e)=>{
     e.preventDefault();
     const startX=e.clientX,startW=sidebar.getBoundingClientRect().width;
     const move=(ev:PointerEvent)=>applySidebarW(startW+(ev.clientX-startX));
     const up=(ev:PointerEvent)=>{
       window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);
-      const w=Math.min(640,Math.max(180,startW+(ev.clientX-startX)));
+      const w=Math.min(500,Math.max(180,startW+(ev.clientX-startX)));
       try{localStorage.setItem(SIDEBAR_W_KEY,String(w))}catch{/* storage unavailable */}
     };
     window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
@@ -623,24 +676,119 @@ function setup():boolean{
    *  same state the panels render, so the bar cannot disagree with what it
    *  summarises — and so it needs no new fetch. */
   function renderIdeChips(){
-    // DEFENSIVE ON PURPOSE. This shell is declared ~260 lines ABOVE the state it
-    // summarises, and `void load()` runs at the end of setup() — so a re-entrant
-    // or early call can arrive while those `let` bindings are still in their
-    // temporal dead zone, where reading one THROWS instead of yielding undefined
-    // (measured: `Cannot access 'treeData' before initialization` bubbled up
-    // through load() and killed the whole project list). A summary bar must never
-    // be able to break the workspace it is describing, so every read is guarded.
-    let workspace='General chat',version='no version',files='no tree',synced='no workspace selected';
-    try{const p=current();if(p){workspace=p.name;synced=p.remote_path?'work machine synced':'work machine unsynced'}}catch{}
-    try{version=branchLabel()?('branch '+branchLabel()+(hostVer?.dirty?' (dirty)':'')):(sbVer.textContent||'no version')}catch{}
-    try{files=treeData?treeData.entries.length+' files':'no tree'}catch{}
-    // HA-011: the mode is composer-owned per conversation scope — the bar
-    // summarises the IDE workspace, not chat state.
-    const chips:[string,string][]=[['workspace',workspace],['version',version],['files',files]];
-    ideChips.replaceChildren(...chips.map(([k,v])=>{
-      const s=document.createElement('span');s.className='hc415-chip';s.dataset.kind=k;s.textContent=v;return s;
-    }));
-    ideActions.textContent=synced;
+    // P5: one compact status bar — LEFT: workspace · branch · host · synced,
+    // RIGHT (auto margin): cursor · encoding · language. No per-item pill
+    // borders; operational/event detail lives in Output. Reads are guarded so
+    // the bar can never break the workspace it summarises.
+    let wsTxt='no workspace', verTxt='no version', hostTxt='host disconnected', syncedTxt='no work-machine sync';
+    try{const p=current();if(p){wsTxt=p.name;hostTxt=p.remote_path?'host connected':'host disconnected';syncedTxt=p.remote_path?'work machine synced':'work machine unsynced'}}catch{}
+    try{verTxt=branchLabel()?('branch '+branchLabel()+(hostVer?.dirty?' (dirty)':'')):(sbVer.textContent||'no version')}catch{}
+    const items:[string,string][]=[['workspace',wsTxt],['version',verTxt],['host',hostTxt],['synced',syncedTxt]];
+    ideStatusLeft.replaceChildren(...items.map(([k,v])=>{const s=document.createElement('span');s.className='hc415-status-item';s.dataset.kind=k;s.textContent=v;return s}));
+    updateStatusRight();
+  }
+  function updateStatusRight(){
+    try{
+      const c=projectEditor.getCursor();
+      ideCursor.textContent=`Ln ${c.line}, Col ${c.column}`;
+    }catch{}
+    try{ideLanguage.textContent=langLabel(openFileState?.path||'')}catch{}
+  }
+  function langLabel(path:string){
+    const ext=(path||'').split('.').pop()?.toLowerCase()||'';
+    const map:Record<string,string>={ts:'TypeScript',tsx:'TypeScript',js:'JavaScript',jsx:'JavaScript',py:'Python',md:'Markdown',css:'CSS',html:'HTML',json:'JSON',sh:'Shell',bash:'Shell',yml:'YAML',yaml:'YAML'};
+    return map[ext]||'Plain Text';
+  }
+  projectEditor.onCursor(()=>updateStatusRight());
+  // P4: render the project's change tracked by the backend as DISTINCT sources —
+  // Work-machine changes (worker tree vs the synchronized base), Git
+  // modifications (host repository working tree), and Unsaved (this editor's
+  // dirty buffers, which live only client-side and the backend cannot see).
+  async function renderScmState(){
+    const p=current();
+    scmState.hidden=!p;
+    if(!p){comparePanel.hidden=true;return}
+    comparePanel.hidden=true;
+    scmState.textContent='Loading change state…';
+    try{
+      const d=await api<any>(`/api/projects/${encodeURIComponent(p.name)}/changes`);
+      const compare=(d.compare||[]) as any[];
+      const wm=(d.work_machine?.files||[]).map((f:any)=>({path:f.path,status:f.status}));
+      const gw=(d.git?.files||[]).map((f:any)=>({path:f.path,status:f.status}));
+      const unsaved=[...dirtyDocs].map(path=>({path,status:'unsaved'}));
+      const groups:[string,string,{path:string;status:string}[]][]=[
+        ['WORK-MACHINE CHANGES','wm',wm],
+        ['GIT MODIFICATIONS','git',gw],
+        ['UNSAVED (THIS EDITOR)','unsaved',unsaved],
+      ];
+      const total=wm.length+gw.length+unsaved.length;
+      scmState.replaceChildren();
+      if(total===0){
+        const e=document.createElement('div');e.className='hc415-scm-empty';
+        e.textContent='No changes in any source — host, work machine and this editor all match the synchronized base.';
+        scmState.append(e);
+      }else{
+        for(const [title,kind,files] of groups){
+          if(!files.length)continue;
+          const head=document.createElement('h4');head.className='hc415-scm-group-head';
+          head.textContent=`${title} (${files.length})`;
+          const list=document.createElement('ul');list.className='hc415-scm-file-list';
+          for(const f of files){
+            const li=document.createElement('li');
+            const s=document.createElement('span');s.className='hc415-scm-status';s.dataset.kind=kind;s.textContent=f.status;
+            const pt=document.createElement('span');pt.className='hc415-scm-path';pt.textContent=f.path;
+            li.append(s,pt);list.append(li);
+            if(kind==='wm'){li.classList.add('hc415-scm-file--openable');li.onclick=()=>showCompare(compare,f.path)}
+          }
+          const sec=document.createElement('div');sec.className='hc415-scm-group';sec.dataset.kind=kind;
+          sec.append(head,list);scmState.append(sec);
+        }
+      }
+      const note=document.createElement('div');note.className='hc415-scm-syncnote';
+      note.textContent=d.synced
+        ?`Synchronized base ${String(d.base_commit||'').slice(0,7)||'(unknown)'}`
+        :'Not synchronized — host git is authoritative while the work machine is unreachable or drifted.';
+      scmState.append(note);
+    }catch(e){scmState.replaceChildren();const n=document.createElement('div');n.className='hc415-scm-empty';n.textContent='Change state unavailable: '+errText(e);scmState.append(n)}
+  }
+  // Original | Modified compare for a work-machine change (per-file content comes
+  // from /changes compare, straight off the worker). Binary content is refused;
+  // deleted/added edges get an explicit placeholder so neither pane looks glitchy.
+  function showCompare(compare:any[], path:string){
+    const c=compare.find(x=>x.path===path);
+    if(!c){comparePanel.hidden=true;return}
+    comparePanel.hidden=false;comparePanel.replaceChildren();
+    const head=document.createElement('div');head.className='hc415-compare-head';
+    const title=document.createElement('span');title.className='hc415-compare-path';title.textContent=path;
+    const st=document.createElement('span');st.className='hc415-scm-status';st.dataset.kind='wm';st.textContent=c.status;
+    const close=document.createElement('button');close.className='hc415-compare-close';close.title='Close compare';close.textContent='✕';
+    close.onclick=()=>{comparePanel.hidden=true};
+    const rejectBtn=document.createElement('button');rejectBtn.className='hc415-compare-reject';rejectBtn.title='Discard this change on the work machine (revert to the synchronized base)';rejectBtn.textContent='Reject';
+    rejectBtn.onclick=async()=>{
+      const p=current();if(!p)return;
+      if(!window.confirm(`Discard the work-machine change to ${path}? It reverts to the synchronized base.`))return;
+      try{
+        await post(`/api/projects/${encodeURIComponent(p.name)}/reject`,{path});
+        clearReview();
+        setStatus('Rejected '+path+' — reverted to the synchronized base on the work machine');
+        activityLine(`Reject: ${p.name} — reverted ${path} to the synchronized base`);
+        comparePanel.hidden=true;void renderScmState();
+      }catch(e){setStatus(errText(e))}
+    };
+    head.append(title,st,rejectBtn,close);
+    const panes=document.createElement('div');panes.className='hc415-compare-panes';
+    panes.append(makePane('Original', c.original_binary, c.original,
+      c.status==='added'?'(new file — no Original in HEAD)':'(empty)'));
+    panes.append(makePane('Modified', c.modified_binary, c.modified,
+      c.status==='deleted'?'(deleted on the work machine)':'(empty)'));
+    comparePanel.append(head,panes);
+  }
+  function makePane(label:string,binary:boolean,text:string,emptyLabel:string){
+    const wrap=document.createElement('div');wrap.className='hc415-compare-pane';
+    const h=document.createElement('div');h.className='hc415-compare-pane-head';h.textContent=label;
+    const pre=document.createElement('pre');pre.className='hc415-compare-pre';
+    pre.textContent=binary?'(binary — not shown)':(text&&text.length?text:emptyLabel);
+    wrap.append(h,pre);return wrap;
   }
   bottom.setAttribute('data-collapsed',''); // default collapsed — the user expands it when needed
   setIdeView('explorer');setBottomTab('changes');
@@ -675,6 +823,18 @@ function setup():boolean{
     log.append(li);
     while(log.childElementCount>200)log.firstElementChild?.remove();
     log.scrollTop=log.scrollHeight;
+  }
+  /** Dedicated IDE-operations ledger (Activity pane): one timestamped line per
+   *  sync/review/apply/reject + file op. The pane only becomes visible once it
+   *  has real entries — never an empty placeholder tab. */
+  function activityLine(s:string){
+    const li=document.createElement('li');const t=document.createElement('time');
+    t.textContent=new Date().toTimeString().slice(0,8);
+    li.append(t,document.createTextNode(s));
+    activityLog.append(li);
+    while(activityLog.childElementCount>200)activityLog.firstElementChild?.remove();
+    activityLog.scrollTop=activityLog.scrollHeight;
+    bottomPaneActivity.dataset.ready='1';
   }
   function setStatus(s:string){status.textContent=s;try{logLine(s)}catch{}}
   function renderHint(){const p=current();info.textContent=p?`${p.name} · ${p.remote_path||'Work-machine workspace not synchronized'}`:'Select a registered project to synchronize or review changes.';sbVer.textContent=choice()?verLabel():'';renderIdeChips()}
@@ -872,6 +1032,66 @@ function setup():boolean{
     }
   }
 
+  // P2 (spec §7): Open Folder browses the HOST computer's actual permitted
+  // filesystem through /api/fs/list (one level per call, inside the allowed
+  // roots) — not a preset list. Opening a registered project's root selects it;
+  // any other folder is registered contextually (name from the folder) so the
+  // tree/editor can operate on it. Browsing and registering stay distinct: the
+  // dialog only opens; it never silently creates a project for a root that is
+  // not the user's explicit choice.
+  async function openHostedFolder(){
+    const dlg=document.createElement('section');dlg.id='hc415-openfolder';dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label','Open Folder');
+    const head=document.createElement('header');head.className='hc415-ws-head';
+    const title=document.createElement('strong');title.textContent='Open Folder';
+    const up=button('↥','hc415-openfolder-btn');up.title='Open parent directory';up.setAttribute('aria-label','Up one level');
+    const ref=button('↻','hc415-openfolder-btn');ref.title='Refresh this directory';ref.setAttribute('aria-label','Refresh');
+    const close=button('✕','hc415-ws-close');close.title='Close';close.setAttribute('aria-label','Close');
+    head.append(title,up,ref,close);
+    const pathRow=document.createElement('div');pathRow.id='hc415-openfolder-path';
+    const list=document.createElement('div');list.id='hc415-openfolder-list';
+    const sel=document.createElement('div');sel.id='hc415-openfolder-sel';sel.setAttribute('role','status');
+    const actions=document.createElement('div');actions.className='hc415-ws-actions';
+    const cancel=button('Cancel','hc415-openfolder-btn');
+    const openBtn=button('Open Folder','hc415-openfolder-btn hc415-openfolder-open');
+    actions.append(cancel,openBtn);
+    dlg.append(head,pathRow,list,sel,actions);
+    const hostEl=projectSlot||panel;if(hostEl)hostEl.append(dlg);
+    const dismiss=()=>{dlg.remove()};
+    close.onclick=dismiss;cancel.onclick=dismiss;
+    let cur='';
+    const render=async(p:string)=>{
+      cur=p;
+      try{
+        const data=await api<{path:string;parent:string|null;entries:{name:string;path:string;type:string}[]}>(`/api/fs/list${p?'?path='+encodeURIComponent(p):''}`);
+        pathRow.replaceChildren(document.createTextNode(data.path));
+        const rows=data.entries.filter(e=>e.type==='dir').map(e=>{
+          const b=button('📁 '+e.name,'hc415-openfolder-row');b.title=e.path;
+          b.onclick=()=>void render(e.path);return b;});
+        const files=data.entries.filter(e=>e.type!=='dir').length;
+        list.replaceChildren(...rows);
+        if(files)list.append(button(files+' file(s) — open a folder to work in it','hc415-openfolder-note'));
+        up.hidden=!data.parent;up.title=data.parent||'At the permitted root';
+        sel.textContent='Selected: '+(data.path||'permitted root');
+      }catch(e){sel.textContent='Browse unavailable: '+errText(e);list.replaceChildren()}
+    };
+    up.onclick=async()=>{const d=await api<{parent:string|null}>(`/api/fs/list${cur?'?path='+encodeURIComponent(cur):''}`);if(d.parent)await render(d.parent)};
+    ref.onclick=()=>void render(cur);
+    openBtn.onclick=async()=>{
+      if(!cur)return;
+      try{
+        const existing=projects.find(p=>p.host_path===cur);
+        if(existing)selectProject(existing.name);
+        else{
+          const slug=slugify(cur.split('/').pop()||'')||'my-project';
+          await post('/api/projects',{name:slug,host_path:cur});
+          await load();selectProject(slug);
+        }
+        dismiss();setStatus('Opened '+cur);
+      }catch(e){sel.textContent='Could not open '+cur+': '+errText(e)}
+    };
+    await render(''); // start at the permitted root
+  }
+
   // HL-CHAT-006 2.1: workspace selector overlay behaviour.
   function renderSelectorLabel(){
     const p=current();
@@ -918,6 +1138,11 @@ function setup():boolean{
   type FileData={path:string;size:number;mtime?:number;mode:string;truncated:boolean;binary?:boolean;image?:boolean;content_base64?:string;content:string;host_version?:{commit:string;dirty:boolean}|null};
   const ATT_KEY='hermes-life-chat-attachments';
   let treeData:TreeData|null=null;let attached=new Set<string>();let expanded=new Set<string>();
+  // Explorer spec: expanded folders persist per project across Chat↔Projects.
+  const EXP_KEY='hermes-life-project-expanded-';
+  function saveExpanded(){try{const n=choice();if(n)localStorage.setItem(EXP_KEY+n,JSON.stringify([...expanded]))}catch{}}
+  function loadExpanded(){expanded=new Set<string>();try{const n=choice();if(n){const raw=localStorage.getItem(EXP_KEY+n);if(raw){const a=JSON.parse(raw) as unknown;if(Array.isArray(a))expanded=new Set(a)}}}catch{}}
+  loadExpanded();
   renderTree(); // show empty-state guidance ("No workspace selected" + Open Folder) in the file tree
   let hostVer:{commit:string;dirty:boolean;branch?:string}|null=null;
   function verLabel(){return hostVer?`host @ ${hostVer.commit} (${hostVer.dirty?'dirty':'clean'})`:'host version unknown'}
@@ -952,8 +1177,19 @@ function setup():boolean{
     const row=document.createElement('div');
     row.className='hc415-tree-row'+(node.isDir?' hc415-tree-dir':' hc415-tree-file');
     row.tabIndex=0;row.setAttribute('role','button');
-    row.addEventListener('keydown',(e:KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}});
-    row.style.paddingLeft=`${8+depth*14}px`;row.title=node.path;
+    // Explorer spec: 8px horizontal padding, 16px indent per level.
+    row.style.paddingLeft=`${8+depth*16}px`;row.title=node.path;
+    row.addEventListener('keydown',(e:KeyboardEvent)=>{
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}
+      // Arrow keys navigate the tree (spec): Up/Down move between visible rows.
+      else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        e.preventDefault();
+        const rows=Array.from(sbTree.querySelectorAll<HTMLElement>('.hc415-tree-row'));
+        const at=rows.indexOf(row);
+        const next=rows[at+(e.key==='ArrowDown'?1:-1)];
+        if(next)next.focus();
+      }
+    });
     // D13-2: per-file source-control decoration (M = modified, U = untracked)
     // from the tree payload's git-status map — presentation only.
     const scm=treeData?.scm?.[node.path];
@@ -962,23 +1198,22 @@ function setup():boolean{
     // move the dragged entry there through the D2 move endpoint.
     row.draggable=true;
     row.addEventListener('dragstart',(e:DragEvent)=>{e.dataTransfer?.setData('text/hermes-path',node.path);e.dataTransfer&&(e.dataTransfer.effectAllowed='move')});
+    // Explorer spec: 12px expand/collapse chevron + 16px file-type icon.
+    const chevron=document.createElement('span');chevron.className='hc415-tree-chevron';
+    chevron.textContent=node.isDir?(expanded.has(node.path)?'▾':'▸'):'';
     const icon=document.createElement('span');icon.className='hc415-tree-icon';
-    icon.textContent=node.isDir?(expanded.has(node.path)?'▾':'▸'):fileGlyph(node.path);
+    icon.textContent=node.isDir?'📁':fileGlyph(node.path);
     const label=document.createElement('span');label.className='hc415-tree-label';label.textContent=node.name;
-    row.append(icon,label);
+    row.append(chevron,icon,label);
     if(scm){const mark=document.createElement('span');mark.className='hc415-scm-mark';mark.textContent=scm;mark.title=scm==='M'?'Modified (uncommitted)':'Untracked';row.append(mark)}
     if(node.isDir){
       row.setAttribute('aria-expanded',String(expanded.has(node.path)));
       const st=dirState(node);
       row.classList.toggle('hc415-attached',st==='all');
       row.setAttribute('aria-pressed',st==='all'?'true':'mixed');
-      const attach=button(st==='all'?'✓':st==='mixed'?'◍':'⊕','hc415-dir-attach');
-      attach.title=(st==='none'?'Attach all files under ':'Detach all files under ')+node.path;
-      attach.setAttribute('aria-label',attach.title);
-      if(st!=='none')attach.classList.add('hc415-attached');
-      attach.onclick=(ev)=>{ev.stopPropagation();void toggleFolder(node)};
-      row.append(attach);
-      row.onclick=()=>{if(expanded.has(node.path))expanded.delete(node.path);else expanded.add(node.path);renderTree()};
+      // Explorer spec: NO permanently visible row buttons — attach moves to the
+      // context menu. The row keeps its aria state + attached tint only.
+      row.onclick=()=>{if(expanded.has(node.path))expanded.delete(node.path);else expanded.add(node.path);renderTree();saveExpanded()};
       // D13-5: dropping onto a directory moves the dragged entry into it.
       row.addEventListener('dragover',(e:DragEvent)=>{e.preventDefault();e.dataTransfer&&(e.dataTransfer.dropEffect='move');row.classList.add('hc415-drop-target')});
       row.addEventListener('dragleave',()=>row.classList.remove('hc415-drop-target'));
@@ -991,15 +1226,11 @@ function setup():boolean{
     }else{
       row.classList.toggle('hc415-attached',attached.has(node.path));
       row.setAttribute('aria-pressed',String(attached.has(node.path)));
-      // VS Code-like: clicking the name OPENS the file (preview + edit); attaching is
-      // the explicit ⊕/✓ control, so opening a file no longer doubles as attaching it.
-      const attach=button(attached.has(node.path)?'✓':'⊕','hc415-dir-attach');
-      attach.title=(attached.has(node.path)?'Detach ':'Attach ')+node.path;
-      attach.setAttribute('aria-label',attach.title);
-      if(attached.has(node.path))attach.classList.add('hc415-attached');
-      attach.onclick=(ev)=>{ev.stopPropagation();void toggleFile(node.path)};
-      row.append(attach);
+      // Single-click opens the file (preview + edit); a double-click also
+      // ensures the persistent editor tab holds focus (spec: click = preview,
+      // double-click = persistent editor tab; tabs persist via persistOpenDocs).
       row.onclick=()=>{void openFile(node.path)};
+      row.addEventListener('dblclick',()=>{projectEditor.focus()});
     }
     wrap.append(row);
     if(node.isDir&&expanded.has(node.path))for(const c of node.children)wrap.append(treeNode(c,depth+1));
@@ -1021,11 +1252,17 @@ function setup():boolean{
     const items:HTMLButtonElement[]=[];
     if(isDir){
       const open=expanded.has(path);
-      items.push(item(open?'Collapse':'Expand',()=>{open?expanded.delete(path):expanded.add(path);renderTree()}));
+      items.push(item(open?'Collapse':'Expand',()=>{open?expanded.delete(path):expanded.add(path);renderTree();saveExpanded()}));
       // D2: the dir menu is also the create door — siblings land inside it.
       items.push(item('New file here…',()=>void newEntry(path,'file')));
       items.push(item('New folder here…',()=>void newEntry(path,'folder')));
       items.push(item('Rename / Move…',()=>void renameEntry(path)));
+      // Explorer spec: no permanent row buttons — folder attach lives in the menu.
+      const dn=findNode(path);
+      if(dn){
+        const st=dirState(dn);
+        items.push(item(st==='all'?'Detach folder from chat':'Attach folder to chat',()=>{const n=findNode(path);if(n)void toggleFolder(n)}));
+      }
     }else{
       items.push(item('Open',()=>{void openFile(path)}));
       items.push(item(attached.has(path)?'Detach':'Attach',()=>{void toggleFile(path)}));
@@ -1146,6 +1383,10 @@ function setup():boolean{
     }catch(e){setStatus(errText(e))}
   }
   function renderTree(){
+    // §6: the root heading (name + hover toolbar) only exists when there is a
+    // workspace; the empty state keeps the single "Open Folder" door.
+    explorerRoot.hidden=!choice();
+    rootLabel.textContent=choice()||'';
     if(!treeData){
       // With no workspace the explorer has nothing to list, so it offers the ONE
       // action that resolves it (the brief's "Open Folder") instead of a dead
@@ -1165,6 +1406,12 @@ function setup():boolean{
       attached.add(path);saveAttached();renderTree();
       setStatus('Attached '+path+(f.truncated?' (truncated)':''));
     }catch(e){setStatus(errText(e))}
+  }
+  function findNode(path:string):TreeNode|null{
+    if(!treeData)return null;
+    const q=[...buildTree(treeData.entries)];
+    while(q.length){const n=q.shift()!;if(n.path===path)return n;q.push(...n.children)}
+    return null;
   }
   function dirState(node:TreeNode):'all'|'none'|'mixed'{
     const files:string[]=[];
@@ -1188,7 +1435,7 @@ function setup():boolean{
   function resetTree(){treeData=null;expanded=new Set();hostVer=null;closePreview();renderTree()}
   async function loadTree(){
     const name=choice();if(!name){resetTree();return}
-    try{treeData=await api<TreeData>(`/api/projects/${encodeURIComponent(name)}/tree`);hostVer=treeData.host_version||null;renderTree();renderHint();if(treeData.count)setStatus(`Loaded ${treeData.count} files from ${name} — ${verLabel()}`)}
+    try{treeData=await api<TreeData>(`/api/projects/${encodeURIComponent(name)}/tree`);hostVer=treeData.host_version||null;loadExpanded();renderTree();renderHint();if(treeData.count)setStatus(`Loaded ${treeData.count} files from ${name} — ${verLabel()}`)}
     catch(e){resetTree();setStatus('File tree unavailable: '+errText(e))}
   }
   async function refreshFileContext(){loadAttached();await loadTree()}
@@ -1232,10 +1479,10 @@ function setup():boolean{
   // with it the scroll surfaces — survives workspace switches; this map only
   // covers the re-fetch a tab switch performs).
   const scrollPos:Record<string,number>={};
-  function scrollSurface():HTMLElement|null{
-    return editorLib.hidden?sbPreview:(editorLib.querySelector('.cm-scroller') as HTMLElement|null);
-  }
-  function captureScroll(){const p=openFileState?.path;if(!p)return;const s=scrollSurface();if(s)scrollPos[p]=s.scrollTop}
+  function scrollSurface(){ return editorLib.hidden
+    ? {get:()=>sbPreview.scrollTop,set:(v:number)=>{sbPreview.scrollTop=v}}
+    : {get:()=>projectEditor.scrollTop(),set:(v:number)=>projectEditor.setScrollTop(v)}; }
+  function captureScroll(){const p=openFileState?.path;if(!p)return;const s=scrollSurface();scrollPos[p]=s.get()}
   function persistOpenDocs(){
     try{localStorage.setItem(OPEN_DOCS_KEY,JSON.stringify({project:choice(),docs:openDocs,active:openFileState?.path||''}))}catch{/* storage unavailable */}
   }
@@ -1270,7 +1517,7 @@ function setup():boolean{
     catch{sbMd.hidden=true;sbPreview.hidden=false}
   }
   sbViewToggle.onclick=()=>{mdRendered=!mdRendered;paintMdView()};
-  function closePreview(){openFileState=null;openDocs=[];dirtyDocs.clear();sbPreviewWrap.hidden=true;stageEmpty.hidden=false;renderStageEmpty();renderTabs();persistOpenDocs()}
+  function closePreview(){openFileState=null;openDocs=[];dirtyDocs.clear();sbPreviewWrap.hidden=true;stageEmpty.hidden=false;renderStageEmpty();renderTabs();persistOpenDocs();updateStatusRight()}
   const GLYPHS:Record<string,string>={md:'▤',ts:'⟨⟩',tsx:'⟨⟩',js:'⟨⟩',py:'⌘',css:'♪',json:'{}',sh:'⌗',html:'◇',png:'▣',jpg:'▣',svg:'▣',txt:'≡'};
   function fileGlyph(p:string):string{return GLYPHS[(p.split('.').pop()||'').toLowerCase()]||'·'}
   /** Breadcrumb for the ACTIVE document: its path as segments, last one emphasised.
@@ -1363,8 +1610,9 @@ function setup():boolean{
       sbPreview.hidden=true;sbEditor.hidden=true;editorLib.hidden=false;sbMd.hidden=true;sbViewToggle.hidden=true;
       sbEditBtn.hidden=true;sbSaveBtn.hidden=false;sbCancelBtn.hidden=false;sbSendSel.hidden=false;
       renderTabs();renderBreadcrumb();
-      const want=scrollPos[path];if(want!==undefined){const s=scrollSurface();if(s)s.scrollTop=want}
+      const want=scrollPos[path];if(want!==undefined){const s=scrollSurface();s.set(want)}
       setStatus('Restored unsaved edits for '+path+' — not yet saved to the host');
+      updateStatusRight();
       return;
     }
     setStatus('Opening '+path+'…');
@@ -1402,8 +1650,9 @@ function setup():boolean{
       }
       sbPreviewWrap.hidden=false;stageEmpty.hidden=true;previewReadMode();syncPreviewAttach();renderTabs();
       const want=scrollPos[path]; // D5: a tab switch restores the doc's last scroll
-      if(want!==undefined){const s=scrollSurface();if(s)s.scrollTop=want}
+      if(want!==undefined){const s=scrollSurface();s.set(want)}
       setStatus('Opened '+f.path+(f.truncated?' (truncated preview)':'')+' — '+verLabel());
+      updateStatusRight();
     }catch(e){
       // A failed open must not leave a tab behind for a file that never loaded.
       const at=openDocs.indexOf(path);
@@ -1534,13 +1783,15 @@ function setup():boolean{
   ideStatus.hidden=true;
   refresh.onclick=()=>{if(!busy){void load();renderProjectList();void loadRoots()}};
   sync.onclick=async()=>{const name=choice();if(!name)return setStatus('Select a project first');setBusy(true);clearReview();setStatus('Synchronizing committed Git contents…');try{
-    await post(`/api/projects/${encodeURIComponent(name)}/sync`);setStatus('Synchronized work-machine workspace: '+name);await load();
+    await post(`/api/projects/${encodeURIComponent(name)}/sync`);setStatus('Synchronized work-machine workspace: '+name);activityLine(`Sync: ${name} — committed Git contents synchronized to the work machine`);await load();void renderScmState();
   }catch(e){setStatus(errText(e))}finally{setBusy(false)}};
   reviewBtn.onclick=async()=>{const name=choice();if(!name)return setStatus('Select a project first');setBusy(true);clearReview();setStatus('Loading the exact proposed diff…');try{
     const r=await post<Review>(`/api/projects/${encodeURIComponent(name)}/review`);activeReview=r;
     reviewMeta.textContent=`Base commit: ${r.base_commit} · SHA-256: ${r.sha256}`;
     diff.textContent=r.diff||'(No Git changes reported)';confirmation.placeholder=r.confirmation_required;
     reviewPanel.hidden=false;setStatus('Review the exact diff. Apply requires: '+r.confirmation_required);
+    const _fileCount=(r.diff||'').split('diff --git').length-1;
+    activityLine(`Review: ${name} — fetched work-machine diff at base ${(r.base_commit||'').slice(0,7)} · ${_fileCount} file(s) · apply phrase '${r.confirmation_required}'`);
   }catch(e){setStatus(errText(e))}finally{setBusy(false)}};
   applyBtn.onclick=async()=>{const r=activeReview;if(!r||busy)return;
     if(confirmation.value!==r.confirmation_required)return setStatus('Type exactly: '+r.confirmation_required);
@@ -1548,11 +1799,13 @@ function setup():boolean{
     setBusy(true);setStatus('Revalidating review and applying to host…');try{
       const result=await post<{status:string}>(`/api/projects/${encodeURIComponent(r.project)}/apply`,{review_id:r.review_id,confirmation:confirmation.value});
       clearReview();setStatus('Applied to host working tree (not committed or deployed): '+result.status);
+      activityLine(`Apply: ${r.project} — reviewed diff applied to host working tree at base ${(r.base_commit||'').slice(0,7)} (not committed)`);
       // HA-006: refresh even without the event (belt and braces) — clean docs
       // reload through openFile; dirty docs are protected by the buffer stash.
       void load();
       const st=openFileState;
       if(st&&!dirtyDocs.has(st.path))void openFile(st.path);
+      void renderScmState();
     }catch(e){clearReview();setStatus(errText(e))}finally{setBusy(false)}
   };
   // Capture runs before the original Hermes chat submit handler. An explicit @project wins.

@@ -1,28 +1,29 @@
 /* Phase 4.13.1r — Discoveries as a compact findings inbox (redesign §5).
    All rows, tabs, badges and buttons come from the shared work-records.css;
-   this file only hides the legacy markup and styles the inbox frame. */
+   this file only hides the legacy markup and styles the inbox frame.
+   Surfaces consume the shared §14 tokens. */
 .hl413r-legacy{display:none!important}
-.hl413r{box-sizing:border-box;min-width:0;width:100%;display:grid;gap:8px;padding:12px 16px;color:#e2f1f2}
+.hl413r{box-sizing:border-box;min-width:0;width:100%;display:grid;gap:8px;padding:12px 16px;color:var(--hl-text)}
 .hl413r *{box-sizing:border-box}
-.hl413r-hgroup{font-size:15px;font-weight:650;color:#e9f7f4}
-.hl413r-status{border:1px solid #568b8a;border-radius:100px;padding:4px 10px;font-size:11px;white-space:nowrap;color:#bcd8cd}
-.hl413r-status[data-state=error]{color:#ffc0b5;border-color:#bb6b63}
-.hl413r-message{font-size:12px;color:#a9cfbf;min-height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl413r-hgroup{font-size:var(--hl-h2);font-weight:600;color:var(--hl-text)}
+.hl413r-status{border:1px solid var(--hl-border);border-radius:100px;padding:4px 10px;font-size:11px;white-space:nowrap;color:var(--hl-text-3)}
+.hl413r-status[data-state=error]{color:var(--hl-error);border-color:var(--hl-error)}
+.hl413r-message{font-size:var(--hl-body);color:var(--hl-text-2);min-height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hl413r-message:empty{min-height:0}
-.hl413r-message.error{color:#ffb9aa}
-.hl413r-controls{border-bottom:1px solid #3a5963;padding-bottom:8px}
+.hl413r-message.error{color:var(--hl-error)}
+.hl413r-controls{border-bottom:1px solid var(--hl-border);padding-bottom:8px}
 .hl413r-sections{display:grid;gap:4px;min-width:0}
 .hl413r-rows{min-width:0}
-.hl413r-muted{color:#aac4ca;font-size:12px;line-height:1.5;margin:0}
-.hl413r-project{width:auto;min-width:130px;max-width:220px;padding:5px 8px;font-size:12px;color:#e2f1f2;background:#101c23;border:1px solid #293d46;border-radius:6px}
+.hl413r-muted{color:var(--hl-text-3);font-size:var(--hl-meta);line-height:1.5;margin:0}
+.hl413r-project{width:auto;min-width:130px;max-width:220px;padding:5px 8px;font-size:var(--hl-meta);color:var(--hl-text);background:var(--hl-bg);border:1px solid var(--hl-border);border-radius:6px}
 /* ⋯ menu: one collapsed cluster for the secondary actions (redesign §5). */
 .hl413r-more{position:relative}
-.hl413r-more summary{list-style:none;cursor:pointer;border:1px solid #293d46;border-radius:6px;background:#101c23;color:#e2f1f2;padding:5px 12px;font-size:13px;letter-spacing:1px;user-select:none}
+.hl413r-more summary{list-style:none;cursor:pointer;border:1px solid var(--hl-border);border-radius:6px;background:var(--hl-bg);color:var(--hl-text);padding:5px 12px;font-size:var(--hl-body);user-select:none}
 .hl413r-more summary::-webkit-details-marker{display:none}
-.hl413r-more[open] summary{border-color:#3d6b5e;background:#172a32}
-.hl413r-more-body{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:grid;gap:4px;min-width:190px;padding:8px;background:#182831;border:1px solid #293d46;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.hl413r-more[open] summary{border-color:var(--hl-selected);background:var(--hl-hover)}
+.hl413r-more-body{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:grid;gap:4px;min-width:190px;padding:8px;background:var(--hl-elevated);border:1px solid var(--hl-border);border-radius:var(--hl-radius);box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .hl413r-more-body .wr-btn{text-align:left}
-.hl413r-advanced{color:#aac4ca;font-size:12px}
-.hl413r-advanced summary{cursor:pointer;color:#8fb6c2}
+.hl413r-advanced{color:var(--hl-text-3);font-size:var(--hl-meta)}
+.hl413r-advanced summary{cursor:pointer;color:var(--hl-text-2)}
 .hl413r-advanced-body{display:grid;gap:6px;padding:8px 0}
-.hl413r-advanced-body pre{margin:0;max-height:220px;overflow:auto;font-size:11px;background:#101c23;border:1px solid #293d46;border-radius:6px;padding:8px}
+.hl413r-advanced-body pre{margin:0;max-height:220px;overflow:auto;font-size:11px;background:var(--hl-bg);border:1px solid var(--hl-border);border-radius:6px;padding:8px}

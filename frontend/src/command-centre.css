@@ -1,58 +1,80 @@
 /* Hermesha Phase 4 — single-command-centre dashboard; loaded after unified-layout.css.
-   Existing workspaces, modules, IDs and backend state remain authoritative. */
+   Existing workspaces, modules, IDs and backend state remain authoritative.
+   Surfaces consume the shared §14 design tokens (--hl-*) so the operational
+   workspace reads neutral with a teal (Hermesha) accent, not uniform teal. */
 :root { color-scheme: dark; }
 #app {
-  --hc-bg: #0B1C20;
-  --hc-panel: #142B30;
-  --hc-border: #355258;
-  --hc-text: #E4F3F7;
-  --hc-muted: #97B7BD;
-  --hc-coral: #ff766f;
-  --hc-cyan: #62cadb;
-  background: var(--hc-bg); color: var(--hc-text);
+  background: var(--hl-bg); color: var(--hl-text);
 }
-#app .topbar { background: #11272C; border-bottom: 1px solid #2C4B52; padding: 7px 14px; }
-#app .topbar .brand h1 { color: #F3FAFC; font-size: 17px; text-transform: none; letter-spacing: .01em; }
-#app .topbar .brand p { color: #96B7BD; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; }
-#app .topbar .pill { font-size: 9px; border-color: #9e615b; background: #232D32; color: #ffc3ae; }
-#app .hc-header-centre { margin-inline: auto; min-width: 0; padding: 6px 15px; border: 1px solid #ad635c; border-radius: 8px; background: #242F35; color: #fff0ef; box-shadow: 0 0 14px #dc645322; font-size: 12px; font-weight: 700; white-space: nowrap; }
-#app #global-status { gap: 6px; flex-wrap: wrap; justify-content: end; }
-#app #global-status span { border-color: #355258; background: #152E34; color: #AECBD0; font-size: 10px; padding: 4px 7px; }
-#app #global-status #connection-status[data-state="live"] { color: #6ee8bd; }
-#app .header-chat-btn { background: #243F45; border: 1px solid #4A6A71; border-radius: 7px; color: #D8F4FA; padding: 5px 9px; }
-#app #primary-nav { padding: 0 14px; background: #10282D; border-bottom: 1px solid #2C4D54; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-#app #primary-nav .hc-nav-caption { display: inline-block; flex: 0 0 auto; font-size: 9px; font-weight: 800; letter-spacing: .13em; color: #7BAEB7; padding: 0 4px; text-transform: uppercase; }
-#app #primary-nav button { min-height: 30px; padding: 6px 11px; border-radius: 6px; font-size: 12px; color: #AED0D6; background: transparent; border: 1px solid transparent; white-space: nowrap; }
-#app #primary-nav button.active, #app #primary-nav button[aria-current="location"] { background: #24363B; color: #F0F9FC; border-color: #b86463; }
-#app #primary-nav .hc-room-link { font-size: 11px; min-height: 27px; padding: 6px 11px; }
-#app #primary-nav .nav-sep { background: #2A4950; margin: 8px 6px; }
-#app #main-workspace { background: linear-gradient(160deg,#122429,#10272C 60%,#0C2025); }
+/* ===== flat VS Code shell (spec §4/§13): 40px header · 44px rail · 24px status =====
+   Neutral surfaces, zero-radius structure, restrained accent; the dashboard
+   masthead (pill/tagline/centred badge) is retired. */
+#app .topbar { background: var(--hlp-bg); border-bottom: 1px solid var(--hlp-border); padding: 0 12px; height: 40px; display: flex; align-items: center; gap: 14px; }
+#app .topbar .brand h1 { color: var(--hlp-text); font-size: 14px; letter-spacing: .02em; margin: 0; }
+#app .topbar .brand p,
+#app .topbar .brand .pill { display: none; }
+/* header centre = current-workspace breadcrumb (set by main.v2) */
+#app .hc-header-centre { margin-inline: auto; min-width: 0; padding: 0; border: none; border-radius: 0; background: none; color: var(--hlp-text-2); box-shadow: none; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app .header-chat-btn { background: transparent; border: none; border-radius: var(--hlp-radius); color: var(--hlp-text-2); padding: 4px 8px; font-size: 11px; cursor: pointer; }
+#app .header-chat-btn:hover { background: var(--hlp-hover); color: var(--hlp-text); }
+#app #global-status { gap: 12px; flex-wrap: nowrap; justify-content: flex-start; }
+#app #global-status span { border: none; background: none; color: var(--hlp-text-2); font-size: 11px; padding: 0; }
+#app #global-status #connection-status[data-state="live"] { color: var(--hlp-accent); }
+/* ---- global navigation rail (spec §4): collapsed 44px vertical column ---- */
+#app #primary-nav { padding: 6px 0; background: var(--hlp-bg); border-right: 1px solid var(--hlp-border); border-bottom: none; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; align-items: stretch; }
+#app #primary-nav .hc-nav-caption { display: none; }
+#app #primary-nav button { min-height: 36px; height: 36px; padding: 0; border-radius: 0; font-size: 13px; color: var(--hlp-text-2); background: transparent; border: none; border-left: 2px solid transparent; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 0; cursor: pointer; }
+#app #primary-nav button .rail-glyph { font-size: 15px; line-height: 1; }
+#app #primary-nav button .rail-label { display: none; font-size: 12px; }
+#app #primary-nav button:hover { background: var(--hlp-hover); color: var(--hlp-text); }
+#app #primary-nav button.active,
+#app #primary-nav button[aria-current="location"],
+#app #primary-nav button[aria-pressed="true"]:not(#rail-toggle) { background: var(--hlp-hover); color: var(--hlp-text); border-left-color: var(--hlp-accent); }
+#app #primary-nav .hc-segment { display: contents; }
+#app #primary-nav .rail-spacer { flex: 1 1 auto; }
+#app #primary-nav .hc-rooms-menu { position: relative; }
+#app #primary-nav .hc-rooms-menu summary { height: 36px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--hlp-text-2); list-style: none; border-left: 2px solid transparent; }
+#app #primary-nav .hc-rooms-menu summary::-webkit-details-marker { display: none; }
+#app #primary-nav .hc-rooms-menu summary:hover { background: var(--hlp-hover); color: var(--hlp-text); }
+#app #primary-nav .hc-rooms-menu .rail-caret { display: none; font-size: 10px; color: var(--hlp-muted); }
+#app #primary-nav .hc-rooms-menu .hc-rooms-list { position: absolute; left: 100%; bottom: 0; z-index: 85; min-width: 200px; background: var(--hl-elevated); border: 1px solid var(--hlp-border); border-radius: var(--hlp-radius); padding: 5px; box-shadow: 0 8px 24px #000a; display: flex; flex-direction: column; gap: 1px; }
+#app #primary-nav .hc-room-link { font-size: 12px; min-height: 28px; padding: 5px 10px; border-radius: var(--hlp-radius); justify-content: flex-start; color: var(--hlp-text); border-left: none; }
+#app #primary-nav .rail-toggle { color: var(--hlp-muted); }
+/* ---- rail-open: labeled 200px expansion (persisted) ---- */
+#app.rail-open { grid-template-columns: 200px minmax(0, 1fr) var(--inspector-w, 348px); }
+#app.rail-open #primary-nav button,
+#app.rail-open #primary-nav .hc-rooms-menu summary { justify-content: flex-start; gap: 10px; padding: 0 12px; }
+#app.rail-open #primary-nav button .rail-label,
+#app.rail-open #primary-nav .hc-rooms-menu .rail-caret { display: inline; }
+#app.rail-open #primary-nav .hc-rooms-menu .hc-rooms-list { bottom: auto; top: -96px; }
+#app.rail-open #primary-nav .rail-toggle .rail-glyph { display: none; }
+#app #main-workspace { background: var(--hlp-bg); }
 #app #workspace-home{ padding: 11px 13px 16px; gap: 8px; }
-#app #workspace-home .workspace-heading{ background: #213238; border: 1px solid #364A51; border-radius: 10px 10px 0 0; padding: 11px 13px; margin: 0; }
-#app #workspace-home .workspace-heading h2{ color: #EEFCFF; font-size: 19px; }
+#app #workspace-home .workspace-heading{ background: var(--hl-elevated); border: 1px solid var(--hl-border); border-radius: 10px 10px 0 0; padding: 11px 13px; margin: 0; }
+#app #workspace-home .workspace-heading h2{ color: var(--hl-text); font-size: 19px; }
 #app #workspace-home .workspace-heading h2 small{ color: #ffafa0; font-size: 11px; }
-#app #workspace-home .workspace-heading p{ color: #8FAEB5; font-size: 11px; }
+#app #workspace-home .workspace-heading p{ color: var(--hl-text-3); font-size: 11px; }
 #app #workspace-home .workspace-heading{ max-width: 270px; }
-#app #workspace-home .home-status-strip { background: #183237; border: 1px solid #39545A; border-radius: 5px; padding: 7px 11px; }
-#app .home-world { background: #0B1A1E; border: 1px solid #3E4E54; border-radius: 10px; padding: 0; min-width: 0; overflow: hidden; }
+#app #workspace-home .home-status-strip { background: var(--hl-elevated); border: 1px solid var(--hl-border); border-radius: 5px; padding: 7px 11px; }
+#app .home-world { background: var(--hl-bg); border: 1px solid var(--hl-border); border-radius: 10px; padding: 0; min-width: 0; overflow: hidden; }
 #app .home-world #game { width: 100%; max-width: 100%; border-radius: 8px; }
 #app .home-world canvas { max-width: 100%; }
 #app .home-world > .hint { font-size: 10px; margin: 2px 10px 8px; }
 #app .home-recent-strip { background: transparent; border: none; padding: 0; display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr) minmax(225px, .8fr); }
-#app .home-recent-strip > div { border-radius: 9px; border: 1px solid #3A4D53; background: #1B3137; padding: 10px; min-width: 0; }
-#app .hrs-eyebrow { color: #D8EDF1; text-transform: uppercase; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
-#app #contextual-panel { background: #10272C; border-left-color: #2C4D54; padding: 10px 8px; }
-#app #contextual-panel .ctx-block { background: #1A3035; border: 1px solid #384E55; border-radius: 8px; }
-#app #contextual-panel h2, #app #contextual-panel h3 { color: #F0F8FA; }
-#app .hc-side-title { color: #BDDADF; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; margin: 3px 0 9px; }
+#app .home-recent-strip > div { border-radius: 9px; border: 1px solid var(--hl-border); background: var(--hl-elevated); padding: 10px; min-width: 0; }
+#app .hrs-eyebrow { color: var(--hl-text-2); text-transform: none; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+#app #contextual-panel { background: var(--hl-nav); border-left-color: var(--hl-border); padding: 10px 8px; }
+#app #contextual-panel .ctx-block { background: var(--hl-elevated); border: 1px solid var(--hl-border); border-radius: var(--hl-radius); }
+#app #contextual-panel h2, #app #contextual-panel h3 { color: var(--hl-text); }
+#app .hc-side-title { color: var(--hl-text-3); font-size: 11px; letter-spacing: .02em; text-transform: none; font-weight: 600; margin: 3px 0 9px; }
 #app #contextual-panel .persona-card { border-color: #5a3b51; }
-#app #contextual-panel .home-new-task { border-color: #40545D; }
-#app #contextual-panel .home-current-work { border-color: #40545D; }
-#app .hc-room-info { border: 1px solid #48666D; background: #203A40; padding: 9px; border-radius: 8px; font-size: 11px; color: #AED2D9; }
-#app .hc-room-info strong { display: block; color: #E6F5F8; margin-bottom: 4px; }
-#app .hc-room-info button { margin-top: 7px; border: 1px solid #54777E; border-radius: 6px; padding: 5px 7px; background: #204147; color: #E5FAFF; cursor: pointer; }
+#app #contextual-panel .home-new-task { border-color: var(--hl-border); }
+#app #contextual-panel .home-current-work { border-color: var(--hl-border); }
+#app .hc-room-info { border: 1px solid var(--hl-border); background: var(--hl-surface-2); padding: 9px; border-radius: var(--hl-radius); font-size: 11px; color: var(--hl-text-2); }
+#app .hc-room-info strong { display: block; color: var(--hl-text); margin-bottom: 4px; }
+#app .hc-room-info button { margin-top: 7px; border: 1px solid var(--hl-border); border-radius: 6px; padding: 5px 7px; background: var(--hl-elevated); color: var(--hl-text); cursor: pointer; }
 #app .hc-room-info[hidden] { display: none; }
-#app #primary-nav button:focus-visible, #app .hc-room-info button:focus-visible { outline: 2px solid #70cde7; outline-offset: 2px; }
+#app #primary-nav button:focus-visible, #app .hc-room-info button:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 2px; }
 @media (max-width: 1000px) {
   #app.layout-home, #app.layout-workspace { grid-template-columns: minmax(0,1fr) 0; }
   #app.layout-home #contextual-panel, #app.layout-workspace #contextual-panel { display: none; }
@@ -64,7 +86,7 @@
   #app #primary-nav { padding: 0 8px; }
   #app #primary-nav button { font-size: 9px; line-height: 1.2; padding: 7px 3px; text-align: center; }
   #app #primary-nav .hc-room-link { font-size: 9px; }
-  #app #primary-nav .hc-nav-caption { font-size: 7px; padding: 7px 2px; text-align: center; }
+  #app #primary-nav .hc-nav-caption { font-size: 9px; padding: 7px 2px; text-align: center; }
   #app .topbar { gap: 5px; padding: 5px; }
   #app .topbar .brand h1 { font-size: 11px; }
   #app .topbar .brand p { display: none; }
@@ -124,9 +146,9 @@
     max-width: 320px;
     margin: 0;
     padding: 9px 12px;
-    border: 1px solid #364A51;
+    border: 1px solid var(--hl-border);
     border-radius: 10px;
-    background: rgba(24, 40, 44, .84);
+    background: rgba(24, 40, 48, .84);
     backdrop-filter: blur(6px);
 }
 #app.layout-home #workspace-home > .home-world {
@@ -151,7 +173,7 @@
     transform: translateX(-50%);
     z-index: 5;
     width: min(720px, calc(100% - 32px));
-    background: rgba(18, 30, 34, .9);
+    background: rgba(18, 30, 36, .9);
     border-radius: 12px;
 }
 #app.layout-home #workspace-home > #world-composer-status {
@@ -175,14 +197,14 @@
 }
 #app.layout-home #workspace-home .world-controls button {
     padding: 5px 10px;
-    border: 1px solid #3A5F66;
-    border-radius: 8px;
-    background: rgba(24, 40, 44, .84);
-    color: #DBF1F5;
+    border: 1px solid var(--hl-border);
+    border-radius: var(--hl-radius);
+    background: rgba(24, 40, 48, .84);
+    color: var(--hl-text);
     font: 600 11.5px system-ui, sans-serif;
     cursor: pointer;
 }
-#app.layout-home #workspace-home .world-controls button:hover { border-color: #5A8C96; color: #EEFCFF; }
+#app.layout-home #workspace-home .world-controls button:hover { border-color: var(--hl-selected); color: var(--hl-text); }
 #app.layout-home #workspace-home .world-controls button:disabled { opacity: .45; cursor: not-allowed; }
 
 
@@ -200,10 +222,10 @@
 #app.layout-home #workspace-home #world-composer-stop:hover { background: #6d3630; }
 /* uichange.md §3: Home's explicit new-conversation control. */
 #app.layout-home #workspace-home #world-composer-new {
-    border: 1px solid #3A5F66;
+    border: 1px solid var(--hl-border);
     border-radius: 10px;
-    background: rgba(24, 40, 44, .84);
-    color: #DBF1F5;
+    background: rgba(24, 40, 48, .84);
+    color: var(--hl-text);
     padding: 8px 12px;
     font: 600 12.5px system-ui, sans-serif;
     cursor: pointer;
@@ -225,27 +247,27 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    background: #0C2024;
-    border-right: 1px solid #2C4D54;
+    background: var(--hl-bg);
+    border-right: 1px solid var(--hl-border);
 }
 #app .home-conversation-head {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 10px 12px;
-    border-bottom: 1px solid #2C4D54;
+    border-bottom: 1px solid var(--hl-border);
     flex: 0 0 auto;
 }
-#app .home-conversation-head strong { flex: 1 1 auto; font-size: 13px; color: #EEFCFF; }
-#app .home-conversation-state { font-size: 11px; color: #8fd6b5; }
+#app .home-conversation-head strong { flex: 1 1 auto; font-size: 13px; color: var(--hl-text); }
+#app .home-conversation-state { font-size: 11px; color: var(--hl-accent); }
 #app .home-conversation-head button,
 #app #world-composer-resume,
 #app #world-composer-new {
     padding: 5px 9px;
-    border: 1px solid #3A5F66;
+    border: 1px solid var(--hl-border);
     border-radius: 7px;
-    background: rgba(24, 40, 44, .84);
-    color: #DBF1F5;
+    background: rgba(24, 40, 48, .84);
+    color: var(--hl-text);
     font: 600 11.5px system-ui, sans-serif;
     cursor: pointer;
 }
@@ -277,4 +299,3 @@
 }
 #app #home-conversation-body #hc-thread-sidebar,
 #app #home-conversation-body #hc-sidebar-expand { display: none !important; }
-

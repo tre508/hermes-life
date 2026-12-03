@@ -1,7 +1,8 @@
 /* Shared Work record components (redesign §17 phase 4).
    Loaded once by main.v2.ts — every Work subpage draws its rows, tabs,
    badges and empty states from these classes so the pages stop reading as
-   eight separately styled dashboards. Teal family only. */
+   eight separately styled dashboards. All colours come from the shared §14
+   design tokens (--hl-*): neutral operational surfaces, teal accent. */
 
 /* ---- compact record rows ---- */
 #app .wr-row {
@@ -11,13 +12,16 @@
     min-height: 46px;
     padding: 6px 10px;
     border: 0;
-    border-bottom: 1px solid #23343C;
+    border-bottom: 1px solid var(--hl-border);
     background: transparent;
 }
-#app .wr-row:hover { background: #1C3039; }
-#app .wr-row-selected { background: #203B42; box-shadow: inset 2px 0 0 #66CCB2; }
+#app .wr-row:hover { background: var(--hl-hover); }
+#app .wr-row-selected { background: var(--hl-selected); box-shadow: inset 2px 0 0 var(--hl-accent); }
 #app .wr-row-clickable { cursor: pointer; }
 #app .wr-row-dim { opacity: .62; }
+/* §13: a per-row lifecycle strip wraps onto its own line inside the row box. */
+#app .wr-row-stripped { flex-wrap: wrap; }
+#app .wr-row-strip { flex: 1 1 100%; min-width: 0; }
 #app .wr-row-main {
     flex: 1 1 auto;
     min-width: 0;
@@ -25,19 +29,19 @@
     flex-direction: column;
     gap: 2px;
 }
-#app .wr-row-title { color: #E4EDF2; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#app .wr-row-meta { color: #758B95; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .wr-row-title { color: var(--hl-text); font-size: var(--hl-title); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .wr-row-meta { color: var(--hl-text-3); font-size: var(--hl-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #app .wr-row-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 #app .wr-thead {
     display: flex;
     gap: 12px;
     padding: 4px 10px;
-    border-bottom: 1px solid #293D46;
-    color: #758B95;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: .06em;
-    text-transform: uppercase;
+    border-bottom: 1px solid var(--hl-border);
+    color: var(--hl-text-3);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: none;
 }
 #app .wr-thead .wr-th:first-child { flex: 1 1 auto; }
 #app .wr-thead .wr-th { flex: 0 0 auto; }
@@ -45,46 +49,49 @@
 /* ---- status badges ---- */
 #app .wr-chip {
     flex: 0 0 auto;
-    padding: 2px 8px;
+    padding: 2px 9px;
+    min-height: var(--hl-badge-h);
+    display: inline-flex;
+    align-items: center;
     border-radius: 10px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: .02em;
+    letter-spacing: .01em;
     white-space: nowrap;
 }
-#app .wr-chip-running { background: #16303F; color: #8FC5E8; }
-#app .wr-chip-ok      { background: #16352B; color: #7DDFAE; }
-#app .wr-chip-wait    { background: #3B3524; color: #E8C97D; }
-#app .wr-chip-bad     { background: #452727; color: #F2A19A; }
-#app .wr-chip-off     { background: #23343C; color: #8CA0A9; }
-#app .wr-chip-accent  { background: #1D3A38; color: #8FD8C4; }
+#app .wr-chip-running { background: var(--hl-surface-2); color: var(--hl-active); }
+#app .wr-chip-ok      { background: var(--hl-surface-2); color: var(--hl-success); }
+#app .wr-chip-wait    { background: var(--hl-surface-2); color: var(--hl-warning); }
+#app .wr-chip-bad     { background: var(--hl-surface-2); color: var(--hl-error); }
+#app .wr-chip-off     { background: var(--hl-surface-2); color: var(--hl-cancelled); }
+#app .wr-chip-accent  { background: var(--hl-surface-2); color: var(--hl-accent); }
 
 /* ---- tab strip ---- */
 #app .wr-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 #app .wr-tabs button {
-    padding: 4px 10px;
+    padding: 5px 10px;
     border: 0;
     border-radius: 6px;
     background: transparent;
-    color: #A0B1BA;
-    font-size: 12px;
+    color: var(--hl-text-2);
+    font-size: var(--hl-body);
     font-weight: 500;
     cursor: pointer;
 }
-#app .wr-tabs button:hover { background: #1C3039; color: #E4EDF2; }
-#app .wr-tabs button.active { background: #203B42; color: #E4EDF2; }
+#app .wr-tabs button:hover { background: var(--hl-hover); color: var(--hl-text); }
+#app .wr-tabs button.active { background: var(--hl-selected); color: var(--hl-text); }
 
 /* ---- search ---- */
 #app .wr-search {
     min-width: 180px;
     padding: 6px 10px;
-    border: 1px solid #293D46;
+    border: 1px solid var(--hl-border);
     border-radius: 6px;
-    background: #0F2026;
-    color: #E4EDF2;
-    font-size: 12px;
+    background: var(--hl-bg);
+    color: var(--hl-text);
+    font-size: var(--hl-body);
 }
-#app .wr-search::placeholder { color: #5F7580; }
+#app .wr-search::placeholder { color: var(--hl-text-3); }
 
 /* ---- toolbar / section heads ---- */
 #app .wr-toolbar {
@@ -105,39 +112,42 @@
 }
 #app .wr-section-head h3 {
     margin: 0;
-    font-size: 14px;   /* §14: section heading 14–16px, no uppercase display */
+    font-size: var(--hl-h2);   /* section heading 14–16px, semibold, no uppercase */
     font-weight: 600;
     letter-spacing: .01em;
-    color: var(--hl-text, #E4EDF2);
+    color: var(--hl-text);
 }
 
 /* ---- buttons ---- */
 #app .wr-btn {
-    padding: 7px 14px;   /* §14: buttons 32–36px tall */
-    border: 1px solid #293D46;
+    padding: 7px 14px;   /* §14: buttons ~34px tall */
+    min-height: var(--hl-btn-h);
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--hl-border);
     border-radius: 6px;
-    background: #14262D;
-    color: #A8E7D5;
+    background: var(--hl-elevated);
+    color: var(--hl-accent);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
     margin: 0;
 }
-#app .wr-btn:hover { border-color: #3d6b5e; background: #172a32; }
+#app .wr-btn:hover { border-color: var(--hl-selected); background: var(--hl-hover); }
 #app .wr-btn:disabled { opacity: .5; cursor: default; }
-#app .wr-btn-small { padding: 3px 9px; font-size: 11px; }
+#app .wr-btn-small { padding: 3px 9px; font-size: 11px; min-height: 28px; }
 
 /* ---- empty states ---- */
 #app .wr-empty { padding: 22px 12px; text-align: center; }
-#app .wr-empty-title { margin: 0; color: #A0B1BA; font-size: 13px; }
-#app .wr-empty-hint { margin: 4px 0 0; color: #758B95; font-size: 12px; }
+#app .wr-empty-title { margin: 0; color: var(--hl-text-2); font-size: 13px; }
+#app .wr-empty-hint { margin: 4px 0 0; color: var(--hl-text-3); font-size: var(--hl-body); }
 
 /* ---- inline detail region ---- */
 #app .wr-detail {
     margin-top: 10px;
-    border: 1px solid #293D46;
-    border-radius: 8px;
-    background: #101C23;
+    border: 1px solid var(--hl-border);
+    border-radius: var(--hl-radius);
+    background: var(--hl-surface);
     padding: 14px;
 }
 
@@ -148,11 +158,15 @@
     flex-wrap: wrap;
     gap: 6px;
     padding: 6px 10px;
-    border: 1px solid #293D46;
-    border-radius: 8px;
-    background: #101C23;
+    border: 1px solid var(--hl-border);
+    border-radius: var(--hl-radius);
+    background: var(--hl-surface);
     margin: 6px 0 2px;
 }
+/* §11 Results: the legacy single-response workspace is retired behind the
+   outcomes library. Author `display:flex` on #response-workspace (style.css)
+   would otherwise override the UA [hidden] default — force it closed. */
+#app #response-workspace[hidden]{display:none!important}
 #app .lc-stage {
     display: inline-flex;
     align-items: center;
@@ -167,13 +181,15 @@
     margin: 0;
 }
 #app button.lc-stage { cursor: pointer; }
-#app button.lc-stage:hover { background: #1C3039; }
+#app button.lc-stage:hover { background: var(--hl-hover); }
 #app .lc-glyph { font-size: 11px; }
 #app .lc-label { font-size: 11px; }
-#app .lc-done { color: #7DDFAE; }
-#app .lc-current { background: #203B42; color: #E4EDF2; box-shadow: inset 0 0 0 1px #2f6f57; }
-#app .lc-current .lc-glyph { color: #8FD8C4; }
-#app .lc-pending { color: #758B95; }
-#app .lc-none { color: #5F7580; }
-#app .lc-arrow { color: #5F7580; font-size: 11px; }
-#app .lc-note { color: #758B95; font-size: 11px; font-weight: 400; }
+#app .lc-done { color: var(--hl-success); }
+#app .lc-current { background: var(--hl-selected); color: var(--hl-text); box-shadow: inset 0 0 0 1px var(--hl-accent); }
+#app .lc-current .lc-glyph { color: var(--hl-accent); }
+#app .lc-pending { color: var(--hl-text-3); }
+#app .lc-none { color: var(--hl-text-3); }
+#app .lc-arrow { color: var(--hl-text-3); font-size: 11px; }
+#app .lc-note { color: var(--hl-text-3); font-size: 11px; font-weight: 400; }
+/* §13 fused blocker/status note — a full line under the stage chips. */
+#app .lc-strip .lc-reason { flex: 1 1 100%; color: var(--hl-warning); font-size: 11px; font-weight: 500; padding-top: 2px; }

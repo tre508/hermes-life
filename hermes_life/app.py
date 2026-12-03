@@ -436,7 +436,7 @@ class Runtime:
             # named and recorded instead of left for the user to discover.
             limitations = []
             if choice and scope == 'interactive':
-                limitations = runtime.chat_models.compute_limitations(
+                limitations = self.chat_models.compute_limitations(
                     choice['provider'], choice['model'],
                     context_window=choice.get('context_window'))
                 run_kwargs['limitations'] = limitations
@@ -449,11 +449,11 @@ class Runtime:
                 # the limit is recomputed against the ACTUAL context tokens.
                 try:
                     actual = (self.store.task(ident) or {}).get('context_tokens')
-                    limitations = runtime.chat_models.compute_limitations(
+                    limitations = self.chat_models.compute_limitations(
                         choice['provider'], choice['model'],
                         context_window=choice.get('context_window'),
                         context_tokens=actual)
-                    runtime.chat_models.set_limitations(ident, limitations)
+                    self.chat_models.set_limitations(ident, limitations)
                 except Exception:
                     pass
             cancelled = self._is_cancelled(ident)  # HA-022: a cancel settles the task first

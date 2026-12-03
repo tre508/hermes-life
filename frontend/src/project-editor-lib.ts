@@ -1,27 +1,18 @@
-/** Project editor lib: CodeMirror 6 mounted into the file-editor slot.
+/** Project editor lib: Monaco Editor mounted into the file-editor slot.
  *
- * Phase 4.15's editor was a bare <textarea> — plain text, no syntax
- * highlighting, no wrap control. This module isolates every CodeMirror
- * import so the UI module only sees the small facade below, and so the
- * library is swappable without touching the 1100-line phase412 module.
+ * Phase 4.15's editor was a bare <textarea>; this module isolated every editor
+ * import behind a small facade so the engine could be swapped without touching
+ * phase412. It now hosts MONACO EDITOR (Projects spec §9 — the editing engine
+ * associated with VS Code). Monaco is lazy-loaded: the base bundle never grows,
+ * the ~editor chunk only arrives when the first file opens.
  *
- * The caller supplies a prefs getter; changing prefs takes effect via
- * refresh(), which reconfigures the compartment-held extensions in place
- * (no editor rebuild, no cursor/history loss).
+ * The caller supplies a prefs getter; changing prefs takes effect via refresh()
+ * (no editor rebuild, no cursor/history loss). Programmatic set() never fires
+ * the caller's onChange — only real user edits mark a document dirty.
  */
-import {basicSetup, EditorView} from 'codemirror';
-import {Compartment, EditorState} from '@codemirror/state';
-import {oneDark} from '@codemirror/theme-one-dark';
-import {javascript} from '@codemirror/lang-javascript';
-import {python} from '@codemirror/lang-python';
-import {markdown} from '@codemirror/lang-markdown';
-import {css} from '@codemirror/lang-css';
-import {html} from '@codemirror/lang-html';
-import {json} from '@codemirror/lang-json';
-import {StreamLanguage} from '@codemirror/language';
-import {shell} from '@codemirror/legacy-modes/mode/shell';
-
 export type EditorPrefs={fontSize:number;wrap:boolean;dark:boolean};
+
+export type EditorPos={line:number;column:number};
 
 export type ProjectEditor={
   /** Full document text (what the save path sends via PUT). */
@@ -30,93 +21,110 @@ export type ProjectEditor={
   set(value:string, path?:string):void;
   hasFocus():boolean;
   focus():void;
-  /** Re-apply the caller's current prefs in place (compartments). */
+  /** Re-apply the caller's current prefs in place. */
   refresh():void;
-  /** D4: called once per USER edit (programmatic set() never fires it) — the
-   *  caller marks the active document dirty for unsaved indicators. */
+  /** Called once per USER edit (programmatic set() never fires it). */
   onChange(cb:()=>void):void;
-  /** D9: the current selection text (editor-side "Send selection"). */
+  /** The current selection text (editor-side "Send selection"). */
   selection():string;
-  /** D5: the scroll surface for restore-across-tab-switches. */
+  /** The scroll surface (engine-agnostic). */
   scrollTop():number;
   setScrollTop(px:number):void;
+  /** Cursor position (1-based line/column); {1,1} before Monaco mounts. */
+  getCursor():EditorPos;
+  /** Subscribe to cursor moves (VS Code status-bar behaviour). */
+  onCursor(cb:(pos:EditorPos)=>void):void;
 };
 
-/** Language support for a path's extension; unknown extensions highlight as plain text. */
-function languageFor(path:string){
-  const ext=(path.split('.').pop()||'').toLowerCase();
-  switch(ext){
-    case 'ts':case 'mts':case 'cts':return javascript({typescript:true});
-    case 'tsx':case 'jsx':return javascript({typescript:true,jsx:true});
-    case 'js':case 'mjs':case 'cjs':return javascript();
-    case 'py':case 'pyw':return python();
-    case 'md':case 'markdown':return markdown();
-    case 'css':return css();
-    case 'html':case 'htm':case 'svg':return html();
-    case 'json':case 'jsonc':return json();
-    case 'sh':case 'bash':case 'zsh':return StreamLanguage.define(shell);
-    default:return [];
-  }
+/** Monaco language id for a path's extension; unknown reads as plain text. */
+function languageId(path:string){
+  const ext=(path||'').split('.').pop()?.toLowerCase()||'';
+  if(ext==='ts'||ext==='mts'||ext==='cts'||ext==='tsx'||ext==='jsx')return 'typescript';
+  if(ext==='js'||ext==='mjs'||ext==='cjs')return 'javascript';
+  if(ext==='py'||ext==='pyw')return 'python';
+  if(ext==='md'||ext==='markdown')return 'markdown';
+  if(ext==='css')return 'css';
+  if(ext==='html'||ext==='htm'||ext==='svg')return 'html';
+  if(ext==='json'||ext==='jsonc')return 'json';
+  if(ext==='sh'||ext==='bash'||ext==='zsh')return 'shell';
+  return 'plaintext';
 }
 
-function themeOf(p:EditorPrefs){
-  const spec=EditorView.theme({
-    '&':{fontSize:p.fontSize+'px'},
-    '.cm-scroller':{fontFamily:'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',lineHeight:'1.55'},
-  });
-  return p.dark?[spec,oneDark]:[spec];
+/** Register the Hermes IDE dark theme once (Projects §3 palette). */
+async function ensureTheme(monacoEditor:any):Promise<void>{
+  monacoEditor.defineTheme('hermes-ide',{
+    base:'vs-dark',inherit:true,colors:{
+      'editor.background':'#1F1F1F','editor.foreground':'#CCCCCC',
+      'editorLineNumber.foreground':'#707070','editorLineNumber.activeForeground':'#969696',
+      'editorCursor.foreground':'#65C4B5','editor.selectionBackground':'#303D40',
+      'editor.selectionHighlightBackground':'#2A2D2E','editor.lineHighlightBackground':'#2A2D2E',
+      'editorIndentGuide.background1':'#2B2B2B','editorIndentGuide.activeBackground1':'#3A3A3A',
+      'editorWidget.background':'#181818','editorWidget.border':'#2B2B2B',
+      'editorGutter.background':'#1B1B1B','editorStickyScroll.background':'#181818',
+    },rules:[]});
 }
 
-/** Mount a CodeMirror editor into `host` and hand back the value facade. */
+/** Mount a Monaco editor into `host` and hand back the value facade. The real
+ *  editor is built lazily (Monaco is a ~MB chunk); until it resolves the facade
+ *  buffers set() payloads and applies them once ready, so no caller changes. */
 export function attachProjectEditor(host:HTMLElement,getPrefs:()=>EditorPrefs):ProjectEditor{
-  const langConf=new Compartment();
-  const themeConf=new Compartment();
-  const wrapConf=new Compartment();
-  const prefs=getPrefs();
-  // D4: user edits vs programmatic set() — the caller's dirty marker must not
-  // fire when the lib itself replaces the document (open/save/restore).
-  let programmatic=false;
+  let ed:any=null;let model:any=null;let editorApi:any=null;
+  let pending='';let lastPath='';
   let userChange:(()=>void)|null=null;
-  const view=new EditorView({
-    state:EditorState.create({
-      doc:'',
-      extensions:[
-        basicSetup,
-        langConf.of(languageFor('')),
-        themeConf.of(themeOf(prefs)),
-        wrapConf.of(prefs.wrap?EditorView.lineWrapping:[]),
-        EditorView.contentAttributes.of({'aria-label':'File editor','spellcheck':'false'}),
-        EditorView.updateListener.of((u)=>{
-          if(u.docChanged&&!programmatic)userChange?.();
-        }),
-      ],
-    }),
-    parent:host,
-  });
+  let squelch=false;let initing=false;let inited=false;
+  let cursorPos:EditorPos={line:1,column:1};
+  let cursorCb:((pos:EditorPos)=>void)|null=null;
+  async function ensure(){
+    if(ed||initing)return;initing=true;
+    try{
+      const monaco=await import('monaco-editor');
+      const {editor}=monaco as {editor:any};
+      editorApi=editor;
+      await ensureTheme(editor);
+      const prefs=getPrefs();
+      model=editor.createModel(pending||'',languageId(lastPath));
+      ed=editor.create(host,{
+        model,automaticLayout:true,
+        fontSize:prefs.fontSize,wordWrap:prefs.wrap?'on':'off',theme:'hermes-ide',
+        minimap:{enabled:false},scrollBeyondLastLine:false,lineNumbersMinChars:3,
+        tabSize:4,folding:true,glyphMargin:false,renderLineHighlight:'all',
+        scrollbar:{verticalScrollbarSize:10,horizontalScrollbarSize:10},
+      });
+      model.onDidChangeContent(()=>{if(!squelch)userChange?.()});
+      // VS Code status-bar behaviour: push cursor moves out to the bar.
+      ed.onDidChangeCursorPosition((e:any)=>{
+        cursorPos={line:e.position.lineNumber,column:e.position.column};
+        if(cursorCb)cursorCb(cursorPos);
+      });
+      inited=true;
+    }finally{initing=false}
+  }
+  void ensure();
   return {
-    get(){return view.state.doc.toString()},
+    get(){return ed?ed.getValue():pending},
     set(value,path){
-      programmatic=true;
-      try{
-        view.dispatch({changes:{from:0,to:view.state.doc.length,insert:value}});
-        if(path!==undefined)view.dispatch({effects:langConf.reconfigure(languageFor(path))});
-      }finally{programmatic=false}
+      pending=value;if(path!==undefined)lastPath=path;
+      if(ed&&model){
+        squelch=true;
+        try{
+          model.setValue(value);
+          if(path!==undefined)editorApi.setModelLanguage(model,languageId(path));
+        }finally{squelch=false}
+      }else if(ed===null){
+        pending=value;
+      }
     },
-    hasFocus(){return view.hasFocus},
-    focus(){view.focus()},
+    hasFocus(){return ed?ed.hasTextFocus():false},
+    focus(){if(ed)ed.focus()},
     refresh(){
       const p=getPrefs();
-      view.dispatch({effects:[
-        themeConf.reconfigure(themeOf(p)),
-        wrapConf.reconfigure(p.wrap?EditorView.lineWrapping:[]),
-      ]});
+      if(ed)ed.updateOptions({fontSize:p.fontSize,wordWrap:p.wrap?'on':'off'});
     },
     onChange(cb){userChange=cb},
-    selection(){
-      const r=view.state.selection.main;
-      return view.state.doc.sliceString(r.from,r.to);
-    },
-    scrollTop(){return view.scrollDOM.scrollTop},
-    setScrollTop(px){view.scrollDOM.scrollTop=px},
+    selection(){if(ed&&model){const sel=ed.getSelection();return model.getValueInRange(sel)}return ''},
+    scrollTop(){return ed?ed.getScrollTop():0},
+    setScrollTop(px){if(ed)ed.setScrollTop(px)},
+    getCursor(){const p=ed?ed.getPosition():null;return p?{line:p.lineNumber,column:p.column}:cursorPos},
+    onCursor(cb){cursorCb=cb},
   };
 }

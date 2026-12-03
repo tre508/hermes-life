@@ -222,16 +222,19 @@ function render(){
        b.disabled=!r.id||state(r)===command;actions.push(b);
      }
    }
-   list.append(recordRow({
-     title:titleLine(titleText),
-     meta:metaBits.join(' · '),
-     state:wfStatus(r),
-     chips,
-     actions,
-     dim:superseded(r),
-     selected:!isQ&&val(r.id)===selectedId,
-     onSelect:isQ?undefined:()=>{selectedId=val(r.id);setInspectorSelection({kind:'discovery',id:val(r.id)});render()},
-   }));
+   // §13 per-row linked lifecycle, resolved from the shared chain index.
+     const strip=node('div','lc-strip-host');void mountLifecycleStrip(strip,String(r.id??''));
+     list.append(recordRow({
+       title:titleLine(titleText),
+       meta:metaBits.join(' · '),
+       state:wfStatus(r),
+       chips,
+       actions,
+       dim:superseded(r),
+       selected:!isQ&&val(r.id)===selectedId,
+       onSelect:isQ?undefined:()=>{selectedId=val(r.id);setInspectorSelection({kind:'discovery',id:val(r.id)});render()},
+       strip,
+     }));
  }
  sections.append(head,list);
  finish(supersededHidden,notInvestigable);

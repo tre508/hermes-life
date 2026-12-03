@@ -62,12 +62,18 @@ let tab = 'awaiting';
 let error = '';
 
 async function load(): Promise<void> {
-    const runs = await read<Run[]>('/implementations');
-    const items = selectReviewable(runs || []);
-    queue = await Promise.all(items.map(async run => {
+    const runs = await read<Run[]>('/implementations') || [];
+    const entries = await Promise.all(runs.map(async (run): Promise<QueueEntry> => {
         const decision = await read<Record<string, unknown>>(`/implementations/${encodeURIComponent(s(run.id))}/review-state`);
         return { run, decision: decision && s(decision.decision) ? decision : null };
     }));
+    // Awaiting = live candidate states (passed/failed/evaluator error). A run
+    // with a recorded decision stays on the queue EVEN when its state has since
+    // left the reviewable set (applied) — otherwise Accepted/Rejected/Revision
+    // tabs silently drop their own records after Apply (§10 queueLabel already
+    // reports applied runs as "Applied to host"). Undecided non-candidate states
+    // (preparing/implementing/…) never enter the queue.
+    queue = entries.filter(e => REVIEWABLE.has(s(e.run.state)) || Boolean(e.decision));
 }
 
 function render(): void {

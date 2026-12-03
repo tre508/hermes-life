@@ -44,9 +44,11 @@ test('HA-011 the IDE has no permanent attachment meter', () => {
     assert.match(ui, /· mode A\]/);
     assert.match(ui, /· mode B\]/);
     assert.match(ui, /· mode C\]/);
-    // The contextual attach ACTIONS are spec-permitted (§4.4) and stay.
+    // The contextual attach ACTIONS are spec-permitted (§4.4) and stay — the
+    // preview-head toggle and the context-menu items, never a per-row ⊕/✓.
     assert.match(ui, /sbAttachToggle=button\('＋ Attach','hc415-preview-attach'\)/);
-    assert.match(ui, /attach\.onclick=\(ev\)=>\{ev\.stopPropagation\(\);void toggleFile\(node\.path\)\}/);
+    assert.match(ui, /items\.push\(item\(attached\.has\(path\)\?'Detach':'Attach',\(\)=>\{void toggleFile\(path\)\}\)\)/);
+    assert.doesNotMatch(ui, /attach\.onclick=\(ev\)=>\{ev\.stopPropagation\(\);void toggleFile\(node\.path\)\}/);
     assert.match(ui, /sbAttachToggle\.onclick=\(\)=>\{const p=openFileState\?\.path;if\(!p\)return;void toggleFile\(p\)\.then\(syncPreviewAttach\)\}/);
 });
 
@@ -90,8 +92,10 @@ test('HA-040 .md files render through the safe Markdown renderer with a Source t
 
 test('HA-041 tree rows carry per-extension glyphs', () => {
     // The generic '·' glyph is gone: file rows use the same GLYPHS map the tab
-    // icons use, through fileGlyph(node.path).
-    assert.match(ui, /icon\.textContent=node\.isDir\?\(expanded\.has\(node\.path\)\?'▾':'▸'\):fileGlyph\(node\.path\);/);
+    // icons use through fileGlyph(node.path); directories get a 12px chevron
+    // (▸/▾) plus a 16px 📁 icon — explorer spec chevron/icon split.
+    assert.match(ui, /chevron\.textContent=node\.isDir\?\(expanded\.has\(node\.path\)\?'▾':'▸'\):''/);
+    assert.match(ui, /icon\.textContent=node\.isDir\?'📁':fileGlyph\(node\.path\);/);
     assert.match(ui, /function fileGlyph\(p:string\)/);
     assert.ok(!/attached\.has\(node\.path\)\?'✓':'·'/.test(ui), 'the generic dot is gone');
 });

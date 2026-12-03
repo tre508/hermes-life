@@ -1,40 +1,40 @@
-.hl415{display:grid;gap:12px;min-width:0;margin:12px 0;color:#e1f2ef}
+.hl415{display:grid;gap:12px;min-width:0;margin:12px 0;color:var(--hl-text)}
 .hl415-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.hl415-head h2{font-size:22px;font-weight:600;margin:0}
-.hl415-card{border:1px solid #496975;background:#213b47;border-radius:10px;padding:14px;display:grid;gap:10px;overflow-wrap:anywhere}
+.hl415-head h2{font-size:var(--hl-h1);font-weight:600;margin:0}
+.hl415-card{border:1px solid var(--hl-border);background:var(--hl-surface-2);border-radius:10px;padding:14px;display:grid;gap:10px;overflow-wrap:anywhere}
 .hl415-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.hl415-caption{font-size:12px;color:#b3cbd1;line-height:1.5}
-.hl415-chip{padding:4px 9px;border-radius:16px;border:1px solid #71999c;font-size:12px}
+.hl415-caption{font-size:var(--hl-meta);color:var(--hl-text-2);line-height:1.5}
+.hl415-chip{padding:4px 9px;border-radius:14px;border:1px solid var(--hl-border);font-size:var(--hl-meta)}
 .hl415-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
-.hl415 button{padding:8px 11px;border-radius:7px;border:1px solid #5b8791;background:#2a5058;color:#eaf7f4;cursor:pointer}
+.hl415 button{padding:8px 11px;border-radius:7px;border:1px solid var(--hl-border);background:var(--hl-elevated);color:var(--hl-text);cursor:pointer;min-height:32px}
 .hl415 button:disabled{opacity:.5;cursor:wait}
-.hl415 input[type=text],.hl415 textarea{background:#142a35;color:#f0fbf8;border:1px solid #638990;border-radius:7px;padding:8px;max-width:100%;width:100%;box-sizing:border-box}
+.hl415 input[type=text],.hl415 textarea{background:var(--hl-surface);color:var(--hl-text);border:1px solid var(--hl-border);border-radius:7px;padding:8px;max-width:100%;width:100%;box-sizing:border-box}
 .hl415 textarea{min-height:65px}
-.hl415 details{border-top:1px solid #436572;padding-top:8px}
-.hl415 summary{cursor:pointer;color:#bce5d9;font-weight:600}
-.hl415 li{margin:6px 0;font-size:13px;line-height:1.5}
-.hl415 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;font-size:11px;background:#132b34;padding:12px;border-radius:7px}
-.hl415-error{color:#ffb6b0;white-space:pre-wrap}
-.hl415-good{color:#a4e2c6}
+.hl415 details{border-top:1px solid var(--hl-border);padding-top:8px}
+.hl415 summary{cursor:pointer;color:var(--hl-text-2);font-weight:600}
+.hl415 li{margin:6px 0;font-size:var(--hl-body);line-height:1.5}
+.hl415 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;font-size:11px;background:var(--hl-surface);padding:12px;border-radius:7px}
+.hl415-error{color:var(--hl-error);white-space:pre-wrap}
+.hl415-good{color:var(--hl-success)}
 .hl415-progress{display:flex;gap:5px;flex-wrap:wrap}
-.hl415-progress span{border-radius:5px;border:1px solid #4c6b76;font-size:11px;padding:4px 7px}
-.hl415-progress .current{background:#3b716e;color:white}
-.hl415-status{font-size:12px;padding:8px;border-radius:7px;background:#182f39}
+.hl415-progress span{border-radius:5px;border:1px solid var(--hl-border);font-size:11px;padding:4px 7px}
+.hl415-progress .current{background:var(--hl-selected);color:white}
+.hl415-status{font-size:var(--hl-meta);padding:8px;border-radius:7px;background:var(--hl-surface)}
 .hl415-review-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-.hl415-check{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.hl415-check{display:flex;gap:8px;align-items:flex-start;font-size:var(--hl-body)}
 .hl415-check input{width:auto;flex:0 0 auto;margin-top:3px}
-.hl415-verdict{border-left:3px solid #71999c;padding-left:9px;margin:4px 0}
+.hl415-verdict{border-left:3px solid var(--hl-border);padding-left:9px;margin:4px 0}
 .hl415-verdict>summary{cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.hl415-verdict-passed{border-left-color:#3fbf7f;border-color:#3fbf7f}
-.hl415-verdict-failed{border-left-color:#e06c6c;border-color:#e06c6c}
-.hl415-verdict-unverified{border-left-color:#d8b04a;border-color:#d8b04a}
-.hl415-card-selected{border-color:#a4e2c6;box-shadow:0 0 0 1px #a4e2c6;cursor:pointer}
+.hl415-verdict-passed{border-left-color:var(--hl-success);border-color:var(--hl-success)}
+.hl415-verdict-failed{border-left-color:var(--hl-error);border-color:var(--hl-error)}
+.hl415-verdict-unverified{border-left-color:var(--hl-warning);border-color:var(--hl-warning)}
+.hl415-card-selected{border-color:var(--hl-accent);box-shadow:0 0 0 1px var(--hl-accent);cursor:pointer}
 .hl415-stagerail{gap:4px}
-.hl415-stage{border-radius:5px;border:1px solid #4c6b76;font-size:11px;padding:4px 7px;max-width:100%;overflow-wrap:anywhere}
-.hl415-stage-current{background:#3b716e;color:white}
-.hl415-stage-complete{border-color:#3fbf7f;color:#a4e2c6}
-.hl415-stage-failed{border-color:#e06c6c;color:#ffb6b0}
-.hl415-stage-blocked{border-color:#d8b04a;color:#f0dca0}
+.hl415-stage{border-radius:5px;border:1px solid var(--hl-border);font-size:11px;padding:4px 7px;max-width:100%;overflow-wrap:anywhere}
+.hl415-stage-current{background:var(--hl-selected);color:white}
+.hl415-stage-complete{border-color:var(--hl-success);color:var(--hl-success)}
+.hl415-stage-failed{border-color:var(--hl-error);color:var(--hl-error)}
+.hl415-stage-blocked{border-color:var(--hl-warning);color:var(--hl-warning)}
 
 /* ---- redesign §7/§9/§10: master-detail workspaces ---- */
 .hl415-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 10px}
@@ -50,32 +50,33 @@
    darker box this large reads as a floating slab obstructing the page
    (user report 2026-11-29); the workspace itself is the container. */
 .hl415-detail,.hl415-detail article{border:0;background:transparent;border-radius:0;padding:0;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
-.hl415-detail-title{margin:0;font-size:16px;font-weight:600;color:#e7f4f0}
+.hl415-detail-title{margin:0;font-size:16px;font-weight:600;color:var(--hl-text)}
 /* §7 plan detail header: concise title over its project, tone-coded status badge to the right */
 .hl415-plan-head{align-items:flex-start}
 .hl415-title-block{display:flex;flex-direction:column;gap:2px;min-width:0}
-.hl415-plan-project{font-size:12px;font-weight:600;color:#8FB6C2}
+.hl415-plan-project{font-size:var(--hl-meta);font-weight:600;color:var(--hl-text-2)}
 /* §7 plan detail: structured sections under Overview/Steps/Evidence/Verification */
 .hl415-plan-section{display:grid;gap:6px;min-width:0}
-.hl415-plan-h{margin:0;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#8FB6C2}
+.hl415-plan-h{margin:0;font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--hl-text-2)}
 .hl415-plan-body{display:grid;gap:6px;min-width:0}
 .hl415-plan-steps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.hl415-plan-step{display:flex;gap:8px;align-items:baseline;font-size:13px;color:#E4EDF2}
-.hl415-plan-step-mark{flex:0 0 auto;color:#8FD8C4}
+.hl415-plan-step{display:flex;gap:8px;align-items:baseline;font-size:var(--hl-body);color:var(--hl-text)}
+.hl415-plan-step-mark{flex:0 0 auto;color:var(--hl-accent)}
 /* A retired legacy card must stay retired even against author display rules. */
 #workview-plans .hl413-hide-legacy{display:none!important}
+#workview-builds .hl413-hide-legacy{display:none!important}
 /* §9 Builds: compact run table — Run | Project | Verification | Review | Updated */
-#app #hl415-build .hl415-builds-row{display:grid;grid-template-columns:110px minmax(120px,1fr) 150px 170px 90px;align-items:center;gap:10px;min-height:44px;padding:4px 6px;border-bottom:1px solid #23343C;box-sizing:border-box}
+#app #hl415-build .hl415-builds-row{display:grid;grid-template-columns:110px minmax(120px,1fr) 150px 170px 90px;align-items:center;gap:10px;min-height:44px;padding:4px 6px;border-bottom:1px solid var(--hl-border);box-sizing:border-box}
 #app #hl415-build .hl415-builds-row-clickable{cursor:pointer}
-#app #hl415-build .hl415-builds-row:hover{background:#1C3039}
-#app #hl415-build .hl415-builds-row-selected{background:#203B42;box-shadow:inset 2px 0 0 #66CCB2}
+#app #hl415-build .hl415-builds-row:hover{background:var(--hl-hover)}
+#app #hl415-build .hl415-builds-row-selected{background:var(--hl-selected);box-shadow:inset 2px 0 0 var(--hl-accent)}
 #app #hl415-build .hl415-builds-row-dim{opacity:.62}
-.hl415-builds-run{color:#E4EDF2;font-size:12px;font-weight:600}
-.hl415-builds-cell{color:#A0B1BA;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hl415-builds-verified{color:#7DDFAE;font-size:12px}
-.hl415-filter{width:auto;min-width:130px;max-width:200px;padding:5px 8px;font-size:12px;color:#e2f1f2;background:#101c23;border:1px solid #293d46;border-radius:6px}
+.hl415-builds-run{color:var(--hl-text);font-size:var(--hl-meta);font-weight:600}
+.hl415-builds-cell{color:var(--hl-text-2);font-size:var(--hl-meta);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl415-builds-verified{color:var(--hl-success);font-size:var(--hl-meta)}
+.hl415-filter{width:auto;min-width:130px;max-width:200px;padding:5px 8px;font-size:var(--hl-meta);color:var(--hl-text);background:var(--hl-bg);border:1px solid var(--hl-border);border-radius:6px}
 /* §9: build detail is flat workspace content (same treatment as §7 plans). */
 #app #hl415-build .hl415-detail{border:0;background:transparent;border-radius:0;padding:0}
-.hl415-settings summary{cursor:pointer;color:#bce5d9;font-size:12px;font-weight:600}
+.hl415-settings summary{cursor:pointer;color:var(--hl-text-2);font-size:var(--hl-meta);font-weight:600}
 .hl415-settings[open] summary{margin-bottom:8px}
-.hl415-settings{border:1px solid #293D46;border-radius:7px;padding:6px 10px;background:#14262D}
+.hl415-settings{border:1px solid var(--hl-border);border-radius:7px;padding:6px 10px;background:var(--hl-surface)}

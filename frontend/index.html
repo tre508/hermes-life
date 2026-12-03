@@ -19,7 +19,7 @@
             <h1>HERMES LIFE <span class="pill">AI OPERATIONS LAB / 0.4.0</span></h1>
             <p>Single operations facility</p>
         </div>
-        <div class="hc-header-centre" aria-label="Command centre">Hermesha Command Centre</div>
+        <div id="hc-header-centre" class="hc-header-centre" aria-label="Command centre">Hermesha Command Centre</div>
         <div class="hc-header-actions">
             <div class="hc-search" role="search">
                 <input id="global-search-input" type="search" autocomplete="off" spellcheck="false"
@@ -27,33 +27,35 @@
                        aria-expanded="false" aria-controls="global-search-results" />
                 <div id="global-search-results" class="global-search-results" role="listbox" hidden></div>
             </div>
-            <button id="header-chat-open" type="button" class="header-chat-btn" title="Open Hermes conversation">Chat ✦</button>
-            <button id="header-project-open" type="button" class="header-chat-btn" title="Open the project workspace — browse, open and edit files">Project ⬒</button>
+            <button id="header-chat-open" type="button" class="header-chat-btn" title="Open Hermes conversation" hidden>Chat ✦</button>
+            <button id="header-project-open" type="button" class="header-chat-btn" title="Open the project workspace — browse, open and edit files" hidden>Project ⬒</button>
             <span id="attention-badge" hidden title="Items awaiting your decision"></span>
             <button id="topbar-logout" type="button" class="header-chat-btn" title="Log out — return to the entrance gate">Logout</button>
             <button id="topbar-passkey" type="button" class="header-chat-btn" title="Register a passkey on this device for passwordless unlock" hidden>🔑 Passkey</button>
         </div>
     </header>
 
-    <!-- ---------- Region B: primary navigation — one top row (HL-UI-PLAN-001 §4.1) ----------
-         Experience / Operations / Intelligence captions stay as labels. Chat and
-         Projects are PEERS grouped in one segmented control (neither nested in the
-         other). The eight physical rooms fold into a menu; Settings is a destination. -->
+    <!-- ---------- Region B: global navigation rail — one collapsed 44px column
+         (spec §4). Every workspace is a vertical icon button; the segmented
+         Chat/Projects group, the eight-room menu and Settings keep their
+         classes/data attributes so all JS wiring is unchanged. The rail
+         expands to labeled width via the bottom toggle. ---------- -->
     <nav id="primary-nav" aria-label="Command centre navigation">
         <span class="hc-nav-caption">Experience</span>
+        <button data-workspace="home" type="button" aria-pressed="false" title="Home"><span class="rail-glyph">◇</span><span class="rail-label">Home</span></button>
         <div class="hc-segment" role="group" aria-label="Chat and Projects">
-            <button data-workspace="conversations" type="button" aria-pressed="false">◉ Chat</button>
-            <button data-workspace="projects" type="button" aria-pressed="false">⬒ Projects</button>
+            <button data-workspace="conversations" type="button" aria-pressed="false" title="Chat"><span class="rail-glyph">◉</span><span class="rail-label">Chat</span></button>
+            <button data-workspace="projects" type="button" aria-pressed="false" title="Projects"><span class="rail-glyph">⬒</span><span class="rail-label">Projects</span></button>
         </div>
-        <button data-workspace="home" type="button" aria-pressed="false">◇ Home</button>
         <span class="hc-nav-caption">Operations</span>
-        <button data-workspace="work" data-hc-workview="tasks" type="button" aria-pressed="false">▤ Work</button>
-        <button data-workspace="activity" type="button" aria-pressed="false">◷ Activity</button>
+        <button data-workspace="work" data-hc-workview="tasks" type="button" aria-pressed="false" title="Work"><span class="rail-glyph">▤</span><span class="rail-label">Work</span></button>
+        <button data-workspace="activity" type="button" aria-pressed="false" title="Activity"><span class="rail-glyph">◷</span><span class="rail-label">Activity</span></button>
         <span class="hc-nav-caption">Intelligence</span>
-        <button data-workspace="knowledge" type="button" aria-pressed="false">◈ Knowledge</button>
-        <button data-workspace="research" type="button" aria-pressed="false">⚗ Research</button>
+        <button data-workspace="knowledge" type="button" aria-pressed="false" title="Knowledge"><span class="rail-glyph">◈</span><span class="rail-label">Knowledge</span></button>
+        <button data-workspace="research" type="button" aria-pressed="false" title="Research"><span class="rail-glyph">⚗</span><span class="rail-label">Research</span></button>
+        <div class="rail-spacer"></div>
         <details class="hc-rooms-menu">
-            <summary class="hc-rooms-toggle">Eight rooms · shared map ▾</summary>
+            <summary class="hc-rooms-toggle" title="Eight rooms · shared map"><span class="rail-glyph">⬡</span><span class="rail-label">Rooms</span><span class="rail-caret">▾</span></summary>
             <div class="hc-rooms-list">
                 <button class="hc-room-link" data-workspace="home" data-hc-room="director" type="button">Director Office</button>
                 <button class="hc-room-link" data-workspace="home" data-hc-room="research" type="button">Research Station</button>
@@ -65,30 +67,41 @@
                 <button class="hc-room-link" data-workspace="home" data-hc-room="break" type="button">Break Room</button>
             </div>
         </details>
-        <button data-workspace="settings" type="button" aria-pressed="false">⚙ Settings</button>
+        <button data-workspace="settings" type="button" aria-pressed="false" title="Settings"><span class="rail-glyph">⚙</span><span class="rail-label">Settings</span></button>
+        <button id="rail-toggle" type="button" class="rail-toggle" title="Expand the navigation rail" aria-pressed="false"><span class="rail-glyph">»</span><span class="rail-label">Collapse rail</span></button>
     </nav>
 
-    <!-- ===================== Region D: authoritative status strip =====================
-         Spec §2: 32–40px bottom strip — authoritative running count, latest
-         event, direct Activity link. IDs inside #global-status are unchanged
-         so every existing style/JS consumer keeps working. -->
+    <!-- ===================== Region D: authoritative status bar =====================
+         Spec §13: ONE compact flat 24px bar. Left cluster: connection,
+         execution, running count, latest event. Middle: the IDE workspace
+         row (its own left/right groups). Right: freshness + an overflow menu
+         (⋯) that folds the World's operational controls (Roles/Bubbles/
+         Motion), diagnostics readouts, Activity and Sync. IDs inside are
+         unchanged so every existing style/JS consumer keeps working. -->
     <footer id="status-strip" role="contentinfo">
         <div id="global-status" role="status" aria-live="polite">
             <span id="connection-status" data-state="connecting">Connection: Connecting</span>
             <span id="execution-status" data-state="idle">Execution: idle</span>
             <span id="status-running-count" data-state="none">0 running</span>
             <span id="status-latest-event"></span>
-            <span id="data-freshness-status"></span>
         </div>
-        <!-- The World's operational status (spec §5): one strip at the bottom of
-             the app, not a block wedged between the canvas and the composer. -->
-        <div id="status-world" class="status-world"></div>
-        <!-- IDE workspace state (spec phase 2 §9): the workspace row is NOT a second
-             status bar — its chips render into this single app-wide strip. -->
+        <!-- IDE workspace state (spec phase 2 §9): its left group (workspace/
+             branch/host/synced) and right group (cursor/encoding/lang) render
+             into this single app-wide bar. -->
         <div id="status-ide-slot" class="status-ide-slot"></div>
-        <div class="status-strip-actions">
-            <button id="status-open-activity" type="button" title="Open the full Activity timeline">Activity</button>
-            <button id="hc-sync" type="button" class="header-chat-btn" title="Reload synchronized status">Sync</button>
+        <div class="status-strip-right">
+            <span id="data-freshness-status"></span>
+            <button id="status-overflow-toggle" type="button" class="status-icon-btn"
+                    title="More…" aria-haspopup="menu" aria-expanded="false">⋯</button>
+        </div>
+        <div id="status-overflow-menu" class="status-overflow-menu" role="menu" hidden>
+            <div class="status-overflow-label">Operations</div>
+            <!-- The World's operational status (spec §5): the town HUD mounts
+                 here by id, so Roles/Bubbles/Motion and its readouts fold into
+                 the overflow menu instead of cluttering the 24px bar. -->
+            <div id="status-world" class="status-world"></div>
+            <button id="status-open-activity" type="button" role="menuitem">Open Activity</button>
+            <button id="hc-sync" type="button" role="menuitem" class="header-chat-btn">Sync status</button>
         </div>
     </footer>
 
@@ -360,19 +373,20 @@
                         <section id="workview-reviews" class="workview-panel" data-workview="reviews" hidden>
                             <section id="reviews-section">
                                 <h2>Reviews</h2>
-                                <p class="hint">Candidate runs whose independent tests passed or failed, awaiting a review decision. Open one to see its full diff and evidence in Builds.</p>
+                                <p class="hint">Candidate runs whose independent tests passed or failed, awaiting a review decision. Open one to inspect its diff, evidence and acceptance criteria and make your decision in place.</p>
                                 <button id="reviews-refresh" type="button">Refresh reviews</button>
                                 <p id="reviews-status" role="status"></p>
                                 <div id="reviews-list"></div>
                             </section>
                         </section>
 
-                        <!-- RESULTS: integrated response & evidence (spec §4/§13).
-                             The response UI moved here from the standalone Results
-                             workspace; ids are unchanged so its renderer follows. -->
+                        <!-- RESULTS: outcomes & evidence library (spec §11). The document-style
+                                 outcome surface supersedes the legacy single "latest agent response"
+                                 workspace, which is retired here — kept present (hidden) so main.v2's
+                                 response handlers keep no-oping on their ids. -->
                         <section id="workview-results" class="workview-panel" data-workview="results" hidden>
                             <div id="results-library"></div>
-                            <section aria-label="Agent response workspace" id="response-workspace">
+                            <section aria-label="Agent response workspace" id="response-workspace" hidden>
                                 <div id="response-chain"></div>
                                 <div class="response-top">
                                     <div>

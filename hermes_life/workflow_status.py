@@ -10,11 +10,61 @@ finished investigation does not have to be re-labelled in SQLite to leave the Ac
 Approval is not completion — a finding stays in the workflow until its downstream work ends.
 """
 import json
+import re
 
 from .discovery import Discovery
 from .store import now
 
 STAGES = ('active', 'in_progress', 'planning', 'build', 'history')
+
+#: §11 standalone outcome classes. A task that has no run (not an implementation), no
+#: goal/plan chain (not an investigation) and no recorded provenance still has to be
+#: classified so the Results library can show more than one bucket. These are derived
+#: from real markers in the stored prompt/result, never a guess:
+#:   - 'research': a directed-study outcome (STUDY WORKFLOW header / study subsystem ref).
+#:   - 'artifact': the outcome PRODUCED a concrete file/export/commit (a production verb
+#:                 next to a file, or a line-count change). Read-only, verification and
+#:                 inspection outcomes are explicitly excluded so a report that merely
+#:                 quotes a path is never called an artifact.
+#:   - 'report': the conservative fallback (analysis, status, test report, answer).
+_STUDY_MARK = re.compile(
+    r'study workflow|study_sources|study_units|directed study', re.IGNORECASE)
+_VERIFY_ONLY = re.compile(
+    r'no changes made|nothing (?:to|new) (?:flag|add)\b|already current|already complete|'
+    r'inspection report|verification only|re-?verified|fresh (?:pass|verification|extraction)|'
+    r'compile (?:the )?findings|just read|no build|nothing new under', re.IGNORECASE)
+_PRODUCED = re.compile(
+    r'(?:wrote|created|generated|saved|exported|added|implemented|updated|edited|'
+    r'restructured|rewrote|built|converted|produced|landed|bumped|'
+    r'raised|enlarged|expanded|split|merged)\w*'
+    r'[^.\n]{0,55}'
+    r'\b(?:[A-Za-z0-9_\-/]+\.(?:py|js|ts|css|json|html|md|txt|env|sh|yml|yaml|toml|pdf|png|svg|docx)|'
+    r'(?:file|module|spec|artifact|commit))\b',
+    re.IGNORECASE)
+_LINECOUNT = re.compile(
+    r'\b(?:went\s+)?from\s+\d+\s*(?:lines?)?\s+to\s+\d+\s*(?:lines?)?\b',
+    re.IGNORECASE)
+
+
+def classify_standalone(task):
+    """§11 outcome class for a standalone task (no run, no goal/plan chain).
+
+    Explicit provenance wins when present; otherwise derive from real content markers.
+    A task that produced a distinct deliverable is an 'artifact'; a directed-study run is
+    'research'; everything else (analysis, status, test report, answer) is a 'report'.
+    """
+    kind = (task.get('kind') or '').strip().lower()
+    if kind in ('research', 'artifact'):
+        return kind
+    prompt = task.get('prompt') or ''
+    result = task.get('result') or ''
+    if _STUDY_MARK.search(prompt) or _STUDY_MARK.search(result):
+        return 'research'
+    if _VERIFY_ONLY.search(result) or _VERIFY_ONLY.search(prompt):
+        return 'report'
+    if _LINECOUNT.search(result) or _PRODUCED.search(result):
+        return 'artifact'
+    return 'report'
 
 #: Canonical selection inside a duplicate group: the furthest-along record wins, and an
 #: explicit human decision outranks work that has not been decided on yet.
@@ -452,7 +502,7 @@ class WorkflowStatus:
             elif chain.get('goal_id') or chain.get('plan_id'):
                 outcome_class = 'investigation'
             else:
-                outcome_class = 'report'
+                outcome_class = classify_standalone(task)
             task_annotations[tid] = {'outcome_class': outcome_class, 'chain': chain}
         return chains, task_annotations
 

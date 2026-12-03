@@ -49,7 +49,10 @@ test('the HUD is a single inline row whose disclosures open upward', () => {
     assert.match(townCss, /\.town-more\s*>\s*div\s*\{[^}]*bottom:\s*calc\(100% \+ 8px\)/);
 });
 
-test('the strip region is laid out and hidden when empty', () => {
-    assert.match(layout, /#status-world\s*\{[^}]*flex:\s*1 1 auto/);
+test('the strip region folds into the overflow menu and hides when empty', () => {
+    // Spec §13: the 24px bar carries connection/execution/IDE state; the World's
+    // operational controls fold into the ⋯ overflow menu instead of cluttering it.
+    assert.match(html, /id="status-overflow-menu"[\s\S]*id="status-world"/);
+    assert.match(layout, /#status-world\s*\{[^}]*display:\s*block/);
     assert.match(layout, /#status-world:empty\s*\{\s*display:\s*none/);
 });

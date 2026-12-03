@@ -64,6 +64,12 @@ if (versionPill) versionPill.textContent = 'HERMESHA / 0.4.0';
 // ============================= workspace & layout =============================
 const app = $('app')!;
 const workspaces = ['home', 'conversations', 'projects', 'attention', 'work', 'activity', 'results', 'system', 'knowledge', 'research', 'settings'];
+// Spec §4: the header centre is a breadcrumb naming the current workspace.
+const WS_LABEL: Record<string, string> = {
+    home: 'Home', conversations: 'Chat', projects: 'Projects', attention: 'Attention',
+    work: 'Work', activity: 'Activity', results: 'Results', system: 'System',
+    knowledge: 'Knowledge', research: 'Research', settings: 'Settings',
+};
 
 // Single source of truth for workspace/layout — driven by navigation-state
 function setLayout(layout: 'world' | 'workspace' | 'focus') {
@@ -83,6 +89,8 @@ onNavigationChange((nav) => {
         btn.classList.toggle('active', on);
         btn.setAttribute('aria-pressed', String(on));
     });
+    const crumb = $('hc-header-centre');
+    if (crumb) crumb.textContent = WS_LABEL[id] ?? 'Hermesha';
     // Regroup: world is the immersive environment; home is the overview
     // workspace; everything else keeps its previous presentation.
     setLayout(id === 'home' ? 'world' : id === 'work' ? 'workspace' : 'focus');
@@ -188,6 +196,40 @@ document.querySelectorAll<HTMLButtonElement>('.hc-rooms-menu .hc-rooms-list butt
         const menu = btn.closest('details');
         if (menu) menu.open = false;
     });
+});
+
+// ---- global rail: expand/collapse between the collapsed 44px icons and a
+// labeled 200px rail (spec §4). Persisted; the click also lands in the
+// #primary-nav delegation above, which no-ops (no data-workspace). ----
+const RAIL_OPEN_KEY = 'hermes-life-rail-open';
+const railToggle = $('rail-toggle');
+function applyRailOpen(open: boolean, persist = true) {
+    app.classList.toggle('rail-open', open);
+    railToggle?.setAttribute('aria-pressed', String(open));
+    if (railToggle) railToggle.title = open ? 'Collapse the navigation rail' : 'Expand the navigation rail';
+    if (persist) { try { localStorage.setItem(RAIL_OPEN_KEY, open ? '1' : '0'); } catch { /* storage unavailable */ } }
+}
+try { applyRailOpen(localStorage.getItem(RAIL_OPEN_KEY) === '1', false); } catch { /* storage unavailable */ }
+railToggle?.addEventListener('click', () => applyRailOpen(!app.classList.contains('rail-open')));
+
+// ---- status bar overflow (spec §13): the ⋯ menu folds the town HUD
+// (Roles/Bubbles/Motion + readouts), Activity and Sync off the 24px bar. ----
+const overflowToggle = $('status-overflow-toggle');
+const overflowMenu = $('status-overflow-menu');
+function setOverflow(open: boolean) {
+    if (!overflowMenu || !overflowToggle) return;
+    overflowMenu.hidden = !open;
+    overflowToggle.setAttribute('aria-expanded', String(open));
+}
+overflowToggle?.addEventListener('click', () => setOverflow(overflowMenu?.hidden ?? true));
+document.addEventListener('click', (e) => {
+    if (overflowMenu && !overflowMenu.hidden &&
+        !(e.target as HTMLElement).closest('#status-overflow-menu, #status-overflow-toggle')) {
+        setOverflow(false);
+    }
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && overflowMenu && !overflowMenu.hidden) setOverflow(false);
 });
 
 // ---- authoritative bottom strip: running count + latest visible event ----

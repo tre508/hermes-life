@@ -1,7 +1,7 @@
 /**
- * HERMESHA §2/§9 — navigation contract after the top-bar restructure
- * (HL-UI-PLAN-001 §4.1). The left rail and its narrow-screen drawer are retired:
- * primary navigation is one horizontal row that scrolls on narrow screens, so no
+ * HERMESHA §2/§9 — navigation contract after the shell restructure
+ * (HL-UI-PLAN-001 §4). The left drawer is retired: primary navigation is a
+ * collapsed 44px vertical global rail that scrolls its overflow, so no
  * destination is hidden behind a toggle. Also keeps the honest attention deferral.
  */
 import test from 'node:test';
@@ -14,6 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const frontend = join(here, '..');
 const html = readFileSync(join(frontend, 'index.html'), 'utf8');
 const css = readFileSync(join(frontend, 'src', 'unified-layout.css'), 'utf8');
+const shellCss = readFileSync(join(frontend, 'src', 'command-centre.css'), 'utf8');
 const mainV2 = readFileSync(join(frontend, 'src', 'main.v2.ts'), 'utf8');
 const attention = readFileSync(join(frontend, 'src', 'attention-center.ts'), 'utf8');
 
@@ -24,9 +25,9 @@ test('the drawer toggle and scrim are retired with the rail', () => {
     assert.ok(!/nav-drawer/.test(css), 'no drawer CSS left');
 });
 
-test('primary navigation is a single horizontal row that scrolls on narrow screens', () => {
-    assert.match(css, /#app #primary-nav \{[^}]*display: flex;[^}]*overflow-x: auto;/);
-    assert.ok(!/translateX\(-100%\)/.test(css), 'no off-canvas rail transform');
+test('primary navigation is a collapsed vertical rail that scrolls its overflow', () => {
+    assert.match(shellCss, /#app #primary-nav \{[^}]*display: flex;[^}]*flex-direction: column;/);
+    assert.ok(!/translateX\(-100%\)/.test(shellCss), 'no off-canvas rail transform');
 });
 
 test('permission requests are documented as deferred, never faked', () => {

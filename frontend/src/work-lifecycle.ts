@@ -29,6 +29,10 @@ export interface Chain {
     goal_state?: string | null;
     /** optional resolver stage ('active'|'in_progress'|'planning'|'build'|'history') */
     stage?: string | null;
+    /** resolver status/reason/next_action carried by /api/workflow/status chains */
+    status?: string | null;
+    reason?: string | null;
+    next_action?: string | null;
 }
 
 export type StageJump = { view: 'discoveries' | 'goals' | 'plans' | 'builds' | 'reviews' | 'tasks'; id?: string };
@@ -137,6 +141,10 @@ export function lifecycleStrip(chain: Chain, opts: StripOptions = {}): HTMLEleme
     if (!chain.plan_id && stages.length <= 3) {
         strip.append(node('span', '· no build pipeline for this work', 'lc-note'));
     }
+    // Fused blocker/status note (§13): the resolver's `reason` rendered under the
+    // stages as its own line — e.g. "awaiting authorization to implement".
+    const reason = s(chain.reason);
+    if (reason) strip.append(node('span', reason, 'lc-reason'));
     return strip;
 }
 

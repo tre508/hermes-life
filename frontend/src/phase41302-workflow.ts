@@ -216,6 +216,10 @@ function setupGoals(){
    });actions.push(b);
   }
   if(actions.length){const cell=txt('div','','hl413-goals-actions');for(const a of actions)cell.append(a);row.append(cell)}
+  // §13 per-row linked lifecycle, resolved from the shared chain index.
+  const stripHost=txt('div','','lc-strip-host hl413-goals-strip');
+  void mountLifecycleStrip(stripHost,id);
+  row.append(stripHost);
   row.classList.add('hl413-goals-row-clickable');
   row.setAttribute('role','button');row.setAttribute('tabindex','0');
   row.addEventListener('click',()=>{selectedId=id;setInspectorSelection({kind:'goal',id});renderList()});
@@ -251,7 +255,7 @@ function setupGoals(){
      (el('goal-title') as HTMLInputElement|null)?.focus()}
   });
   newBtn.classList.add('hl413-goals-new');
-  head.replaceChildren(txt('h2','Goals'),toolbarRow([],[newBtn,refreshBtn]));
+  head.replaceChildren(toolbarRow([],[newBtn,refreshBtn]));
   toolbar.replaceChildren(search,projectSelect,prioritySelect);
   tabs.replaceChildren(tabStrip([
    {id:'all',label:'All',count:data.length},

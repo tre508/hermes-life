@@ -89,7 +89,7 @@ function planGroup(p:Rec):'awaiting'|'approved'|'progress'{
  return 'approved';
 }
 function renderPlanning(){const root=$('hl415-planning');if(!root)return;root.replaceChildren();
- const head=node('div','','hl415-head');const pRefresh=btn(refreshCtl.label(),()=>void refresh());pRefresh.disabled=refreshCtl.phase==='loading';head.append(node('h2','Plans'),pRefresh);root.append(head);
+ const head=node('div','','hl415-head');const pRefresh=btn(refreshCtl.label(),()=>void refresh());pRefresh.disabled=refreshCtl.phase==='loading';head.append(pRefresh);root.append(head);
  root.append(node('p',error||`${plans.length} plans · ${refreshCtl.statusText()||'Not refreshed yet'} · Checked ${stamp(refreshCtl.checkedAt||last)}`,'hl415-caption'));
  if(!plans.length){root.append(emptyState(refreshCtl.phase==='loading'?'Loading plans…':'No investigation plans yet.','Plans appear here once an investigation produces an evidence-backed proposal.'));return}
  if(!selectedPlanId||!plans.some(p=>s(p.id)===selectedPlanId))selectedPlanId=s(plans[0].id);
@@ -286,11 +286,11 @@ function stageRail(stages:ReturnType<typeof deriveBuildStages>):HTMLElement{
   });
   return row;
 }
-type BuildDetailTab='overview'|'tests'|'logs'|'revisions'|'evidence';
-const BUILD_TABS:Array<[BuildDetailTab,string]>=[['overview','Overview'],['tests','Tests'],['logs','Logs'],['revisions','Revisions'],['evidence','Evidence']];
+type BuildDetailTab='overview'|'changed'|'tests'|'logs'|'revisions'|'evidence';
+const BUILD_TABS:Array<[BuildDetailTab,string]>=[['overview','Overview'],['changed','Changed files'],['tests','Tests'],['logs','Logs'],['revisions','Revisions'],['evidence','Evidence']];
 let buildDetailTab:BuildDetailTab='overview',buildProject='',buildSort='new';
 function renderBuild(){const root=$('hl415-build');if(!root)return;root.replaceChildren();
- const head=node('div','','hl415-head');head.append(node('h2','Builds'));
+ const head=node('div','','hl415-head');
  const bRefresh=btn(refreshCtl.label(),()=>void refresh());bRefresh.disabled=refreshCtl.phase==='loading';head.append(bRefresh);
  // HL-VERIFY-001 part D: whether a failed verification may queue a revision by itself.
  if(verificationSettings){
@@ -374,7 +374,7 @@ function renderBuildDetail(root:HTMLElement,run:Rec){
  if(verified)top.append(node('span',`verification: ${s(verified.disposition)}`,'hl415-chip'));
  if(wfNext(run)==='open_review')top.append(node('span','next: review candidate','hl415-chip'));
  card.append(top);
- card.append(node('p',`Run ${runId} · Plan ${s(run.plan_id).slice(0,8)} · Started ${stamp(run.created_at)} · Updated ${stamp(run.updated_at)}`,'hl415-caption'));
+ card.append(node('p',`Run ${runId.slice(0,8)} · Plan ${s(run.plan_id).slice(0,8)} · Started ${stamp(run.created_at)} · Updated ${stamp(run.updated_at)}`,'hl415-caption'));
  // §13: the run's connected lifecycle strip (discovery → … → review).
  const runStrip=node('div','','lc-strip-host');runStrip.dataset.recordId=runId;void mountLifecycleStrip(runStrip,runId);card.append(runStrip);
  // Each stage derives from verified execution records — never implied pass.
@@ -387,9 +387,28 @@ function renderBuildDetail(root:HTMLElement,run:Rec){
  card.append(tabStrip(BUILD_TABS.map(([id,label])=>({id,label})),buildDetailTab,(id)=>{buildDetailTab=id as BuildDetailTab;renderBuild()}));
  const body=node('div','','hl415-plan-body');card.append(body);
  if(buildDetailTab==='overview'){
-  if(attempts.length){const a=attempts[0];body.append(node('p',`Latest revision #${s(a.attempt)}: ${s(a.state)} · ${stamp(a.updated_at)}`,'hl415-status'));if(a.error)body.append(node('p',s(a.error),'hl415-error'))}
+  // §9 EVALUATION SUMMARY: baseline / candidate / latest revision outcomes,
+  // derived from the stored test records — never implied pass.
+  const evOutcome=testOutcome(run);
+  body.append(node('h4','Evaluation summary','hl415-plan-h'));
+  body.append(node('p',`Baseline: ${evOutcome.baseline} · Candidate: ${evOutcome.candidate}${attempts.length?` · Latest revision #${s(attempts[0].attempt)}: ${s(attempts[0].state)}`:''}`,'hl415-status'));
+  if(attempts.length){const a=attempts[0];if(a.error)body.append(node('p',s(a.error),'hl415-error'))}
   if(run.error)body.append(node('p',s(run.error),'hl415-error'));
   body.append(node('p',d?'Review decision recorded. Original project and host were not modified.':'No review decision recorded yet.','hl415-caption'));
+  body.append(node('h4','Changed files','hl415-plan-h'));
+  body.append(node('p','Candidate workspace snapshot — open the "Changed files" tab for the full list, or "Review candidate changes" for the diff.','hl415-caption'));
+ }else if(buildDetailTab==='changed'){
+  const filesHost=node('div','');body.append(filesHost);
+  void api(`/implementations/${encodeURIComponent(runId)}/review`).then((data)=>{
+   const snap=(data as Rec)?.snapshot as Rec|null|undefined;
+   if(!snap){filesHost.replaceChildren(node('p','No candidate workspace snapshot available for this run.','hl415-error'));return}
+   filesHost.replaceChildren();
+   body.append(node('p',`Changed files: ${s(snap.changed_files)}`,'hl415-status'));
+   const fileNames=Array.isArray(snap.files)?snap.files as Rec[]:[];
+   if(!fileNames.length){body.append(node('p','No file list recorded in the snapshot.','hl415-caption'));return}
+   const ul=node('ul');fileNames.forEach(f=>ul.append(node('li',`${s(f.change)}: ${s(f.path)}`)));filesHost.append(ul);
+   body.append(node('p','Full diff is in the candidate review — open "Review candidate changes".','hl415-caption'));
+  }).catch(e=>filesHost.replaceChildren(node('p',s(e),'hl415-error')));
  }else if(buildDetailTab==='tests'){
   for(const key of ['baseline_json','candidate_json'] as const){let parsed:Rec={};try{parsed=JSON.parse(s(run[key]||'{}')) as Rec}catch{};
    body.append(node('h4',key==='baseline_json'?'Baseline tests':'Candidate tests','hl415-plan-h'));
@@ -619,9 +638,20 @@ function mount(){if($('hl415-planning'))return true;
  // and nested panels inside panels (redesign §1).
  const panel=$('workview-plans');
  if(panel)panel.prepend(planning);else plansLegacy.insertAdjacentElement('beforebegin',planning);
- const build=node('section','','hl415');build.id='hl415-build';buildLegacy.insertAdjacentElement('beforebegin',build);
+ const build=node('section','','hl415');build.id='hl415-build';
+ // §9: mount at the TOP of the builds workspace panel — never inside the legacy
+ // "Evaluated implementation" <details> wrapper (index.html surrounds the old list
+ // in <details class="fold">, which collapses to 0×0 and hides the whole section).
+ // Mirror the Plans treatment so the new CI table is the visible panel content.
+ const buildPanel=$('workview-builds');
+ if(buildPanel)buildPanel.prepend(build);else buildLegacy.insertAdjacentElement('beforebegin',build);
  // Keep old nodes alive for legacy handlers but hide their obsolete presentation.
  (plansLegacy as HTMLElement).style.display='none';buildLegacy.style.display='none';
+ // The legacy "Evaluated implementation" <details> (summary, h2, hint, legacy list)
+ // is retired wholesale — not just the list node — so no redundant container or
+ // repeated header sits above the build table.
+ const buildWrap=(buildLegacy.closest('details')||buildLegacy.parentElement) as HTMLElement|null;
+ if(buildWrap&&buildWrap!==buildPanel){buildWrap.setAttribute('hidden','');buildWrap.classList.add('hl413-hide-legacy')}
  // The whole legacy card (heading, hint, list) is retired — not just the list node.
  const legacyPlansCard=plansLegacy.parentElement;
  if(legacyPlansCard&&legacyPlansCard!==panel){legacyPlansCard.setAttribute('hidden','');legacyPlansCard.classList.add('hl413-hide-legacy')}

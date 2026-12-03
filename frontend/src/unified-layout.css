@@ -4,13 +4,12 @@
  * Palette mirrors the existing dark theme: bg #0B1E20/#102022, text #dceae7,
  * accent greens (#a9d2be/#87e7ba), borders #426574/#415a66. */
 
-/* ── HL-UI-PLAN-001 §4.2 design tokens (new.md.md) ─────────────────────────
- * The single source of truth for the desired visual identity: a neutral
- * navy/slate dark system with an indigo accent (replacing the pre-token teal
- * theme). Surfaces migrate onto these tokens incrementally; hard-coded hexes
- * elsewhere are the legacy palette being replaced. */
+/* ── HL-UI-PLAN-001 §14 design tokens ──────────────────────────────────────
+ * Single source of truth for the visual identity: a neutral navy/slate dark
+ * operational workspace with a teal (Hermesha) accent. Surfaces migrate onto
+ * these tokens; hard-coded hexes elsewhere are the legacy palette. */
 :root {
-    /* §14 design tokens — spec-exact values (doc redesign.md §14) */
+    /* §14 design tokens — value set (teal accent, neutral surfaces) */
     --hl-bg: #0B1419;         /* application background */
     --hl-nav: #101C23;        /* navigation background */
     --hl-surface: #111E25;    /* main workspace */
@@ -30,19 +29,44 @@
     --hl-cancelled: #94A3B8;  /* cancelled */
     --hl-font-ui: Inter, system-ui, sans-serif;
     --hl-font-mono: "JetBrains Mono", "Fira Code", monospace;
-    --hl-radius: 8px;
+    --hl-radius: 6px;
     --hl-header-h: 52px;
     --hl-status-h: 28px;
+    /* §14 typography & density */
+    --hl-h1: 23px;            /* page heading */
+    --hl-h2: 15px;            /* section heading */
+    --hl-title: 14px;         /* record title */
+    --hl-body: 13px;          /* body text */
+    --hl-body-lg: 14px;
+    --hl-meta: 12px;          /* secondary metadata */
+    --hl-btn-h: 34px;         /* button height */
+    --hl-badge-h: 22px;       /* status badge height */
+    /* Projects IDE tokens (spec: Projects Workspace UI Design §3) — neutral dark
+       IDE surfaces, Hermesha accent reserved for active states. Distinct set so
+       the IDE never inherits the dashboard teal surfaces. */
+    --hlp-bg: #181818;        /* IDE shell, sidebar, activity bar, tabs, bottom, status */
+    --hlp-editor: #1F1F1F;    /* editor + active tab */
+    --hlp-surface: #1B1B1B;   /* panes nested in the shell */
+    --hlp-hover: #2A2D2E;     /* interactive rows */
+    --hlp-selected: #303D40;  /* selected files */
+    --hlp-border: #2B2B2B;    /* structural separator */
+    --hlp-text: #CCCCCC;      /* primary text */
+    --hlp-text-2: #969696;    /* secondary text */
+    --hlp-muted: #707070;     /* disabled / inactive */
+    --hlp-accent: #65C4B5;    /* active states, sparing */
+    --hlp-mod: #D7BA7D;       /* git modified */
+    --hlp-added: #73C991;     /* git added */
+    --hlp-del: #F48771;       /* git deleted */
+    --hlp-radius: 4px;        /* menus / inputs / transient controls; 0 for structure */
 }
 #app {
     display: grid;
     grid-template-areas:
-        "header header"
-        "nav    nav"
-        "main   panel"
-        "status status";
-    grid-template-columns: minmax(0, 1fr) var(--inspector-w, 348px);
-    grid-template-rows: 54px 44px minmax(0, 1fr) 36px;
+        "header header header"
+        "rail   main   panel"
+        "status status status";
+    grid-template-columns: 44px minmax(0, 1fr) var(--inspector-w, 348px);
+    grid-template-rows: 40px minmax(0, 1fr) 24px;
     height: 100vh;
     height: 100dvh;
     /* clip, not hidden: a hidden box can still be scrolled by focus, which pushed the
@@ -58,7 +82,7 @@
 /* The author .header-chat-btn display beats the hidden attribute (the same trap the
    V2 audit caught on the workspace tabs) — keep hidden topbar buttons truly hidden. */
 #app .topbar button[hidden] { display: none !important; }
-#app #primary-nav       { grid-area: nav;    min-width: 0; min-height: 0; }
+#app #primary-nav       { grid-area: rail;   min-width: 0; min-height: 0; }
 #app #main-workspace    { grid-area: main;   min-width: 0; min-height: 0; overflow: auto; }
 #app #status-strip      { grid-area: status; min-width: 0; }
 /* style.css lays `main` out as the old 2-col dashboard grid; the unified shell stacks one
@@ -74,7 +98,7 @@
 /* An empty fixed-size track still reserves the strip — zero it with the panel. */
 #app:has(#contextual-panel[hidden]).layout-home,
 #app:has(#contextual-panel[hidden]).layout-workspace {
-    grid-template-columns: minmax(0, 1fr) 0;
+    grid-template-columns: 44px minmax(0, 1fr) 0;
 }
 
 /* ---- layout variants: width of the contextual panel, world size ---- */
@@ -84,14 +108,14 @@
    collapsible to 0. */
 #app.layout-home,
 #app.layout-workspace {
-    grid-template-columns: minmax(0, 1fr) var(--inspector-w, 348px);
+    grid-template-columns: 44px minmax(0, 1fr) var(--inspector-w, 348px);
 }
 #app.layout-focus {
-    grid-template-columns: minmax(0, 1fr) 0;
+    grid-template-columns: 44px minmax(0, 1fr) 0;
 }
 #app.inspector-collapsed.layout-home,
 #app.inspector-collapsed.layout-workspace {
-    grid-template-columns: minmax(0, 1fr) 0;
+    grid-template-columns: 44px minmax(0, 1fr) 0;
 }
 
 /* Override the historical fixed height / grid-column on <aside> and the old #shell sizing. */
@@ -501,10 +525,10 @@
 #app .work-sidebar-title {
     padding: 0 8px 10px;
     font-size: 11px;
-    font-weight: 700;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    color: #758B95;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: none;
+    color: var(--hl-text-3);
 }
 #app #work-subnav {
     display: flex;
@@ -514,11 +538,11 @@
 }
 #app .work-nav-group {
     margin: 14px 8px 4px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    color: #5F7580;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: none;
+    color: var(--hl-text-3);
 }
 #app #work-subnav button {
     display: block;
@@ -1009,8 +1033,8 @@
 
 /* Workspace heading for Work (§3: one title bar, 60px, no uppercase) */
 #app #workspace-work .workspace-heading h2 {
-    color: #E4EDF2;
-    font-size: 18px;
+    color: var(--hl-text);
+    font-size: var(--hl-h1);
     font-weight: 600;
     text-transform: none;
     letter-spacing: 0;
@@ -1850,64 +1874,139 @@
 /* The file inspector is the right-hand column of the panel's flex row; its
    visibility is just its own `hidden` attribute (phase415-workspace.css). */
 
-/* ===== P1: status strip (bottom, 32–40px) ===== */
+/* ===== P1: status bar (bottom, spec §13 — one compact flat 24px bar) ===== */
 #app #status-strip {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 0 14px;
-    border-top: 1px solid #1c3a47;
-    background: #0E1E20;
+    gap: 14px;
+    padding: 0 10px;
+    border-top: 1px solid var(--hlp-border);
+    background: var(--hlp-bg);
     font-size: 11px;
+    color: var(--hlp-text-2);
     overflow: hidden;
+    min-width: 0;
 }
 #app #status-strip #global-status {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 12px;
     flex-wrap: nowrap;
     min-width: 0;
     overflow: hidden;
+    flex: 0 0 auto;
 }
 #app #status-strip #global-status span {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--hlp-text-2);
+    font-size: 11px;
+    line-height: 24px;
 }
-/* The World's operational status lives in this same strip (hermesha-unified-ui-spec.md
-   §2 — shell global status): one bar at
-   the bottom of the app instead of a block between the canvas and the composer. */
-#app #status-strip #status-world {
+#app #status-strip #global-status #connection-status[data-state="live"] { color: var(--hlp-accent); }
+#app #status-strip #global-status #connection-status[data-state="connecting"] { color: var(--hlp-muted); }
+#app #status-strip #global-status #connection-status[data-state="offline"] { color: var(--hlp-del); }
+/* The World's operational status folds into the overflow menu (spec §13 —
+   diagnostics and operational controls do not clutter the 24px bar). */
+#app #status-strip #status-world { display: block; min-width: 0; }
+#app #status-strip #status-world:empty { display: none; }
+/* The IDE workspace row is reparented into this single bar (spec phase 2 §9);
+   it flexes across the middle so its right group reaches the bar's right edge. */
+#app #status-strip #status-ide-slot { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; }
+#app #status-strip #status-ide-slot:empty { display: none; }
+#app #status-running-count[data-state="none"] { color: var(--hlp-text-2); }
+#app #status-running-count[data-state="running"] { color: var(--hlp-accent); }
+#app #status-latest-event { color: var(--hlp-muted); }
+#app #status-strip .status-strip-right { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; min-width: 0; }
+#app #status-strip #data-freshness-status { white-space: nowrap; color: var(--hlp-muted); }
+#app #status-strip .status-icon-btn {
+    background: none;
+    border: none;
+    color: var(--hlp-text-2);
+    font-size: 13px;
+    line-height: 1;
+    padding: 0 4px;
+    height: 22px;
+    cursor: pointer;
+    border-radius: var(--hlp-radius);
+}
+#app #status-strip .status-icon-btn:hover { background: var(--hlp-hover); color: var(--hlp-text); }
+/* Overflow menu: fixed above the bar's right edge; contains the town HUD and
+   the status actions as flat rows. */
+#app .status-overflow-menu {
+    position: fixed;
+    bottom: 28px;
+    right: 8px;
+    z-index: 90;
+    min-width: 230px;
+    max-width: 320px;
+    background: var(--hl-elevated);
+    border: 1px solid var(--hlp-border);
+    border-radius: var(--hlp-radius);
+    box-shadow: 0 8px 24px #000a;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+#app .status-overflow-menu[hidden] { display: none; }
+#app .status-overflow-menu .status-overflow-label {
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--hlp-muted);
+    padding: 4px 10px 2px;
+}
+#app .status-overflow-menu button {
+    text-align: left;
+    background: none;
+    border: none;
+    color: var(--hlp-text);
+    padding: 7px 10px;
+    border-radius: var(--hlp-radius);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+#app .status-overflow-menu button:hover { background: var(--hlp-hover); }
+/* The town HUD (Roles/Bubbles/Motion + readouts) renders as menu rows here. */
+#app .status-overflow-menu .town-hud {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0;
+    border: none;
+    background: none;
+}
+#app .status-overflow-menu .town-hud > span,
+#app .status-overflow-menu .town-hud > details > summary,
+#app .status-overflow-menu .town-hud > button {
     display: flex;
     align-items: center;
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 0 4px;
-    border-left: 1px solid #1c3a47;
-}
-#app #status-strip #status-world:empty { display: none; }
-/* The IDE workspace row is reparented into this single strip (spec phase 2 §9). */
-#app #status-strip #status-ide-slot { display: flex; align-items: center; min-width: 0; flex: 0 0 auto; }
-#app #status-running-count[data-state="none"] { color: #AECBD0; }
-#app #status-running-count[data-state="running"] {
-    color: #93E7F2;
-    border: 1px solid #33666E;
-    border-radius: 10px;
-    padding: 2px 8px;
-}
-#app #status-latest-event { color: #7f9aa0; }
-#app .status-strip-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-#app #status-open-activity {
-    padding: 4px 10px;
-    background: none;
-    border: 1px solid #35505c;
-    border-radius: 8px;
-    color: #abc6c2;
-    font-size: 11px;
+    gap: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+    color: var(--hlp-text-2);
     cursor: pointer;
+    border-radius: var(--hlp-radius);
 }
-#app #status-open-activity:hover { background: #153033; color: #e6efe9; }
+#app .status-overflow-menu .town-hud details > summary { list-style: none; }
+#app .status-overflow-menu .town-hud details > summary::-webkit-details-marker { display: none; }
+#app .status-overflow-menu .town-hud details[open] > summary { background: var(--hlp-hover); }
+#app .status-overflow-menu .town-hud .town-rows,
+#app .status-overflow-menu .town-hud .town-bubble-history__list { padding: 2px 0 4px 22px; }
+#app .status-overflow-menu .town-hud .town-rows .town-row,
+#app .status-overflow-menu .town-hud .town-bubble-history__list .bubble-item {
+    padding: 3px 6px;
+    font-size: 11px;
+    color: var(--hlp-text-2);
+}
+#app #status-open-activity:hover,
+#app #status-overflow-menu #hc-sync:hover { background: var(--hlp-hover); }
 
 /* ===== P1: resizable + collapsible inspector ===== */
 /* The drag grip and the collapse tab are fixed to the viewport so they stay
@@ -1915,8 +2014,8 @@
    driven by --inspector-w (set and clamped by main.v2). */
 #app #inspector-grip {
     position: fixed;
-    top: 98px;
-    bottom: 36px;
+    top: 40px;
+    bottom: 24px;
     right: calc(var(--inspector-w, 348px) - 4px);
     width: 9px;
     cursor: ew-resize;
@@ -1942,39 +2041,39 @@
 
 #app #ctx-collapse {
     position: fixed;
-    top: 108px;
+    top: 48px;
     right: 6px;
     z-index: 75;
     padding: 2px 8px;
-    background: #0E1E20;
-    border: 1px solid #35505c;
-    border-radius: 8px;
-    color: #abc6c2;
+    background: var(--hlp-bg);
+    border: 1px solid var(--hlp-border);
+    border-radius: var(--hlp-radius);
+    color: var(--hlp-text-2);
     font-size: 13px;
     line-height: 1.2;
     cursor: pointer;
 }
-#app #ctx-collapse:hover { background: #153033; color: #e6efe9; }
+#app #ctx-collapse:hover { background: var(--hlp-hover); color: var(--hlp-text); }
 #app.layout-focus #ctx-collapse { display: none; }
 /* Collapsed: the panel column is 0 — the tab becomes the reopen control. */
 #app.inspector-collapsed #ctx-collapse {
     right: 4px;
-    top: 64px;
-    border-color: #426574;
-    color: #87e7ba;
+    top: 44px;
+    border-color: var(--hlp-border);
+    color: var(--hlp-accent);
 }
 
 /* ===== P1: inspector overlays content at 1024–1439px (hermesha-unified-ui-spec.md §2) ===== */
 @media (max-width: 1439px) {
     #app.layout-home,
     #app.layout-workspace {
-        grid-template-columns: minmax(0, 1fr) 0;
+        grid-template-columns: 44px minmax(0, 1fr) 0;
     }
     #app.layout-home #contextual-panel,
     #app.layout-workspace #contextual-panel {
         position: fixed;
-        top: 98px;
-        bottom: 36px;
+        top: 40px;
+        bottom: 24px;
         right: 0;
         width: var(--inspector-w, 348px);
         box-shadow: -14px 0 34px #000a;

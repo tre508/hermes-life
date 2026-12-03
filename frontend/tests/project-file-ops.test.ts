@@ -70,9 +70,11 @@ test('the create/rename prompt is a dialog, not a browser prompt', () => {
 // --- D4: dirty tracking -------------------------------------------------------
 
 test('user edits mark the doc dirty; programmatic set() does not', () => {
-    assert.match(lib, /updateListener\.of\(\(u\)=>\{\s*if\(u\.docChanged&&!programmatic\)userChange\?\.\(\)/,
+    // Engine-agnostic contract (Monaco): the content listener distinguishes a
+    // real user edit from a programmatic set() (squelch) so only keystrokes dirty.
+    assert.match(lib, /onDidChangeContent\(\(\)=>\{\s*if\(!squelch\)userChange\?\.\(\)/,
         'the lib distinguishes user edits from set()');
-    assert.match(lib, /programmatic=true;/, 'set() suppresses the dirty signal');
+    assert.match(lib, /squelch=true;/, 'set() suppresses the dirty signal');
     assert.match(ui, /dirtyDocs=new Set<string>\(\)/, 'per-doc dirty set');
     assert.match(ui, /label\.textContent=mark\+name/, 'the tab shows the marker');
     assert.match(css, /hc415-tab\[data-dirty="true"\]/, 'dirty is styled');

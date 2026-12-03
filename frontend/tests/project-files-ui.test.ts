@@ -67,10 +67,13 @@ test('open/edit/save: the preview has an editor and saves via PUT with a stalene
     assert.match(css, /\.hc415-preview-head/);
 });
 
-test('clicking a file OPENS it; attaching is an explicit control on the row', () => {
+test('clicking a file OPENS it; attach moves to the context menu (no permanent row button)', () => {
     assert.match(ui, /row\.onclick=\(\)=>\{void openFile\(node\.path\)\}/);
-    assert.match(ui, /attach\.onclick=\(ev\)=>\{ev\.stopPropagation\(\);void toggleFile\(node\.path\)\}/);
-    // Tree rows must not be <button> elements: they now contain their own buttons.
+    // Explorer spec: NO permanently visible row buttons — attach lives in the
+    // row context menu (Attach/Detach), not as a per-row ⊕/✓ control.
+    assert.match(ui, /items\.push\(item\(attached\.has\(path\)\?'Detach':'Attach',\(\)=>\{void toggleFile\(path\)\}\)\)/);
+    assert.doesNotMatch(ui, /const attach=button\(attached\.has\(node\.path\)\?'✓':'⊕'/);
+    // Tree rows must not be <button> elements: they carry a chevron/icon split.
     assert.doesNotMatch(ui, /const row=document\.createElement\('button'\);row\.type='button';/);
     assert.match(ui, /row\.setAttribute\('role','button'\)/);
     // The old coupling — attach AND preview in one handler — is gone.

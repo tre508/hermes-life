@@ -105,6 +105,9 @@ export interface RowOptions {
     selected?: boolean;
     /**dim rows read as finished/superseded history. */
     dim?: boolean;
+    /** Optional linked-lifecycle strip (§13), rendered on its own wrapped line
+     *  below the row content on the same row box. */
+    strip?: HTMLElement;
 }
 
 /**
@@ -138,6 +141,12 @@ export function recordRow(opts: RowOptions): HTMLElement {
                 opts.onSelect?.();
             }
         });
+    }
+    if (opts.strip) {
+        row.classList.add('wr-row-stripped');
+        const wrap = node('div', '', 'wr-row-strip');
+        wrap.append(opts.strip);
+        row.append(wrap);
     }
     return row;
 }

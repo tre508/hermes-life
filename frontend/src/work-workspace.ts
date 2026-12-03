@@ -1001,9 +1001,21 @@ function setWorkView(view: string) {
  * opening a record hands the selection to navigation-state (destination
  * results), which the existing response/evidence document renderer follows.
  * ===================================================================== */
-type ResultFilter = 'all' | 'investigation' | 'implementation' | 'report';
+type ResultFilter = 'all' | 'investigation' | 'implementation' | 'report' | 'research' | 'artifact';
 let resultFilter: ResultFilter = 'all';
 let resultQuery = '';
+
+//: §11 presentable outcome-type names (the backend emits lowercase outcome_class ids).
+function resultTypeLabel(oc: string): string {
+    switch (oc) {
+        case 'investigation': return 'Investigation';
+        case 'implementation': return 'Implementation';
+        case 'report': return 'Report';
+        case 'research': return 'Research';
+        case 'artifact': return 'Artifact';
+        default: return oc ? (oc[0].toUpperCase() + oc.slice(1)) : '';
+    }
+}
 
 /** Project from the task prompt's leading "@<name>" marker (user-typed data). */
 function taskProject(t: { prompt?: unknown }): string {
@@ -1031,6 +1043,7 @@ function renderResultsLibrary() {
     const FILTERS: Array<[ResultFilter, string]> = [
         ['all', 'All'], ['investigation', 'Investigations'],
         ['implementation', 'Implementations'], ['report', 'Reports'],
+        ['research', 'Research'], ['artifact', 'Artifacts'],
     ];
     const counts: Record<string, number> = { all: tasks.length };
     for (const [id] of FILTERS.slice(1)) {
@@ -1090,7 +1103,7 @@ function renderResultRowsInto(rows: HTMLElement) {
         const row = node('div', '', 'task-record-row');
         if (selectedResultId === id) row.classList.add('task-record-row-selected');
         row.append(node('span', titleLine(str(t.prompt).replace(/^\s*@\S+\s*/, '') || `Task ${id.slice(0, 8)}`, 80), 'task-record-title'));
-        row.append(node('span', outcomeClass || '—', 'task-record-cell'));
+        row.append(node('span', resultTypeLabel(outcomeClass) || '—', 'task-record-cell'));
         row.append(node('span', taskProject(t) || '—', 'task-record-cell'));
         row.append(node('span', shortStamp(stamp), 'task-record-cell'));
         row.classList.add('task-record-row-clickable');
@@ -1118,7 +1131,7 @@ function renderResultDetail(host: HTMLElement, t: TaskRec) {
     const head = node('div', '', 'hl415-row');
     head.append(node('h2', titleLine(str(t.prompt).replace(/^\s*@\S+\s*/, '') || `Task ${id.slice(0, 8)}`, 90), 'hl415-detail-title'));
     head.append(node('span', str(t.state), 'hl415-chip'));
-    if (outcomeClass) head.append(node('span', outcomeClass, 'hl415-chip'));
+    if (outcomeClass) head.append(node('span', resultTypeLabel(outcomeClass), 'hl415-chip'));
     host.append(head);
     host.append(node('p', `${taskProject(t) ? taskProject(t) + ' · ' : ''}${new Date(str(stamp)).toLocaleString()}${t.conversation_id ? ' · from chat conversation ' + str(t.conversation_id).slice(0, 8) : ' · autonomous run'}`, 'hl415-caption'));
     // §13: the outcome's connected lifecycle, from the chain the library loaded.
@@ -1212,6 +1225,13 @@ registerTaskValidator(() => (tasks.length ? tasks.map(t => str(t.id)) : null));
 onNavigationChange((nav) => {
     if (nav.workspace !== 'work') return;
     setWorkView(nav.workView);
+    // §11: a deep link into Results (openResults / "Open evidence →") selects that
+    // outcome in the library — the document-style detail replaces the retired
+    // legacy response workspace as the destination.
+    if (nav.workView === 'results') {
+        if (nav.selectedTaskId) { selectedResultId = nav.selectedTaskId; resultDetailTab = 'summary'; renderResultsLibrary(); }
+        return;
+    }
     if (nav.selectedTaskId && nav.selectedTaskId !== selectedId) {
         // Deep link / Back-Forward restore: select the task. A missing id
         // gets the controlled empty state instead of silence.
