@@ -393,10 +393,10 @@ class Runtime:
                     self.chat_models.observe(ident, payload)
                 # The CLI names its session in its init event, before the first
                 # token. Recording it here (not only when the turn ends) is what
-                # lets the chat re-read this turn's transcript WHILE it runs: the
-                # stream carries tool activity but no reasoning, so the stored
-                # transcript is the only place the reasoning exists before the
-                # turn completes. State is preserved — this only adds the id.
+                # lets the chat re-read this turn's transcript on reload. Since
+                # the labeled `hermes.reasoning` channel exists, live reasoning
+                # comes from the stream; this transcript read is the reload
+                # fallback. State is preserved — this only adds the id.
                 if isinstance(payload, dict):
                     early_session = payload.get('session_id')
                     current = self.store.task(ident) or {}

@@ -215,3 +215,53 @@ def test_sessions_do_not_survive_a_restart(monkeypatch):
     assert cfg.verify_token(token)
     fresh = GateConfig()  # same cookie key, empty session store — a restart
     assert not fresh.verify_token(token)
+
+
+# ---- Loopback trust (2026-12-03): desktop shell needs no password ----------
+# The backend binds 127.0.0.1 only; a loopback Host header can only originate
+# from the machine itself (desktop shell / local browser / vite proxy), while
+# the tunnel always forwards the public hostname. The gate is therefore bypassed
+# for loopback hosts and enforced for everything else.
+def test_loopback_host_bypasses_the_gate(tmp_path, monkeypatch):
+    _gate_on(monkeypatch)
+    with TestClient(create_app(tmp_path / 'life.db', FakeAdapter())) as client:
+        r = client.get('/api/personality', headers={'Host': '127.0.0.1:8766'})
+        assert r.status_code == 200
+        r = client.get('/api/personality', headers={'Host': 'localhost:8766'})
+        assert r.status_code == 200
+
+
+def test_public_host_still_requires_unlock(tmp_path, monkeypatch):
+    _gate_on(monkeypatch)
+    with TestClient(create_app(tmp_path / 'life.db', FakeAdapter())) as client:
+        r = client.get('/api/personality', headers={'Host': 'dev.hermeshaplease.com'})
+        assert r.status_code == 401
+
+
+def test_status_reports_the_gate_off_for_loopback(tmp_path, monkeypatch):
+    _gate_on(monkeypatch)
+    with TestClient(create_app(tmp_path / 'life.db', FakeAdapter())) as client:
+        r = client.get('/api/entrance/status', headers={'Host': '127.0.0.1:8766'})
+        assert r.status_code == 200
+        assert r.json()['enabled'] is False
+        r = client.get('/api/entrance/status', headers={'Host': 'dev.hermeshaplease.com'})
+        assert r.json()['enabled'] is True
+
+
+def test_tunnel_shape_localhost_host_with_forwarding_stays_gated(tmp_path, monkeypatch):
+    """The real tunnel path arrives as cloudflared -> vite proxy -> backend:
+    Host rewrites to loopback but cloudflared attaches forwarding headers.
+    Those headers must keep the gate ON even with a loopback Host."""
+    _gate_on(monkeypatch)
+    with TestClient(create_app(tmp_path / 'life.db', FakeAdapter())) as client:
+        r = client.get('/api/personality', headers={
+            'Host': 'localhost:5173',
+            'X-Forwarded-For': '203.0.113.9',
+            'Cf-Connecting-Ip': '203.0.113.9',
+        })
+        assert r.status_code == 401
+        r = client.get('/api/entrance/status', headers={
+            'Host': 'localhost:5173',
+            'X-Forwarded-For': '203.0.113.9',
+        })
+        assert r.json()['enabled'] is True

@@ -159,7 +159,9 @@ class MemoryConsolidation:
             except (ValueError, TypeError):
                 pass
 
-        if not self.store.connected():
+        try:
+            self.store.connection.execute('SELECT 1').fetchone()
+        except Exception:
             return {'action': 'error', 'reason': 'database not connected'}
 
         try:

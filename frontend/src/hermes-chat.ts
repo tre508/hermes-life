@@ -1,6 +1,12 @@
+/** Hermesha chat — canonical conversation surface. ChatGPT-style visual layer:
+ *  ./chat-gpt.css loads after hermes-chat.css and re-skins every surface below
+ *  without touching behaviour. */
 import './hermes-chat.css';
 import './chat-upgrade.css';
 import './chat-clarity.css';
+// ChatGPT-style visual layer: loaded LAST so it wins the cascade over every
+// older chat stylesheet without touching behaviour.
+import './chat-gpt.css';
 import { renderHermesMarkdown } from './chat-markdown';
 import { initChatAttach, chatAttachmentBlock, clearChatAttachments } from './chat-attach';
 import { gateLogout, gateRegisterPasskey } from './gate';
@@ -31,11 +37,11 @@ root.innerHTML=`<section id="hc-panel" role="region" aria-label="Hermes conversa
  </aside>
  <div class="hc-main">
  <header class="hc-head"><button id="hc-sidebar-expand" type="button" title="Show the conversation history" aria-label="Show the conversation history"><span aria-hidden="true">☰</span></button><div class="hc-brand"><span class="hc-logo" aria-hidden="true">✦</span><div class="hc-brand-copy"><strong id="hc-thread-title">New conversation</strong><small id="hc-state">Hermesha · connected</small></div></div><span class="hc-actions" aria-hidden="true"></span></header>
- <main id="hc-messages" aria-live="polite"><div class="hc-empty">Start a conversation with Hermes.<br>Messages and tasks share the same thread.</div><button id="hc-jump-latest" type="button" title="Jump to the latest messages" hidden>↓ Latest</button></main>
+ <main id="hc-messages" aria-live="polite"><div class="hc-empty">What can I help you with?<br><span>Messages, tasks and hosted files share the same thread.</span></div><button id="hc-jump-latest" type="button" title="Jump to the latest messages" hidden>↓ Latest</button></main>
  <div id="hc-progress" hidden><span id="hc-progress-label">Hermes is working…</span><button id="hc-details">Activity ▾</button><button id="hc-stop" type="button" title="Stop current task">Stop</button></div>
  <div id="hc-events" hidden></div>
  <div id="hc-feedback" role="status"></div>
- <form id="hc-form"><div class="hc-composer-box"><div id="hc-attach-chips" class="hc-attach-chips" hidden></div><textarea id="hc-input" rows="1" placeholder="Ask Hermesha to build, explain, fix, or research…" aria-label="Message Hermesha"></textarea><div class="hc-composer-tools"><button id="hc-attach" type="button" title="Attach files, folders, images or a URL to this message"><span aria-hidden="true">＋</span> Attach</button></div><div class="hc-composer-actions"><button id="hc-tools-button" type="button" aria-haspopup="dialog" aria-expanded="false" title="Message tools — file access mode for attachments"><span class="hc-tools-label">Tools</span><span class="hc-caret" aria-hidden="true"> ▾</span></button><button id="hc-model-button" type="button" aria-haspopup="dialog" aria-expanded="false" title="Change the chat model — provider and catalogue inside"><span id="hc-model-button-label">Worker default</span><span class="hc-caret" aria-hidden="true"> ▾</span></button><button id="hc-usage-chip" type="button" class="hc-metrics-toolbar" aria-haspopup="dialog" aria-expanded="false" title="Live model usage — click for the detail panel"><span class="hc-metric hc-metric-context" id="hc-metric-context">Context: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-tokens" id="hc-metric-tokens">Tokens: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-cost" id="hc-metric-cost">Cost: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-balance" id="hc-metric-balance">Balance: —</span></button><button id="hc-mic" type="button" title="Dictate your message with the microphone"><span aria-hidden="true">🎤</span> Mic</button><button id="hc-send" type="submit" title="Send message (Enter) · Shift+Enter adds a new line"><span aria-hidden="true">➤</span> Send</button></div><div id="hc-tools-popover" class="hc-popover" hidden role="dialog" aria-label="Message tools"></div></div></form>
+ <form id="hc-form"><div class="hc-composer-box"><div id="hc-attach-chips" class="hc-attach-chips" hidden></div><textarea id="hc-input" rows="1" placeholder="Ask Hermes anything…" aria-label="Message Hermesha"></textarea><div class="hc-composer-tools"><button id="hc-attach" type="button" title="Attach files, folders, images or a URL to this message"><span aria-hidden="true">＋</span> Attach</button></div><div class="hc-composer-actions"><button id="hc-tools-button" type="button" aria-haspopup="dialog" aria-expanded="false" title="Message tools — file access mode for attachments"><span class="hc-tools-label">Tools</span><span class="hc-caret" aria-hidden="true"> ▾</span></button><button id="hc-model-button" type="button" aria-haspopup="dialog" aria-expanded="false" title="Change the chat model — provider and catalogue inside"><span id="hc-model-button-label">Worker default</span><span class="hc-caret" aria-hidden="true"> ▾</span></button><button id="hc-mic" type="button" title="Dictate your message with the microphone"><span aria-hidden="true">🎤</span> Mic</button><button id="hc-send" type="submit" title="Send message (Enter) · Shift+Enter adds a new line"><span aria-hidden="true">➤</span> Send</button></div><div id="hc-tools-popover" class="hc-popover" hidden role="dialog" aria-label="Message tools"></div></div><div id="hc-telemetry" class="hc-telemetry-strip"><button id="hc-usage-chip" type="button" class="hc-metrics-toolbar" aria-haspopup="dialog" aria-expanded="false" title="Live model usage — click for the detail panel"><span class="hc-metric hc-metric-context" id="hc-metric-context">Context: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-tokens" id="hc-metric-tokens">Tokens: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-cost" id="hc-metric-cost">Cost: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-balance" id="hc-metric-balance">Balance: —</span></button></div></form>
  </div>
 </section>`;
 /* Chat audit §8: the floating assistant is RETIRED. There is exactly ONE chat
@@ -156,7 +162,8 @@ function renderTraceInto(host:HTMLElement,t:{steps:TraceStep[]},live:boolean):vo
    if(!n||!n.isConnected||n.className!=='hc-trace-note'){n=document.createElement('div');n.className='hc-trace-note';host.append(n);flowEls.set(i,n);}
    n.textContent=step.text;n.dataset.sig=sig;return;
   }
-  // Tool step: one row, numbered in call order across the whole turn.
+  // Tool step: one row. No call numbering — ChatGPT-style rows are identified
+  // by their action name, not an index (user brief, 2026-12-03).
   toolIdx++;
   const act=toolAction(step.label,step.args);
   let row=flowEls.get(i);
@@ -165,10 +172,9 @@ function renderTraceInto(host:HTMLElement,t:{steps:TraceStep[]},live:boolean):vo
    row=document.createElement('div');row.className='hc-tool';
    const line=document.createElement('div');line.className='hc-tool-line';
    const status=document.createElement('span');status.className='hc-tool-status hc-tool-live';status.textContent='●';
-   const num=document.createElement('span');num.className='hc-tool-num';num.textContent=String(toolIdx)+'.';
    const pill=document.createElement('span');pill.className='hc-tool-name';pill.textContent=act.name;
    const cmd=document.createElement('code');cmd.className='hc-tool-cmd';cmd.textContent=act.text;
-   line.append(status,num,pill,cmd);row.append(line);
+   line.append(status,pill,cmd);row.append(line);
    host.append(row);flowEls.set(i,row);
    if(stick)messages.scrollTop=messages.scrollHeight;
   }
@@ -176,7 +182,6 @@ function renderTraceInto(host:HTMLElement,t:{steps:TraceStep[]},live:boolean):vo
   const status=line.querySelector('.hc-tool-status')!;
   status.className='hc-tool-status'+(step.ms===undefined?' hc-tool-live':'');
   status.textContent=step.ms===undefined?'●':'✓';
-  row.querySelector('.hc-tool-num')!.textContent=String(toolIdx)+'.';
   row.querySelector('.hc-tool-name')!.textContent=act.name;
   row.querySelector('.hc-tool-cmd')!.textContent=act.text;
   let ms=line.querySelector('.hc-tool-ms');
@@ -237,8 +242,21 @@ function refreshTrace(taskId:string,redraw=false):void{
  flowEls.forEach((el,i)=>{if(i>=t.steps.length){el.remove();flowEls.delete(i);}});
  if(keepAnchor)applyAnchor(keepAnchor);else messages.scrollTop=messages.scrollHeight;
  // The progress line says what is happening right now, not just "working".
+ // Turn awareness (user brief, 2026-12-03): after a tool result the model is
+ // thinking about its next move — that dead air is provider TTFT, so name it:
+ // "Turn N · thinking" instead of an undifferentiated working label.
  const label=el('hc-progress-label');
- if(label&&!el('hc-progress').hidden)label.textContent=traceSummary(t);
+ if(label&&!el('hc-progress').hidden){
+   const toolsN=t.steps.filter(s=>s.kind==='tool').length;
+   const last=t.steps[t.steps.length-1];
+   let prefix='';
+   if(last&&last.kind==='tool'){
+     prefix=last.result===undefined?'running tool — ':`Turn ${toolsN+1} · thinking — `;
+   }else if(last&&last.kind==='thought'&&toolsN){
+     prefix=`Turn ${toolsN+1} · thinking — `;
+   }
+   label.textContent=prefix+traceSummary(t);
+ }
 }
 function showExplicitThought(taskId:string,delta:string):void {
  if(taskId!==activeTask||!delta)return;
@@ -280,7 +298,7 @@ function hydrateTraceNow(taskId:string,force=false,rerender=true):Promise<void>{
     else if(raw.kind==='text'&&typeof raw.text==='string'&&raw.text.trim())steps.push({kind:'text',text:raw.text});
     else if(raw.kind==='tool')steps.push({kind:'tool',label:String(raw.label||'tool'),args:raw.args??null,
      result:typeof raw.result==='string'?raw.result:undefined,startedAt:0,
-     ms:typeof raw.ms==='number'?raw.ms:undefined});
+     ms:typeof raw.ms==='number'&&raw.ms>0?raw.ms:undefined});
    }
    if(!steps.length){restore();return;}
    placeholder.steps=steps;
@@ -704,7 +722,28 @@ async function refreshChatBalance(){
  }catch { host.textContent='Balance temporarily unavailable'; if(mBalance)mBalance.textContent='Balance temporarily unavailable'; /* no fabricated balance */ }
 }
 
-function state(text:string){el('hc-state').textContent=text;}
+function state(text:string){connMirrorEnabled=false;el('hc-state').textContent=text;}
+/* The header subtitle must tell the truth about the connection. The footer's
+   #connection-status is the authoritative signal (main.v2 owns it); mirror it
+   here so the header can never claim "connected" while the socket is down.
+   state() still owns execution text ('Hermes is working' etc.); the mirror
+   only rewrites the header when the CONNECTION itself changes. */
+let connMirrorEnabled=true;
+function syncConnHeader(){
+  const node=document.getElementById('connection-status');
+  const stateEl=document.getElementById('hc-state');
+  if(!node||!stateEl)return;
+  const raw=(node.textContent||'').replace(/^Connection:\s*/i,'').trim().toLowerCase();
+  if(!connMirrorEnabled)return; // an execution state is on screen
+  stateEl.textContent=raw==='live'?'Hermesha · connected':'Hermesha · '+(raw||'connecting');
+}
+{
+  const conn=document.getElementById('connection-status');
+  if(conn){
+    new MutationObserver(syncConnHeader).observe(conn,{childList:true,characterData:true,subtree:true});
+    syncConnHeader();
+  }
+}
 /** Audit §9F: the composer must switch Send → Stop while a task is running,
  *  instead of disabling itself and leaving Stop buried in the progress strip. */
 let runningNow:boolean|null=null;
@@ -865,7 +904,7 @@ async function render(forceBottom=false){
     if(!applyAnchor(anchor))messages.scrollTop=topBefore;
   });};
   // Do not clear while the HTTP request is in flight.
-  if(!conversationId){messages.innerHTML='<div class="hc-empty">Start a conversation with Hermes.<br>Messages and tasks share the same thread.</div>';void refreshChatUsage('');return;}
+  if(!conversationId){messages.innerHTML='<div class="hc-empty">What can I help you with?<br><span>Messages, tasks and hosted files share the same thread.</span></div>';void refreshChatUsage('');return;}
   try{
     const data=await request<{turns:Turn[]}>(`/api/conversations/${encodeURIComponent(thread)}`);
     if(generation!==hcRenderGeneration||thread!==conversationId)return;
@@ -1017,7 +1056,33 @@ async function renderFinished(taskId=''){
 /** Write text only when it changed. The usage telemetry handler runs on every
  *  session_usage event (many per second); unchanged writes still mutate the DOM. */
 function setText(node:Element|null,text:string):void{if(node&&node.textContent!==text)node.textContent=text;}
+/* CLI-parity (user brief, 2026-12-03): a task started OUTSIDE the app — e.g. the
+   Hermes CLI on the worker — must stream live into the conversation that is on
+   screen, instead of appearing only after completion. When the composer has no
+   active task, adopt the newest queued/running task for the open conversation:
+   its tool/reasoning events then match activeTask and the normal live trace
+   path takes over. Completion is handled by the existing pollTask flow. */
+let adoptCheckMs=0;
+async function adoptRunningTask(){
+  if(activeTask||!conversationId)return;
+  const now=Date.now();if(now-adoptCheckMs<4000)return;adoptCheckMs=now;
+  try{
+    const rows=await request<{id:string;state:string;conversation_id?:string}[]>('/api/tasks');
+    const running=rows.filter(t=>['queued','running','pending'].includes(String(t.state))&&t.conversation_id===conversationId);
+    if(!running.length)return;
+    const t=running[running.length-1];
+    activeTask=t.id;activeState=String(t.state);lastSeq=0;
+    setRunning(true);state('Hermes is executing');
+    hydrateTrace(t.id);              // steps that already happened render from the trace store
+    void pollTask();                 // existing live-poll + completion path owns it from here
+    feedback.textContent='Streaming a running task from this conversation (started outside the app).';
+  }catch{/* gated or offline — retry on the next tick */}
+}
 function eventItem(e:Evt){if(e.task_id!==activeTask)return;if(e.sequence<=lastSeq)return;lastSeq=e.sequence;if(e.type==='hermes.text'){const delta=e.payload?.text;if(typeof delta==='string'){if(hasExplicitThoughtMarker(e.payload))showExplicitThought(e.task_id||'',delta);else streamBubble(e.task_id||'',delta);}return;}
+// Labeled reasoning channel (stream-json "reasoning" events, upstream commit 2026-12-03):
+// the CLI now emits the model's thinking as its own event type, so live reasoning no
+// longer depends on the transcript re-read — the trace poll becomes reload-fallback only.
+if(e.type==='hermes.reasoning'){const delta=e.payload?.text;if(typeof delta==='string')showExplicitThought(e.task_id||'',delta);return;}
 if(e.type==='hermes.session_usage'){
   // Real-time usage telemetry from the CLI during execution.
   // Update the persistent toolbar and popover immediately without waiting for poll.
@@ -1093,7 +1158,7 @@ void initializeChatModels();
 /* The chat is brought to life by its workspace becoming active, never by a
    launcher. Ownership of the refresh path stays here; main.v2 only announces
    the intent, so state never changes hands. */
-function openChat(){void render(true);void refreshThreads();if(!fanoutWired)connect()}
+function openChat(){void render(true);void refreshThreads();void adoptRunningTask();if(!fanoutWired)connect()}
 window.addEventListener('hermes:chat-open',()=>openChat());
 // V2 audit #11: account controls are global-header furniture, not chat furniture —
 // the topbar already owns Logout (main.v2.ts) and now hosts Passkey enrolment too.
@@ -1202,7 +1267,7 @@ initChatAttach();
 (el('hc-send') as HTMLButtonElement).addEventListener('click',ev=>{
   if((el('hc-send') as HTMLButtonElement).dataset.mode==='stop'){ev.preventDefault();el('hc-stop').click();}
 });
-setInterval(()=>{if(activeTask)void pollTask()},1500);
+setInterval(()=>{if(activeTask)void pollTask();else void adoptRunningTask()},1500);
 /* Balance refresh cadence (SPEC §7): on open, on provider change, on completion, and
    on this interval; plus when the tab regains focus after being hidden. Balances are
    account-level and change slowly, so 60s is the floor — and never while hidden. */

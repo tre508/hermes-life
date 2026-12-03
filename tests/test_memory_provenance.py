@@ -180,6 +180,33 @@ def test_the_confidence_heuristic_is_bounded_and_never_certain():
 
 # ---- validator tuning against the recorded rejection breakdown --------------
 
+def test_the_extraction_prompt_demands_character_for_character_quotes(tmp_path):
+    """HA-030 follow-up: the live corpus showed 59 evidence_not_verbatim + 56 task_lesson_evidence
+    rejections — the model paraphrasing what the validator (correctly) requires verbatim. The fix
+    lives in the prompt, not the validator: the prompt must tell the extractor the check is
+    mechanical and that a reworded quote loses the memory."""
+    captured = {}
+
+    class Recording(Scripted):
+        def run(self, prompt, callback, task_id=None):
+            captured['prompt'] = prompt
+            return super().run(prompt, callback, task_id=task_id)
+
+    store = FakeStore()
+    seed_turn(store)
+    vault = VaultMemory(store, Recall(store), adapter=Recording({'candidates': []}))
+    vault.extract_completed('c1', 't1')
+    prompt = captured['prompt']
+    assert 'VERBATIM IS MECHANICALLY CHECKED' in prompt, \
+        'the prompt must state that the quote check is mechanical'
+    assert 'Do NOT' in prompt and 'paraphrase' in prompt.lower(), \
+        'the prompt must forbid paraphrasing explicitly'
+    assert 'USER TEXT (for candidates) or ASSISTANT OUTCOME (for task lessons)' in prompt, \
+        'the prompt must pin the rule to both extraction surfaces'
+    assert 'return no candidate' in prompt, \
+        'the prompt must offer the no-candidate escape instead of a fabricated quote'
+
+
 def test_a_decorated_quote_is_still_verbatim_but_a_paraphrase_is_not(tmp_path):
     result = {'candidates': [
         {'kind': 'preference', 'memory': 'Prefer ripgrep over grep for repository searches.',

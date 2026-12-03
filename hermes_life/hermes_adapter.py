@@ -562,7 +562,7 @@ class HermesAdapter:
                         event_callback('hermes.unparsed', {'line': line[:1000]})
                         continue
                     kind = item.get('type', 'unknown')
-                    if kind in ('system', 'text', 'tool_use', 'tool_result', 'result'):
+                    if kind in ('system', 'text', 'reasoning', 'tool_use', 'tool_result', 'result'):
                         event_callback('hermes.' + kind, item)
                     if kind == 'result':
                         final = item

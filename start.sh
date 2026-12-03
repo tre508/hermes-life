@@ -45,4 +45,33 @@ if [[ -f "$worker_env" ]]; then
 else
   echo "worker: none configured; transport=${HERMES_LIFE_TRANSPORT:-local}. Set one with HERMES_LIFE_WORKER_ENV." >&2
 fi
+# Encrypted vault (LUKS2 container, TPM auto-unlock via /etc/crypttab): the
+# database lives on an encrypted volume so chats/memory/tasks are not plaintext
+# at rest. Mounted at /home/gayzer/.local/share/hermes-life/vault by systemd.
+# Fail CLOSED: if the vault is mounted but the DB is missing, refusing to start
+# beats silently creating a fresh empty database that only LOOKS like your data.
+VAULT_DB="/home/gayzer/.local/share/hermes-life/vault/life.db"
+if [[ -d "$(dirname "$VAULT_DB")" ]]; then
+  if [[ -f "$VAULT_DB" ]]; then
+    export HERMES_LIFE_DB="$VAULT_DB"
+    echo "db: encrypted vault ($HERMES_LIFE_DB)"
+  else
+    echo "FATAL: vault is mounted but $VAULT_DB is missing — not starting (empty-db guard)." >&2
+    echo "If this follows a firmware/TPM change, see tools/pqc-credential-runbook.md." >&2
+    exit 1
+  fi
+fi
+# HL-AUTH-001: secrets (gate hash, cookie key, OpenRouter key) live in an
+# encrypted, TPM2-bound systemd credential (see hermes-life-backend.service's
+# LoadCredentialEncrypted). systemd decrypts it before the sandbox applies and
+# exposes it read-only at $CREDENTIALS_DIRECTORY. The plaintext
+# ~/.config/hermes-life/keys.env remains the fallback for manual starts.
+if [[ -n "${CREDENTIALS_DIRECTORY:-}" && -f "$CREDENTIALS_DIRECTORY/keys.env" ]]; then
+  set -a
+  . "$CREDENTIALS_DIRECTORY/keys.env"
+  set +a
+  echo "secrets: TPM-bound credential (from $CREDENTIALS_DIRECTORY/keys.env)"
+elif [[ ! -f "$HOME/.config/hermes-life/keys.env" ]]; then
+  echo "host: WARNING no secrets found (neither credential nor $HOME/.config/hermes-life/keys.env) — gate disabled (fail-open) and chat balance unavailable" >&2
+fi
 exec "$VENV/bin/python" -m uvicorn hermes_life.app:create_app --factory --host 127.0.0.1 --port 8766

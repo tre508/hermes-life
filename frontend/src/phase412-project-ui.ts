@@ -1,5 +1,8 @@
 /** Phase 4.15: compact project picker, isolated workspace drawer, unchanged approval API. */
 import './phase415-workspace.css';
+// VS Code Dark Modern fidelity layer for the Projects workspace (projectstabnewdesign.md):
+// isolated IDE tokens — neutral charcoal surfaces, no teal, no outer chrome.
+import './projects-vscode.css';
 import {attachProjectEditor,type EditorPrefs} from './project-editor-lib.ts';
 // D9 (review.md): Projects → Chat actions. A file reference becomes a chip
 // above the canonical composer; it never sends anything by itself.
@@ -224,7 +227,7 @@ function setup():boolean{
   function readEditorPrefs():EditorPrefs{
     let p:Partial<EditorPrefs>={};
     try{p=JSON.parse(localStorage.getItem(EDITOR_PREFS_KEY)||'{}') as Partial<EditorPrefs>}catch{p={}}
-    const fontSize=typeof p.fontSize==='number'&&p.fontSize>=9&&p.fontSize<=24?p.fontSize:13;
+    const fontSize=typeof p.fontSize==='number'&&p.fontSize>=9&&p.fontSize<=24?p.fontSize:14;
     return {fontSize,wrap:p.wrap===true,dark:p.dark!==false};
   }
   let editorPrefs=readEditorPrefs();
@@ -614,7 +617,127 @@ function setup():boolean{
   const projectHost=document.getElementById('project-focus-host');
   const view=document.createElement('div');view.id='hc415-project-view';
   stage.append(sbPreviewWrap);
-  view.append(activity,sidebar,mainCol);
+  // ── VS Code title bar + application menu (projectstabnewdesign.md §1/§5) ───
+  // The IDE carries its own 35px title bar: brand · File/Edit/Selection/View/
+  // Go/Help menus · centred workspace name · Chat/Projects on the right. The
+  // global nav rail is HIDDEN while Projects is active (main.v2 sets
+  // #app.ide-mode); the Hermesha menu below is how the wider app is reached.
+  const titlebar=document.createElement('header');titlebar.id='hc415-titlebar';
+  const tbBrand=document.createElement('span');tbBrand.className='hc415-tb-brand';tbBrand.textContent='H';tbBrand.title='Hermesha';
+  const menubar=document.createElement('nav');menubar.id='hc415-menubar';menubar.setAttribute('aria-label','Application menu');
+  const tbCentre=document.createElement('span');tbCentre.id='hc415-tb-centre';tbCentre.textContent='hermes-life';
+  const tbRight=document.createElement('div');tbRight.id='hc415-tb-right';
+  const tbChat=button('Chat','hc415-tb-nav');tbChat.title='Switch to the Chat workspace';
+  tbChat.onclick=()=>navWorkspace('conversations');
+  const tbProjects=button('Projects','hc415-tb-nav hc415-tb-current');tbProjects.title='Projects (current workspace)';
+  tbRight.append(tbChat,tbProjects);
+  titlebar.append(tbBrand,menubar,tbCentre,tbRight);
+  function navWorkspace(ws:string){document.querySelector<HTMLButtonElement>(`#primary-nav button[data-workspace="${ws}"]`)?.click()}
+  let openMenuBtn:HTMLButtonElement|null=null;
+  function closeMenus(){menubar.querySelectorAll('.hc415-menu').forEach(m=>m.remove());if(openMenuBtn){openMenuBtn.setAttribute('aria-expanded','false');openMenuBtn=null}}
+  type MenuItem=HTMLButtonElement|'-'|null;
+  function menuButton(label:string,build:()=>MenuItem[]):HTMLButtonElement{
+    const b=button(label,'hc415-menu-btn');b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');
+    const show=()=>{
+      closeMenus();openMenuBtn=b;b.setAttribute('aria-expanded','true');
+      const menu=document.createElement('div');menu.className='hc415-menu';menu.setAttribute('role','menu');
+      for(const it of build()){
+        if(it==='-'){const sep=document.createElement('div');sep.className='hc415-menu-sep';menu.append(sep);continue}
+        if(!it)continue;
+        it.setAttribute('role','menuitem');menu.append(it);
+      }
+      menubar.append(menu);
+      const r=b.getBoundingClientRect();
+      menu.style.left=r.left+'px';menu.style.top=r.bottom+'px';
+      const first=menu.querySelector<HTMLButtonElement>('.hc415-menu-item');first?.focus();
+    };
+    b.onclick=()=>{if(openMenuBtn===b)closeMenus();else show()};
+    b.onmouseenter=()=>{if(openMenuBtn&&openMenuBtn!==b)show()};
+    return b;
+  }
+  function menuItem(label:string,fn:()=>void,title?:string):HTMLButtonElement{
+    const b=button(label,'hc415-menu-item');if(title)b.title=title;
+    b.onclick=()=>{closeMenus();fn()};return b;
+  }
+  const menus:[string,()=>MenuItem[]][]=[
+    ['Hermesha',()=>[
+      menuItem('Home',()=>navWorkspace('home')),menuItem('Chat',()=>navWorkspace('conversations')),
+      menuItem('Work',()=>navWorkspace('work')),menuItem('Activity',()=>navWorkspace('activity')),
+      menuItem('Knowledge',()=>navWorkspace('knowledge')),menuItem('Research',()=>navWorkspace('research')),
+      menuItem('Settings',()=>navWorkspace('settings')),'-',
+      menuItem('Workspace…',()=>openWsSelect(),'Switch or register the active workspace'),
+      menuItem('Open Folder…',()=>void openHostedFolder()),
+    ]],
+    ['File',()=>[
+      menuItem('New File',()=>void newEntry('','file'),'New file in the workspace root'),
+      menuItem('New Folder',()=>void newEntry('','folder'),'New folder in the workspace root'),'-',
+      menuItem('Save',()=>sbSaveBtn.click(),'Save the open file to the workspace'),
+      menuItem('Close Editor',()=>closePreview()),'-',
+      menuItem('Open Folder…',()=>void openHostedFolder()),'-',
+      menuItem('Preferences: Settings',()=>setIdeView('settings')),
+    ]],
+    ['Edit',()=>[
+      menuItem('Undo',()=>projectEditor.exec('undo')),
+      menuItem('Redo',()=>projectEditor.exec('redo')),'-',
+      menuItem('Find',()=>projectEditor.exec('find'),'Find in the open file'),
+      menuItem('Find in Files',()=>setIdeView('search'),'Search across the workspace'),
+    ]],
+    ['Selection',()=>[
+      menuItem('Select All',()=>projectEditor.exec('selectAll')),'-',
+      menuItem('Send Selection to Chat',()=>sbSendSel.click(),'Place the editor selection into the chat composer'),
+    ]],
+    ['View',()=>[
+      menuItem('Explorer',()=>setIdeView('explorer')),
+      menuItem('Search',()=>setIdeView('search')),
+      menuItem('Source Control',()=>setIdeView('scm')),
+      menuItem('Settings',()=>setIdeView('settings')),'-',
+      menuItem('Toggle Bottom Panel',()=>bottomToggle.click()),
+    ]],
+    ['Go',()=>[
+      menuItem('Go to File…',()=>quickOpen(),'Quick-open a file by name'),
+      menuItem('Go to Explorer',()=>setIdeView('explorer')),
+    ]],
+    ['Help',()=>[
+      menuItem('About Hermesha',()=>setStatus('Hermesha Projects — a VS Code workspace for the Hermes agent system. Files, sync, review and chat share one filesystem.')),
+    ]],
+  ];
+  for(const [label,build] of menus)menubar.append(menuButton(label,build));
+  document.addEventListener('click',(e)=>{if(openMenuBtn&&!(e.target as HTMLElement|null)?.closest('#hc415-menubar'))closeMenus()});
+  document.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&openMenuBtn)closeMenus()});
+  // Go to File (quick-open): a compact overlay over the editor, filtering the
+  // already-loaded tree — Enter opens the top hit, Esc closes. No second data
+  // source: it reads treeData exactly like the Explorer does.
+  function quickOpen(){
+    const tree=treeData;
+    if(!tree)return setStatus('Open a workspace first — Go to File lists its files');
+    const dlg=document.createElement('section');dlg.id='hc415-quickopen';dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label','Go to File');
+    const input=document.createElement('input');input.type='text';input.placeholder='Type a file name…';input.spellcheck=false;input.autocomplete='off';
+    const list=document.createElement('div');list.id='hc415-quickopen-list';
+    dlg.append(input,list);
+    const host=projectHost||document.getElementById('hc-panel');host?.append(dlg);
+    const dismiss=()=>{dlg.remove()};
+    const entries=tree.entries.map(e=>e.path);
+    const render=()=>{
+      const q=input.value.trim().toLowerCase();
+      const hits=entries.filter(p=>p.toLowerCase().includes(q)).slice(0,12);
+      list.replaceChildren(...hits.map(p=>{
+        const b=button(p,'hc415-quickopen-item');
+        b.onclick=()=>{dismiss();void openFile(p)};
+        return b}));
+      if(!hits.length)list.replaceChildren(treeNote('No file matches “'+input.value+'”'));
+    };
+    input.oninput=render;
+    input.onkeydown=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'){e.preventDefault();dismiss()}
+      else if(e.key==='Enter'){const first=list.querySelector<HTMLButtonElement>('.hc415-quickopen-item');if(first)first.click()}
+    };
+    render();input.focus();
+    dlg.addEventListener('click',(e)=>{if(e.target===dlg)dismiss()});
+  }
+  // The IDE body: activity bar · sidebar · editor column, under the title bar.
+  const ideBody=document.createElement('div');ideBody.id='hc415-ide-body';
+  view.append(titlebar,ideBody);
+  ideBody.append(activity,sidebar,mainCol);
   // D13-3: resizable explorer sidebar — a drag grip that resizes the view's
   // grid column, width persisted per browser.
   const sidebarGrip=document.createElement('div');sidebarGrip.id='hc415-sidebar-grip';
@@ -622,8 +745,9 @@ function setup():boolean{
   sidebarGrip.setAttribute('aria-orientation','vertical');
   sidebar.after(sidebarGrip);
   const SIDEBAR_W_KEY='hermes-life-ide-sidebar-w';
-  const applySidebarW=(w:number)=>{view.style.gridTemplateColumns=`48px ${Math.min(500,Math.max(180,w))}px minmax(0,1fr)`};
-  try{const w=Number(localStorage.getItem(SIDEBAR_W_KEY));if(Number.isFinite(w)&&w>=180&&w<=500)applySidebarW(w)}catch{}
+  // VS Code default explorer width is 260px (projectstabnewdesign.md §Layout).
+  const applySidebarW=(w:number)=>{ideBody.style.gridTemplateColumns=`48px ${Math.min(500,Math.max(180,w))}px minmax(0,1fr)`};
+  try{const w=Number(localStorage.getItem(SIDEBAR_W_KEY));applySidebarW(Number.isFinite(w)&&w>=180&&w<=500?w:260)}catch{applySidebarW(260)}
   sidebarGrip.addEventListener('pointerdown',(e)=>{
     e.preventDefault();
     const startX=e.clientX,startW=sidebar.getBoundingClientRect().width;
@@ -1203,6 +1327,10 @@ function setup():boolean{
     chevron.textContent=node.isDir?(expanded.has(node.path)?'▾':'▸'):'';
     const icon=document.createElement('span');icon.className='hc415-tree-icon';
     icon.textContent=node.isDir?'📁':fileGlyph(node.path);
+    // File-type icon colouring (Seti/Material-style): the CSS layer keys off
+    // data-ext / data-dir to paint each type its conventional colour.
+    if(node.isDir)icon.dataset.dir='1';
+    else icon.dataset.ext=(node.path.split('.').pop()||'').toLowerCase();
     const label=document.createElement('span');label.className='hc415-tree-label';label.textContent=node.name;
     row.append(chevron,icon,label);
     if(scm){const mark=document.createElement('span');mark.className='hc415-scm-mark';mark.textContent=scm;mark.title=scm==='M'?'Modified (uncommitted)':'Untracked';row.append(mark)}
@@ -1554,6 +1682,7 @@ function setup():boolean{
       tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(on));
       const name=p.split('/').pop()||p;
       const icon=document.createElement('span');icon.className='hc415-tab-icon';icon.textContent=fileGlyph(p);
+      icon.dataset.ext=(p.split('.').pop()||'').toLowerCase();
       const label=document.createElement('span');label.className='hc415-tab-label';
       const mark=conflict?'⚠ ':dirty?'● ':'';
       label.textContent=mark+name;

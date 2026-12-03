@@ -1,0 +1,451 @@
+/* ============================================================================
+   Chat workspace — ChatGPT fidelity layer (Hermesha Chat Workspace.md §1–§10).
+   Isolated conversation tokens: neutral charcoal, soft bubbles, comfortable
+   reading width. Scoped under #app.chat-mode (set by main.v2 while the Chat
+   workspace is active) and #hc-panel (chat-only DOM). Loaded LAST so it wins
+   the cascade over hermes-chat.css / chat-upgrade.css / chat-clarity.css.
+   Behaviour, ids and all telemetry wiring are untouched.
+   ========================================================================== */
+
+/* ── tokens ──────────────────────────────────────────────────────────────── */
+#app.chat-mode, #hc-panel {
+    --gpt-bg: #212121;          /* application / conversation background   */
+    --gpt-sidebar: #171717;     /* conversation history                    */
+    --gpt-header: #212121;      /* conversation header                     */
+    --gpt-user: #303030;        /* user bubbles + composer                 */
+    --gpt-activity: #262626;    /* reasoning + tool bubbles                */
+    --gpt-text: #ECECEC;
+    --gpt-text-2: #B4B4B4;
+    --gpt-muted: #858585;
+    --gpt-sep: #363636;
+    --gpt-hover: #2F2F2F;
+    --gpt-active: #2C2C2C;      /* selected history item                   */
+    --gpt-accent: #65C4B5;      /* selective Hermesha accent               */
+    --gpt-ok: #73C991;
+    --gpt-run: #D7BA7D;
+    --gpt-bad: #F48771;
+    --gpt-font: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --gpt-mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+}
+
+/* ── shell: conversation is the workspace ────────────────────────────────── */
+#app.chat-mode {
+    background: var(--gpt-bg);
+    color: var(--gpt-text);
+    font-family: var(--gpt-font);
+}
+#app.chat-mode > #primary-nav { display: none !important; }
+#app.chat-mode {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+}
+/* App header presents as ChatGPT's slim top bar: brand + workspace switcher
+   + search/account stay, teal chrome goes neutral. */
+#app.chat-mode > header.topbar {
+    background: var(--gpt-bg);
+    border-bottom: 1px solid var(--gpt-sep);
+}
+/* Header workspace switcher (Chat | Projects) — the way out of chat-mode
+   (spec §9: HERMESHA  Chat  Projects … in the app header). */
+#header-ws-switcher { display: flex; gap: 2px; justify-content: center; }
+#header-ws-switcher button {
+    background: transparent; border: 0; border-radius: 8px;
+    color: var(--gpt-text-2); font: 500 13px var(--gpt-font);
+    padding: 5px 14px; cursor: pointer;
+}
+#header-ws-switcher button:hover { background: var(--gpt-hover); color: var(--gpt-text); }
+#header-ws-switcher button.active { background: var(--gpt-hover); color: var(--gpt-text); }
+
+/* Status strip: concise 24px connection/agent line */
+#app.chat-mode #status-strip {
+    background: var(--gpt-bg);
+    border-top: 1px solid var(--gpt-sep);
+    color: var(--gpt-muted);
+}
+
+/* ── panel frame ─────────────────────────────────────────────────────────── */
+#hc-panel {
+    background: var(--gpt-bg);
+    color: var(--gpt-text);
+    font-family: var(--gpt-font);
+    border: 0; border-radius: 0;
+}
+
+/* ── conversation sidebar: history model ─────────────────────────────────── */
+#hc-thread-sidebar {
+    background: var(--gpt-sidebar);
+    border-right: 1px solid var(--gpt-sep);
+    color: var(--gpt-text);
+    font: 14px var(--gpt-font);
+}
+#hc-thread-sidebar .hc-thread-head strong {
+    font: 600 13px var(--gpt-font); color: var(--gpt-text-2);
+}
+#hc-thread-filter {
+    background: transparent; border: 1px solid transparent; border-radius: 8px;
+    color: var(--gpt-text); font: 14px var(--gpt-font);
+    padding: 8px 12px; outline: none;
+}
+#hc-thread-filter:hover { background: var(--gpt-hover); }
+#hc-thread-filter:focus { background: var(--gpt-active); border-color: var(--gpt-sep); }
+#hc-threads { color: var(--gpt-text); font: 14px var(--gpt-font); }
+#hc-threads button {
+    background: transparent; border: 0; border-radius: 8px; color: var(--gpt-text);
+    font: 14px var(--gpt-font); text-align: left; cursor: pointer;
+}
+#hc-threads button:hover { background: var(--gpt-hover); }
+#hc-threads button[aria-current="true"] { background: var(--gpt-active); }
+#hc-new, #hc-sidebar-collapse, #hc-sidebar-expand {
+    background: transparent; border: 0; color: var(--gpt-text);
+    font: 14px var(--gpt-font); border-radius: 8px; cursor: pointer;
+}
+#hc-new:hover, #hc-sidebar-collapse:hover, #hc-sidebar-expand:hover { background: var(--gpt-hover); }
+#hc-sidebar-collapse, #hc-sidebar-expand, #hc-sidebar-collapse span, #hc-sidebar-expand span { color: var(--gpt-text-2); }
+
+/* ── conversation header: 48px ───────────────────────────────────────────── */
+.hc-head {
+    background: var(--gpt-header);
+    border-bottom: 1px solid var(--gpt-sep);
+    min-height: 48px;
+}
+.hc-brand-copy strong { color: var(--gpt-text); font: 600 15px var(--gpt-font); }
+.hc-brand-copy small { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+#hc-panel .hc-logo, .hc-logo {
+    color: var(--gpt-text-2);
+    background: var(--gpt-user);
+    border: 1px solid var(--gpt-sep);
+    font-size: 16px;
+}
+#hc-sidebar-expand { color: var(--gpt-text-2); }
+/* @project scope chip + attach-mode selects: ghost controls, no teal */
+.hc-scope {
+    background: transparent; border: 1px solid var(--gpt-sep); border-radius: 999px;
+    color: var(--gpt-text-2); font: 500 13px var(--gpt-font);
+}
+.hc-scope:hover { background: var(--gpt-hover); color: var(--gpt-text); }
+/* App topbar search + account chrome: neutral */
+#app.chat-mode #global-search-input {
+    background: var(--gpt-user); border: 1px solid var(--gpt-sep);
+    color: var(--gpt-text); border-radius: 999px;
+}
+#app.chat-mode #global-search-input::placeholder { color: var(--gpt-muted); }
+#app.chat-mode #global-search-input:focus { outline: none; border-color: #565656; background: var(--gpt-hover); }
+
+/* Conversation sidebar overrides: unified-layout.css paints teal here with
+   #hc-thread-sidebar-prefixed rules — match that specificity and win by order. */
+#app.chat-mode #hc-thread-sidebar { background: var(--gpt-sidebar); border-right-color: var(--gpt-sep); }
+#app.chat-mode .hc-thread-head { border-bottom-color: var(--gpt-sep); }
+#app.chat-mode .hc-thread-head strong { color: var(--gpt-text-2); }
+#app.chat-mode #hc-new {
+    background: transparent; border: 1px solid var(--gpt-sep);
+    color: var(--gpt-text); font: 500 13px var(--gpt-font); border-radius: 999px;
+}
+#app.chat-mode #hc-new:hover { background: var(--gpt-hover); border-color: #565656; }
+#app.chat-mode #hc-thread-filter {
+    background: var(--gpt-user); border-color: var(--gpt-sep);
+    color: var(--gpt-text); font: 13px var(--gpt-font); border-radius: 10px;
+}
+#app.chat-mode #hc-thread-filter:focus { border-color: #565656; box-shadow: none; }
+#app.chat-mode #hc-thread-filter::placeholder { color: var(--gpt-muted); }
+#app.chat-mode #hc-thread-sidebar #hc-threads { background: transparent; border-bottom: 0; }
+#app.chat-mode .hc-thread-item { background: transparent; color: var(--gpt-text); font: 14px var(--gpt-font); }
+#app.chat-mode .hc-thread-item:hover { background: var(--gpt-hover); box-shadow: none; }
+#app.chat-mode .hc-thread-item[aria-current="true"] {
+    background: var(--gpt-active); color: var(--gpt-text); box-shadow: none;
+}
+#app.chat-mode .hc-thread-item[aria-current="true"] .hc-thread-name::before { content: '✦ '; color: var(--gpt-accent); }
+#app.chat-mode .hc-thread-name { color: var(--gpt-text); }
+#app.chat-mode .hc-thread-when { color: var(--gpt-muted); }
+#app.chat-mode .hc-thread-empty { color: var(--gpt-muted); }
+#app.chat-mode .hc-thread-group { color: var(--gpt-muted); }
+#app.chat-mode #hc-threads .hc-thread-del { color: var(--gpt-muted); }
+#app.chat-mode #hc-threads .hc-thread-del:hover { background: #3a2626; color: var(--gpt-bad); }
+#app.chat-mode #hc-threads .hc-thread-del:focus-visible { outline-color: var(--gpt-accent); }
+
+/* ── timeline: centered 816px reading column ─────────────────────────────── */
+#hc-messages { background: var(--gpt-bg); color: var(--gpt-text); }
+#hc-messages > * { max-width: 816px; margin-left: auto; margin-right: auto; }
+#hc-messages .hc-empty {
+    color: var(--gpt-text); font: 600 28px/1.3 var(--gpt-font);
+    background: none; border: 0;
+}
+#hc-messages .hc-empty span { color: var(--gpt-muted); font: 400 14px var(--gpt-font); }
+#hc-jump-latest {
+    background: var(--gpt-user); color: var(--gpt-text);
+    border: 1px solid var(--gpt-sep); border-radius: 999px;
+    font: 13px var(--gpt-font);
+}
+#hc-jump-latest:hover { background: var(--gpt-hover); }
+
+/* User bubbles: right-aligned soft pills */
+.hc-bubble, #hc-panel .hc-bubble { border: 0; background: transparent; border-radius: 0; }
+#hc-panel .hc-bubble.user { background: transparent; }
+#hc-panel .hc-bubble.user .hc-body {
+    background: var(--gpt-user);
+    border: 0;
+    border-radius: 20px;
+    color: var(--gpt-text);
+    font: 16px/26px var(--gpt-font);
+    padding: 10px 16px;
+    white-space: pre-wrap;
+}
+#hc-panel .hc-bubble.user { text-align: right; }
+#hc-panel .hc-bubble.user .hc-body { display: inline-block; text-align: left; }
+
+/* Assistant messages: transparent, typographic */
+#hc-panel .hc-bubble.assistant { background: transparent; border: 0; }
+#hc-panel .hc-bubble.assistant .hc-body {
+    color: var(--gpt-text);
+    font: 16px/26px var(--gpt-font);
+}
+.hc-bubble small { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+
+/* Message actions on hover only (Copy / Edit / …) */
+.hc-bubble-actions { opacity: 0; transition: opacity .12s ease; }
+.hc-bubble:hover .hc-bubble-actions,
+.hc-bubble:focus-within .hc-bubble-actions { opacity: 1; }
+.hc-bubble-actions button {
+    background: transparent; border: 0; color: var(--gpt-muted);
+    font: 13px var(--gpt-font); cursor: pointer; border-radius: 6px; padding: 3px 8px;
+}
+.hc-bubble-actions button:hover { background: var(--gpt-hover); color: var(--gpt-text); }
+
+/* Assistant label (Hermes marker) */
+#hc-panel .hc-message-role { color: var(--gpt-text-2); font: 600 13px var(--gpt-font); }
+#hc-panel .hc-message-role strong { color: var(--gpt-text-2); font-weight: 600; }
+
+/* ── activity bubbles: reasoning + tools, collapsible ────────────────────── */
+#hc-panel .hc-trace-thought, #hc-panel .hc-tool {
+    background: var(--gpt-activity);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: var(--gpt-text-2);
+    font: 13.5px/1.5 var(--gpt-font);
+}
+#hc-panel .hc-trace-thought > summary, #hc-panel .hc-tool-line { color: var(--gpt-text); font: 500 13.5px var(--gpt-font); }
+.hc-trace-thought > summary::before, .hc-tool-more > summary::before { color: var(--gpt-muted); }
+.hc-tool-status.hc-tool-live { color: var(--gpt-run); }
+.hc-tool-status { color: var(--gpt-muted); }
+.hc-tool-status:not(.hc-tool-live):not(:empty) { color: var(--gpt-ok); }
+.hc-tool-out.hc-tool-failed { color: var(--gpt-bad); }
+.hc-tool-cmd, .hc-tool-out, .hc-tool-result { font-family: var(--gpt-mono); font-size: 13px; }
+.hc-tool-ms { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+.hc-trace-note { color: var(--gpt-muted); font: 13px var(--gpt-font); }
+.hc-trace-flow { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+
+/* ── progress strip (working / stop) ─────────────────────────────────────── */
+#hc-progress {
+    background: var(--gpt-activity);
+    border: 1px solid var(--gpt-sep);
+    border-radius: 10px;
+    color: var(--gpt-text);
+    font: 13.5px var(--gpt-font);
+}
+#hc-progress-label { color: var(--gpt-run); }
+#hc-details {
+    background: transparent; border: 0; color: var(--gpt-text-2);
+    font: 13px var(--gpt-font); cursor: pointer;
+}
+#hc-details:hover { color: var(--gpt-text); }
+#hc-stop {
+    background: transparent; border: 1px solid var(--gpt-sep); color: var(--gpt-text);
+    border-radius: 999px; font: 13px var(--gpt-font); cursor: pointer;
+}
+#hc-stop:hover { background: var(--gpt-hover); border-color: var(--gpt-bad); color: var(--gpt-bad); }
+#hc-events { color: var(--gpt-text-2); font: 13px var(--gpt-font); }
+#hc-feedback { color: var(--gpt-bad); font: 13px var(--gpt-font); background: var(--gpt-activity); border-top: 1px solid var(--gpt-sep); }
+
+/* ── composer: soft pill, stable toolbar ─────────────────────────────────── */
+#hc-form { background: transparent; border-top: 1px solid var(--gpt-sep); }
+.hc-composer-box {
+    background: var(--gpt-user);
+    border: 1px solid var(--gpt-sep);
+    border-radius: 24px;
+    color: var(--gpt-text);
+}
+.hc-composer-box:focus-within { border-color: #565656; }
+#hc-input {
+    background: transparent; border: 0; color: var(--gpt-text);
+    font: 16px/24px var(--gpt-font);
+}
+#hc-input::placeholder { color: var(--gpt-muted); }
+#hc-input:focus { outline: none; box-shadow: none; border: 0; }
+#hc-attach-chips { background: transparent; }
+.hc-attach-chip {
+    background: var(--gpt-activity); border: 1px solid var(--gpt-sep);
+    border-radius: 10px; color: var(--gpt-text); font: 13px var(--gpt-font);
+}
+.hc-attach-chip-rm { color: var(--gpt-muted); }
+.hc-attach-chip-rm:hover { color: var(--gpt-bad); }
+
+/* Toolbar: flat ghost controls; Send is the only filled control. */
+.hc-composer-actions, .hc-composer-tools { flex-wrap: nowrap; min-width: 0; }
+#hc-attach, #hc-tools-button, #hc-mic {
+    background: transparent; border: 0; border-radius: 999px;
+    color: var(--gpt-text-2); font: 500 13px var(--gpt-font); cursor: pointer;
+}
+#hc-attach:hover, #hc-tools-button:hover, #hc-mic:hover {
+    background: var(--gpt-hover); color: var(--gpt-text);
+}
+#hc-tools-button:disabled, #hc-mic:disabled { opacity: .5; }
+#hc-mic[aria-pressed="true"], #hc-mic.hc-rec { background: #3a2626; color: var(--gpt-bad); }
+
+/* Model selector: truncate long names — never wrap the toolbar */
+#hc-model-button {
+    background: transparent; border: 0; border-radius: 999px;
+    color: var(--gpt-text-2); font: 500 13px var(--gpt-font);
+    cursor: pointer; min-width: 0; flex: 0 1 auto; overflow: hidden;
+}
+#hc-model-button:hover { background: var(--gpt-hover); color: var(--gpt-text); }
+#hc-model-button-label {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 220px; display: inline-block; vertical-align: bottom;
+}
+.hc-caret { color: var(--gpt-muted); }
+
+/* Send / Stop: circular, anchored bottom-right */
+#hc-send {
+    background: var(--gpt-text); color: var(--gpt-bg);
+    border: 0; border-radius: 999px;
+    font: 600 13px var(--gpt-font); cursor: pointer; flex-shrink: 0;
+}
+#hc-send:hover:not(:disabled) { background: #fff; }
+#hc-send:disabled { opacity: .35; }
+#hc-send[data-mode="stop"] {
+    background: var(--gpt-bad); color: #fff;
+}
+
+/* ── telemetry strip: flat text beneath the composer ─────────────────────── */
+#hc-telemetry { display: flex; justify-content: center; padding: 6px 8px 2px; }
+.hc-telemetry-strip { width: 100%; }
+#hc-usage-chip {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 2px 10px; border: 0; background: transparent; border-radius: 8px;
+    color: var(--gpt-muted); font: 12px var(--gpt-font); cursor: pointer;
+    max-width: 100%; overflow: hidden; white-space: nowrap;
+}
+#hc-usage-chip:hover { background: var(--gpt-hover); color: var(--gpt-text-2); }
+#hc-usage-chip[aria-expanded="true"] { color: var(--gpt-text-2); }
+.hc-metric { color: inherit; font: inherit; }
+.hc-metric-sep { color: var(--gpt-sep); }
+.hc-metric-limited { color: var(--gpt-run); }
+
+/* ── popovers: ChatGPT dark widgets (model, usage, tools, attach, fs) ────── */
+#hc-model-popover, #hc-usage-popover, #hc-tools-popover, #hc-attach-menu {
+    background: var(--gpt-activity);
+    border: 1px solid var(--gpt-sep);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45);
+    color: var(--gpt-text);
+}
+.hc-popover-header { color: var(--gpt-text-2); font: 600 12px var(--gpt-font); }
+.hc-popover-group-head {
+    color: var(--gpt-muted); font: 600 11px var(--gpt-font);
+    letter-spacing: .06em; text-transform: uppercase;
+}
+.hc-popover-model { border-radius: 10px; color: var(--gpt-text); font: 13px var(--gpt-font); }
+.hc-popover-model:hover { background: var(--gpt-hover); border-color: transparent; }
+.hc-popover-model.hc-popover-selected { background: var(--gpt-active); border-color: var(--gpt-accent); color: var(--gpt-text); }
+.hc-popover-model-meta { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+.hc-model-search {
+    background: var(--gpt-bg); border: 1px solid var(--gpt-sep); border-radius: 10px;
+    color: var(--gpt-text); font: 13px var(--gpt-font); outline: none;
+}
+.hc-model-search:focus { border-color: #565656; }
+.hc-popover-empty { color: var(--gpt-muted); font: 13px var(--gpt-font); }
+#hc-retry-models {
+    background: transparent; border: 1px solid var(--gpt-sep); border-radius: 999px;
+    color: var(--gpt-text-2); font: 12.5px var(--gpt-font); cursor: pointer;
+}
+#hc-retry-models:hover { background: var(--gpt-hover); color: var(--gpt-text); }
+.hc-usage-grid .hc-metric, #hc-context-label { color: var(--gpt-text-2); font: 13px var(--gpt-font); }
+#hc-context-bar { accent-color: var(--gpt-accent); }
+#hc-context-bar.ok { accent-color: var(--gpt-ok); }
+#hc-context-bar.warn { accent-color: var(--gpt-run); }
+#hc-context-bar.crit { accent-color: var(--gpt-bad); }
+.hc-context-details { color: var(--gpt-text-2); font: 12.5px var(--gpt-font); }
+.hc-context-details-row { border-bottom: 1px solid var(--gpt-sep); }
+.hc-unavailable { color: var(--gpt-muted); }
+.hc-tools-head { color: var(--gpt-muted); font: 600 11px var(--gpt-font); letter-spacing: .06em; text-transform: uppercase; }
+.hc-tools-desc { color: var(--gpt-text-2); font: 13px var(--gpt-font); }
+
+/* Hosted filesystem picker dialog */
+.hc-fs-picker { background: var(--gpt-activity); color: var(--gpt-text); border: 1px solid var(--gpt-sep); border-radius: 16px; font-family: var(--gpt-font); }
+.hc-fs-picker::backdrop, dialog.hc-attach-dialog::backdrop { background: rgba(0,0,0,.5); }
+.hc-fs-head strong { color: var(--gpt-text); font: 600 14px var(--gpt-font); }
+.hc-fs-path { background: var(--gpt-bg); border: 1px solid var(--gpt-sep); border-radius: 8px; color: var(--gpt-text); font: 13px var(--gpt-mono); }
+.hc-fs-row:hover { background: var(--gpt-hover); }
+.hc-fs-name { color: var(--gpt-text); font: 14px var(--gpt-font); }
+.hc-fs-meta { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+.hc-fs-note, .hc-fs-count { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+.hc-fs-shortcut, .hc-fs-up, .hc-fs-close, .hc-fs-add {
+    background: transparent; border: 0; color: var(--gpt-text-2);
+    font: 13px var(--gpt-font); cursor: pointer; border-radius: 8px;
+}
+.hc-fs-shortcut:hover, .hc-fs-up:hover, .hc-fs-close:hover { background: var(--gpt-hover); color: var(--gpt-text); }
+.hc-fs-add { border: 1px solid var(--gpt-sep); border-radius: 999px; padding: 5px 14px; color: var(--gpt-text); }
+.hc-fs-add:disabled { opacity: .4; cursor: default; }
+dialog.hc-attach-dialog { background: var(--gpt-activity); color: var(--gpt-text); border: 1px solid var(--gpt-sep); border-radius: 16px; font-family: var(--gpt-font); }
+dialog.hc-attach-dialog h3 { color: var(--gpt-text); font: 600 14px var(--gpt-font); }
+dialog.hc-attach-dialog input { background: var(--gpt-bg); border: 1px solid var(--gpt-sep); border-radius: 8px; color: var(--gpt-text); font: 13px var(--gpt-font); }
+dialog.hc-attach-dialog button { background: transparent; border: 1px solid var(--gpt-sep); border-radius: 999px; color: var(--gpt-text); font: 13px var(--gpt-font); cursor: pointer; }
+dialog.hc-attach-dialog button:hover { background: var(--gpt-hover); }
+dialog.hc-attach-dialog .hc-attach-ok { background: var(--gpt-accent); border-color: var(--gpt-accent); color: #10201d; }
+.hc-attach-dialog-err { color: var(--gpt-bad); font: 12.5px var(--gpt-font); }
+.hc-attach-item { color: var(--gpt-text); font: 13.5px var(--gpt-font); border-radius: 8px; }
+.hc-attach-item:hover { background: var(--gpt-hover); }
+.hc-attach-item-glyph { color: var(--gpt-text-2); }
+.hc-attach-tip { color: var(--gpt-muted); font: 12px var(--gpt-font); }
+
+/* Markdown body details */
+#hc-panel .hc-body code { font-family: var(--gpt-mono); font-size: .9em; background: var(--gpt-activity); border-radius: 5px; padding: 1px 5px; color: var(--gpt-text); }
+#hc-panel .hc-body pre { background: var(--gpt-activity); border: 1px solid var(--gpt-sep); border-radius: 10px; }
+.hc-body pre code { background: transparent; padding: 0; }
+#hc-panel .hc-bubble.user .hc-body code { background: rgba(255,255,255,.08); }
+#hc-panel .hc-body a { color: var(--gpt-accent); }
+.hc-body table { border-color: var(--gpt-sep); }
+
+/* Scrollbars: thin neutral */
+#hc-panel * { scrollbar-width: thin; scrollbar-color: #4a4a4a transparent; }
+#hc-panel ::-webkit-scrollbar { width: 8px; height: 8px; }
+#hc-panel ::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 999px; }
+#hc-panel ::-webkit-scrollbar-track { background: transparent; }
+
+/* Beat chat-clarity.css teal card fills: transparent assistant surface, neutral
+   thought bubbles, single accent only where the spec allows. */
+#hc-panel .hc-bubble.assistant .hc-body { background: transparent; border: 0; padding: 2px 0; max-width: none; }
+#hc-panel .hc-bubble.hc-thought .hc-body { background: var(--gpt-activity); border: 0; border-radius: 10px; color: var(--gpt-text-2); font-style: normal; }
+#hc-panel .hc-bubble.hc-thought .hc-body code { color: var(--gpt-text); background: var(--gpt-user); }
+#hc-panel .hc-bubble .hc-body strong { color: var(--gpt-text); }
+#hc-panel .hc-bubble.assistant .hc-body ul li::marker,
+#hc-panel .hc-bubble.assistant .hc-body ol li::marker { color: var(--gpt-muted); }
+#hc-panel .hc-bubble .hc-body blockquote { border-left: 3px solid var(--gpt-sep); background: var(--gpt-activity); color: var(--gpt-text-2); }
+#hc-panel .hc-tool-name { color: var(--gpt-text); }
+#hc-panel .hc-tool-name, #hc-panel .hc-tool-num { background: transparent; border: 0; }
+/* model label truncation guard: toolbar never wraps */
+.hc-composer-actions { overflow: hidden; }
+
+/* Brand wordmark is a Home link (main.v2 wires the click). */
+header.topbar .brand { cursor: pointer; user-select: none; }
+header.topbar .brand:hover h1 { opacity: .85; }
+
+/* ··· overflow: remaining workspaces, ChatGPT-dark menu */
+.ws-switcher-more { position: relative; }
+.ws-switcher-more summary {
+    list-style: none; cursor: pointer; color: var(--gpt-text-2);
+    font: 500 13px var(--gpt-font); padding: 5px 10px; border-radius: 8px;
+    display: flex; align-items: center;
+}
+.ws-switcher-more summary::-webkit-details-marker { display: none; }
+.ws-switcher-more summary:hover, .ws-switcher-more[open] summary { background: var(--gpt-hover); color: var(--gpt-text); }
+.ws-switcher-menu {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 500;
+    min-width: 180px; padding: 4px; display: flex; flex-direction: column;
+    background: var(--gpt-activity); border: 1px solid var(--gpt-sep);
+    border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.ws-switcher-menu button {
+    background: transparent; border: 0; border-radius: 8px; text-align: left;
+    color: var(--gpt-text); font: 13px var(--gpt-font);
+    padding: 6px 12px; cursor: pointer;
+}
+.ws-switcher-menu button:hover { background: var(--gpt-hover); }

@@ -90,7 +90,62 @@ onNavigationChange((nav) => {
         btn.setAttribute('aria-pressed', String(on));
     });
     const crumb = $('hc-header-centre');
-    if (crumb) crumb.textContent = WS_LABEL[id] ?? 'Hermesha';
+    // ChatGPT layout (Hermesha Chat Workspace.md §9): the app header carries the
+    // Chat | Projects switcher, because the global nav rail is hidden in
+    // chat-mode and the conversation sidebar offers no way out. The switcher
+    // replaces the plain breadcrumb label while Chat or Projects is active.
+    if (crumb) {
+        if (id === 'conversations' || id === 'projects') {
+            let switcher = $('header-ws-switcher');
+            if (!switcher) {
+                switcher = document.createElement('nav');
+                switcher.id = 'header-ws-switcher';
+                switcher.setAttribute('aria-label', 'Workspace switcher');
+                for (const ws of ['home', 'conversations', 'projects'] as const) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.dataset.workspace = ws;
+                    b.textContent = WS_LABEL[ws];
+                    b.title = `Switch to ${WS_LABEL[ws]}`;
+                    b.addEventListener('click', () => openWorkspace(ws));
+                    switcher.append(b);
+                }
+                // ··· overflow (spec header): the workspaces without a tab —
+                // Work, Activity, Attention, Knowledge, Research, Settings —
+                // reachable from Chat/Projects where the nav rail is hidden.
+                const more = document.createElement('details');
+                more.className = 'ws-switcher-more';
+                const summary = document.createElement('summary');
+                summary.textContent = '···';
+                summary.title = 'More workspaces';
+                summary.setAttribute('aria-label', 'More workspaces');
+                const list = document.createElement('div');
+                list.className = 'ws-switcher-menu';
+                for (const ws of ['work', 'activity', 'attention', 'knowledge', 'research', 'settings'] as const) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.dataset.workspace = ws;
+                    b.textContent = WS_LABEL[ws];
+                    b.addEventListener('click', () => { more.open = false; openWorkspace(ws); });
+                    list.append(b);
+                }
+                more.append(summary, list);
+                switcher.append(more);
+                // Click-outside closes the overflow menu.
+                document.addEventListener('click', (ev) => {
+                    if (more.open && !(ev.target as HTMLElement | null)?.closest('.ws-switcher-more')) more.open = false;
+                });
+                crumb.replaceChildren(switcher);
+            }
+            switcher.querySelectorAll('button').forEach(b => {
+                const on = b.dataset.workspace === id;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-current', on ? 'page' : 'false');
+            });
+        } else {
+            crumb.textContent = WS_LABEL[id] ?? 'Hermesha';
+        }
+    }
     // Regroup: world is the immersive environment; home is the overview
     // workspace; everything else keeps its previous presentation.
     setLayout(id === 'home' ? 'world' : id === 'work' ? 'workspace' : 'focus');
@@ -116,6 +171,15 @@ onNavigationChange((nav) => {
         if (id === 'projects') projBtn.setAttribute('aria-current', 'page');
         else projBtn.removeAttribute('aria-current');
     }
+    // VS Code fidelity (projectstabnewdesign.md §1): while Projects is active the
+    // IDE fills the viewport — the app header and the global nav rail step aside
+    // (the IDE's own title bar + Hermesha menu take over), and the footer status
+    // strip presents as the IDE status bar.
+    app.classList.toggle('ide-mode', id === 'projects');
+    // ChatGPT fidelity (Hermesha Chat Workspace.md §1/§9): while Chat is active the
+    // conversation is the workspace — the global nav rail steps aside and the
+    // conversation sidebar takes over navigation.
+    app.classList.toggle('chat-mode', id === 'conversations');
     window.dispatchEvent(new CustomEvent('hermes:workspace-shown', { detail: { workspace: id } }));
     // Results is an integrated Work destination (hermesha-unified-ui-spec.md §5 —
     // Work): load the canonical
@@ -209,7 +273,12 @@ function applyRailOpen(open: boolean, persist = true) {
     if (railToggle) railToggle.title = open ? 'Collapse the navigation rail' : 'Expand the navigation rail';
     if (persist) { try { localStorage.setItem(RAIL_OPEN_KEY, open ? '1' : '0'); } catch { /* storage unavailable */ } }
 }
-try { applyRailOpen(localStorage.getItem(RAIL_OPEN_KEY) === '1', false); } catch { /* storage unavailable */ }
+// Default OPEN (labeled 200px) — the collapsed icon-only rail hides the
+// destination names, which reads as a broken sidebar. Persists the user's
+// choice; only a stored '0' re-collapses it.
+let railStored = '1';
+try { railStored = localStorage.getItem(RAIL_OPEN_KEY) || '1'; } catch { /* storage unavailable */ }
+applyRailOpen(railStored !== '0', false);
 railToggle?.addEventListener('click', () => applyRailOpen(!app.classList.contains('rail-open')));
 
 // ---- status bar overflow (spec §13): the ⋯ menu folds the town HUD
@@ -255,6 +324,10 @@ headerChat?.addEventListener('click', () => { openWorkspace('conversations'); })
 // carries both. Neither is a mode toggle of the other.
 const headerProject = $('header-project-open');
 headerProject?.addEventListener('click', () => { openWorkspace('projects'); });
+
+// Brand → Home (user brief, 2026-12-03): the HERMES LIFE wordmark behaves like
+// an app logo — clicking it returns to the Home workspace from anywhere.
+document.querySelector('header.topbar .brand')?.addEventListener('click', () => { openWorkspace('home'); });
 // The World composer and the project UI delegate here instead of navigating
 // themselves, so exactly one module owns where Projects lives.
 window.addEventListener('hermes:open-projects', () => { openWorkspace('projects'); });

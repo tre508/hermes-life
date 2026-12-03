@@ -12,7 +12,7 @@ Covered here:
   only create/approve touch the table — asserted by absence of any other
   writer in the module and by the store-level constraint of one active row).
 """
-from hermes_life.personality import PERSONA, Personality
+from hermes_life.personality import MAX_IDENTITY_CHARS, PERSONA, Personality
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
@@ -94,7 +94,9 @@ def test_only_one_active_revision_can_exist(tmp_path):
 
 def test_identity_content_validation(tmp_path):
     personality = Personality(seeded(tmp_path / 'life.db'))
-    for bad in ('', 'too short', 'x' * 8001):
+    # The cap is MAX_IDENTITY_CHARS (not 8000): soul.md is the persona source and
+    # is ~15k chars, so a smaller bound would make the canonical doc unusable.
+    for bad in ('', 'too short', 'x' * (MAX_IDENTITY_CHARS + 1)):
         try:
             personality.create_identity_revision(bad)
         except ValueError:

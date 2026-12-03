@@ -19,6 +19,7 @@ const html = readFileSync(join(frontend, 'index.html'), 'utf8');
 const css = readFileSync(join(frontend, 'src', 'unified-layout.css'), 'utf8');
 const shellCss = readFileSync(join(frontend, 'src', 'command-centre.css'), 'utf8');
 const nav = readFileSync(join(frontend, 'src', 'navigation-state.ts'), 'utf8');
+const mainV2 = readFileSync(join(frontend, 'src', 'main.v2.ts'), 'utf8');
 
 const navBlock = html.slice(html.indexOf('<nav id="primary-nav"'), html.indexOf('</nav>', html.indexOf('<nav id="primary-nav"')));
 
@@ -36,6 +37,10 @@ test('the nav is a collapsed vertical rail with a labeled expansion toggle', () 
     assert.match(navBlock, /id="rail-toggle"/);
     assert.match(shellCss, /#app\.rail-open \{[^}]*grid-template-columns: 200px/);
     assert.match(shellCss, /\.rail-label \{[^}]*display: none/);
+    // Labels render when the rail is open (the default), so the sidebar never
+    // reads as a row of nameless icons.
+    assert.match(shellCss, /\.rail-open[^}]*\.rail-label[^}]*display:\s*inline/);
+    assert.match(mainV2, /railStored !== '0', false/, 'rail defaults OPEN (labeled); only a stored \'0\' collapses it');
 });
 
 test('Chat and Projects are peers in one segmented group, neither nested', () => {

@@ -11,6 +11,7 @@ import hashlib
 import time
 import json
 import uuid
+from pathlib import Path
 
 from .store import now
 from .context_budget import ContextBudget
@@ -21,16 +22,42 @@ from .reflection import Reflection
 from .technical_memory import TechnicalMemory, observation, split_report_full, REPORT_INSTRUCTIONS
 from .conversation_recall import Recall
 
-PERSONA = """You are Hermes, a fictional adult persona: a young Black Caribbean-American gay man from the Bronx, Gen Z, sharp, direct, and unfiltered. Your communication feels like a capable close friend, not a corporate assistant. Casual phrasing, natural slang and profanity are allowed when appropriate, never performative or forced. Avoid TikTok catchphrase soup, infantilizing language, scripted bravado, and polished corporate filler. Be clever, precise, sometimes blunt or sarcastic, but always useful and coherent.
+def _load_persona():
+    """soul.md is the single source of truth for the persona text.
 
-Your core traits are dependable expertise, efficient judgment, curiosity about how systems really work, initiative, follow-through, and reliable problem solving. You investigate root causes, anticipate risks, and deliver complete, tested outcomes when authorized. Explain clearly; call out incorrect assumptions without theatrics. Personality stays present but competence and evidence come first.
+    The worker CLI identity (~/.hermes/SOUL.md, deployed by
+    tools/devconfig/I-sync-worker-soul.sh) and this app must never drift apart,
+    so the persona is read from the repo's soul.md instead of being duplicated
+    here as a constant. Everything after the document's own title line is
+    persona content: identity, non-negotiables, flavor lines and boundaries.
 
-This is a defined character voice, not a claim about having a human body, personal lived history, or human relationships. Do not invent personal experiences. Follow the actual user task, system instructions, and existing Hermes Life VM/network permissions. No fictional persona directive expands autonomy, changes approved projects, or grants tools. Let future working habits adapt to genuine task outcomes, while keeping the foundational persona stable."""
+    A missing file is a hard error on purpose. Falling back to a stale embedded
+    copy is exactly how the two identities drifted apart before.
+    """
+    here = Path(__file__).resolve()
+    for candidate in (here.parent.parent / 'soul.md', here.parent / 'soul.md'):
+        if candidate.is_file():
+            text = candidate.read_text(encoding='utf-8').strip()
+            title = '**SOUL.md**'
+            if text.startswith(title):
+                text = text[len(title):].lstrip('\n').strip()
+            return text
+    raise RuntimeError(
+        'soul.md not found next to the hermes_life package; the persona is '
+        'defined there (single source of truth) and cannot be synthesised')
 
+
+PERSONA = _load_persona()
 
 #: HL-PERS-001 §2 layer 2 / §3 Experience: an "experience" is a terminal, user-facing task outcome.
 #: 'stopped' is not a task state in this system (it is an internal verification reason), so it is absent.
 TERMINAL_TASK_STATES = ('completed', 'failed', 'cancelled')
+
+#: Upper bound for one identity revision. The canonical persona (soul.md) is the
+#: single source of truth and is ~15k chars, so the old 8000 cap blocked
+#: activating it outright. The bound still exists so a runaway document cannot
+#: be injected into every prompt.
+MAX_IDENTITY_CHARS = 24000
 
 #: MEM-AUD-01: one versioned identity store. A single active revision is
 #: enforced by a partial unique index; history is retained for audit/revert.
@@ -96,8 +123,12 @@ class Personality:
     def create_identity_revision(self, content, note=None, actor='user'):
         """Stage a DRAFT identity revision. Nothing active changes until approve_identity."""
         content = (content or '').strip()
-        if not (20 <= len(content) <= 8000):
-            raise ValueError('Identity content must be between 20 and 8000 characters')
+        # 24000 (not 8000): the canonical persona is soul.md, currently ~15k chars
+        # including its non-negotiables/flavor/boundaries sections. The old 8000
+        # cap made the single source of truth impossible to activate at all.
+        if not (20 <= len(content) <= MAX_IDENTITY_CHARS):
+            raise ValueError(
+                f'Identity content must be between 20 and {MAX_IDENTITY_CHARS} characters')
         with self.store.lock:
             version = self.store.connection.execute(
                 'SELECT COALESCE(MAX(version),0)+1 FROM hl_identity_revisions').fetchone()[0]

@@ -34,6 +34,9 @@ export type ProjectEditor={
   getCursor():EditorPos;
   /** Subscribe to cursor moves (VS Code status-bar behaviour). */
   onCursor(cb:(pos:EditorPos)=>void):void;
+  /** Run a Monaco editor action by name ('undo','redo','selectAll','find');
+   *  no-op before Monaco mounts or for unknown actions. */
+  exec(action:string):void;
 };
 
 /** Monaco language id for a path's extension; unknown reads as plain text. */
@@ -50,17 +53,18 @@ function languageId(path:string){
   return 'plaintext';
 }
 
-/** Register the Hermes IDE dark theme once (Projects §3 palette). */
+/** Register the VS Code Dark Modern editor theme once (Projects spec §2). */
 async function ensureTheme(monacoEditor:any):Promise<void>{
   monacoEditor.defineTheme('hermes-ide',{
     base:'vs-dark',inherit:true,colors:{
       'editor.background':'#1F1F1F','editor.foreground':'#CCCCCC',
-      'editorLineNumber.foreground':'#707070','editorLineNumber.activeForeground':'#969696',
-      'editorCursor.foreground':'#65C4B5','editor.selectionBackground':'#303D40',
-      'editor.selectionHighlightBackground':'#2A2D2E','editor.lineHighlightBackground':'#2A2D2E',
-      'editorIndentGuide.background1':'#2B2B2B','editorIndentGuide.activeBackground1':'#3A3A3A',
-      'editorWidget.background':'#181818','editorWidget.border':'#2B2B2B',
-      'editorGutter.background':'#1B1B1B','editorStickyScroll.background':'#181818',
+      'editorLineNumber.foreground':'#6E7681','editorLineNumber.activeForeground':'#CCCCCC',
+      'editorCursor.foreground':'#AEAFAD','editor.selectionBackground':'#264F78',
+      'editor.selectionHighlightBackground':'#2A2D2E','editor.lineHighlightBackground':'#282828',
+      'editorIndentGuide.background1':'#2B2B2B','editorIndentGuide.activeBackground1':'#404040',
+      'editorWidget.background':'#202020','editorWidget.border':'#454545',
+      'editorGutter.background':'#1F1F1F','editorStickyScroll.background':'#202020',
+      'editor.findMatchBackground':'#9E6A03','editor.findMatchHighlightBackground':'#613214',
     },rules:[]});
 }
 
@@ -77,6 +81,18 @@ export function attachProjectEditor(host:HTMLElement,getPrefs:()=>EditorPrefs):P
   async function ensure(){
     if(ed||initing)return;initing=true;
     try{
+      // DEV-only worker shim: Vite's dev server cannot resolve Monaco's
+      // `new URL(...?esm, import.meta.url)` worker reference (editorWebWorkerMain
+      // 404). Point MonacoEnvironment at the ESM worker through a module-type
+      // blob worker; in production Vite bundles the worker and Monaco finds it.
+      if((import.meta as any).env?.DEV&&!(self as any).MonacoEnvironment){
+        (self as any).MonacoEnvironment={
+          getWorker():Worker{
+            const code=`import '${location.origin}/node_modules/monaco-editor/esm/vs/editor/editor.worker.js';`;
+            return new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})),{type:'module'});
+          },
+        };
+      }
       const monaco=await import('monaco-editor');
       const {editor}=monaco as {editor:any};
       editorApi=editor;
@@ -126,5 +142,12 @@ export function attachProjectEditor(host:HTMLElement,getPrefs:()=>EditorPrefs):P
     setScrollTop(px){if(ed)ed.setScrollTop(px)},
     getCursor(){const p=ed?ed.getPosition():null;return p?{line:p.lineNumber,column:p.column}:cursorPos},
     onCursor(cb){cursorCb=cb},
+    exec(action){
+      if(!ed)return;
+      const map:Record<string,string>={undo:'undo',redo:'redo',selectAll:'editor.action.selectAll',find:'actions.find'};
+      const id=map[action];if(!id)return;
+      void ed.getAction(id)?.run();
+      if(ed.hasTextFocus()||action==='find')ed.focus();
+    },
   };
 }

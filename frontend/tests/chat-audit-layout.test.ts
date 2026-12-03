@@ -202,7 +202,7 @@ test('§6 project files are the Project tab, not a cramped chat sidebar', () => 
     assert.ok(!/id="conv-tab-project"/.test(html), 'Project tab button removed — IDE is the primary layout');
     assert.match(html, /id="project-focus-host"/);
     const ui = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
-    assert.match(ui, /view\.append\(activity,sidebar,mainCol\)/, 'activity bar | rail | editor');
+    assert.match(ui, /ideBody\.append\(activity,sidebar,mainCol\)/, 'title bar above · activity bar | rail | editor');
     // Spec phase 2 §9: ONE application-wide status bar. The workspace row is
     // reparented into the app status strip instead of being a second bar inside
     // the IDE grid — workspace, repo, sync and agent state report from one place.

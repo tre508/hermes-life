@@ -327,6 +327,28 @@ class GateMiddleware:
         if path.startswith('/api/entrance') or path == '/health':
             await self.app(scope, receive, send)
             return
+        # Loopback trust (user brief, 2026-12-03): requests whose Host is the
+        # machine itself AND which carry no proxy-forwarding headers come from
+        # the desktop shell, local browsers or tests. The backend binds
+        # 127.0.0.1 only, so nothing off-host can reach it directly — but the
+        # tunnel ALSO arrives via localhost (cloudflared → vite proxy →
+        # backend), and cloudflared always attaches CF-Connecting-IP /
+        # X-Forwarded-For. Those headers are the reliable discriminator: a
+        # remote client cannot make them absent, so spoofing them keeps the
+        # gate ON (fail-safe direction). Direct local requests carry none.
+        fwd = False
+        hostname = ''
+        for k, v in scope.get('headers', []):
+            name = k.decode('latin-1').lower()
+            if name == 'host':
+                hostname = v.decode('latin-1').lower()
+            elif name in ('cf-connecting-ip', 'x-forwarded-for', 'cf-ray',
+                          'x-real-ip', 'cf-ipcountry'):
+                fwd = True
+        local = hostname.rsplit(':', 1)[0] if ':' in hostname else hostname
+        if not fwd and local in ('127.0.0.1', 'localhost', '[::1]', '::1'):
+            await self.app(scope, receive, send)
+            return
         protected = path.startswith('/api') or path.startswith('/ws')
         if not protected or self.config.verify_token(_cookie_token(scope)):
             await self.app(scope, receive, send)
@@ -347,6 +369,19 @@ class UnlockInput(BaseModel):
 def add_gate_routes(app: FastAPI, config: GateConfig) -> None:
     @app.get('/api/entrance/status')
     def status(request: Request):
+        # Loopback trust: the desktop shell and local browsers are the machine
+        # itself — report the gate as off so the UI releases without a password.
+        # Same discriminator as the middleware: loopback Host AND no
+        # proxy-forwarding headers (the tunnel always carries them).
+        hostname = (request.headers.get('host') or '').lower()
+        local = hostname.rsplit(':', 1)[0] if ':' in hostname else hostname
+        forwarded = any(request.headers.get(h) for h in
+                        ('cf-connecting-ip', 'x-forwarded-for', 'cf-ray',
+                         'x-real-ip', 'cf-ipcountry'))
+        if not forwarded and local in ('127.0.0.1', 'localhost', '[::1]', '::1'):
+            return {'enabled': False, 'authenticated': False, 'image_url': None,
+                    'passkey_available': False, 'password_unlock_available': False,
+                    'local_trusted': True}
         image_url = None
         if config.enabled and config.image and Path(config.image).is_file():
             image_url = '/api/entrance/image'
