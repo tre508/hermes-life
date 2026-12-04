@@ -12,7 +12,7 @@
  * The backend / events contract is unchanged; nothing here invents state.
  */
 
-// Order matters: hermes-chat must run before phase412 (which extends its panel).
+// Order matters: hermes-chat must run before project-tab (which extends its panel).
 // HL-AUTH-001: gate.ts boots first; while the gate is locked the app stays hidden
 // under the opaque entrance overlay, so it can render underneath harmlessly.
 import { gateLogout } from './gate';
@@ -32,11 +32,11 @@ function rememberConversationId(id: string): void {
 }
 import './hermes-chat';
 import './work-records.css';
-import './phase412-project-ui';
-import './phase41301-rework';
-import './phase41302-workflow';
-import './phase41303-memory';
-import './phase415-review';
+import './project-tab';
+import './discoveries';
+import './goals-workflow';
+import './memory-module';
+import './work-reviews-ui';
 import './work-workspace';
 import './portfolio-view';
 import './command-centre-ui';

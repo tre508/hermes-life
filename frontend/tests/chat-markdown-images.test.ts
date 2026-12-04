@@ -84,7 +84,7 @@ test('Artifacts picker reads the durable file-change records', () => {
 
 test('HA-011 contract: composer owns the attach-mode control', () => {
     assert.match(attach, /MODE_KEY='hermes...ode'/,
-        'same storage key phase412-project-ui.ts reads');
+        'same storage key project-tab.ts reads');
     assert.match(attach, /hc-attach-mode/, 'mode select lives in the composer');
     assert.match(attach, /export function getAttachMode/, 'readable by the IDE submit path');
 });

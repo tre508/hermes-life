@@ -5,12 +5,12 @@
  * their authoritative review state (Awaiting decision / Accepted / Rejected /
  * Revision requested) and opens the candidate-review engine IN PLACE. The
  * engine itself — openReview/renderReview, the revision mutation, apply-to-host
- * — remains single-owned by phase415-review.ts; this module only fetches the
+ * — remains single-owned by work-reviews-ui.ts; this module only fetches the
  * queue, shapes it and asks that engine to host its section in
  * #reviews-detail. Read-only on its own: it fetches, it does not mutate.
  */
 import { recordRow, tabStrip, emptyState, sectionHeading, type TabDef } from './work-records.ts';
-import { openReviewInReviews } from './phase415-review.ts';
+import { openReviewInReviews } from './work-reviews-ui.ts';
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
 const s = (x: unknown): string => (typeof x === 'string' ? x : x == null ? '' : String(x));

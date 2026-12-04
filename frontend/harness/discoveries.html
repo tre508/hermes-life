@@ -2,7 +2,7 @@
 <!--
   Discoveries inbox harness — redesign §5.
 
-  Mounts the REAL phase41301-rework.ts against a stubbed fetch, one state per
+  Mounts the REAL discoveries.ts against a stubbed fetch, one state per
   URL mode, so the redesigned inbox is inspectable without the gate or the
   live backend:
 
@@ -84,7 +84,7 @@
   };
 </script>
 <script type="module">
-  await import('/src/phase41301-rework.ts');
+  await import('/src/discoveries.ts');
   addEventListener('DOMContentLoaded', () => setTimeout(() => {
     const mounted = !!document.getElementById('hl413r');
     document.querySelector('.lede').textContent += ` · module ${mounted ? 'MOUNTED' : 'NOT MOUNTED'} · errors: ${window.__errs.length || 'none'}`;

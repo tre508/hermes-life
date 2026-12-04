@@ -3,7 +3,7 @@
  * HL-UI-STATE-001: status labels come from the backend workflow resolver, and refreshing has a
  * visible lifecycle (loading / updated / up to date / failed) instead of silently re-rendering.
  */
-import './phase41302-workflow.css';
+import './goals-workflow.css';
 import { makeRefresh } from './refresh-feedback.ts';
 import { registerKindRenderer, setInspectorSelection } from './context-inspector.ts';
 import { FQ, fqLine } from './five-questions.ts';

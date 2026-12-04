@@ -15,10 +15,10 @@ import { join, dirname } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, '..', 'src');
-const ide = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
+const ide = readFileSync(join(src, 'project-tab.ts'), 'utf8');
 const attach = readFileSync(join(src, 'chat-attach.ts'), 'utf8');
 const main = readFileSync(join(src, 'main.v2.ts'), 'utf8');
-const review = readFileSync(join(src, 'phase415-review.ts'), 'utf8');
+const review = readFileSync(join(src, 'work-reviews-ui.ts'), 'utf8');
 
 // ── HA-005: chat file links open the resource (D3 was never really fixed) ──
 

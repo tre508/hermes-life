@@ -94,11 +94,11 @@ test('§7/§8 Close and Expand are gone, not merely hidden', () => {
     // model the retirement removed.
     assert.ok(!/id="hc-close"/.test(chat), 'the Close control must not exist');
     assert.ok(!/id="hc415-expand"/.test(chat), 'the Expand control must not exist');
-    assert.ok(!/hc415-expand/.test(readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8')),
+    assert.ok(!/hc415-expand/.test(readFileSync(join(src, 'project-tab.ts'), 'utf8')),
         'the Expand control must not be created either');
     assert.ok(!/hc-close/.test(layout) && !/hc415-expand/.test(layout),
         'no rule may mention the retired controls');
-    assert.ok(!/hc415-fullscreen/.test(readFileSync(join(src, 'phase415-workspace.css'), 'utf8')),
+    assert.ok(!/hc415-fullscreen/.test(readFileSync(join(src, 'workspace-panels.css'), 'utf8')),
         'the fullscreen presentation must be gone');
 });
 
@@ -140,8 +140,8 @@ test('§9D/§9E one project control, one model selector, one usage chip', () => 
     assert.match(chat, /clearChatAttachments\(\)/, 'attachments clear after a successful send');
     assert.ok(!/hc-attach'\)\.onclick[\s\S]{0,90}hc415-files-button/.test(chat), 'no Attach→project-tab handoff');
     assert.ok(!/hc-composer-context'/.test(chat), 'the delegating pill is gone');
-    const project = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
-    assert.ok(!/hc-project-slot/.test(project), 'phase412 no longer mounts into the chat composer');
+    const project = readFileSync(join(src, 'project-tab.ts'), 'utf8');
+    assert.ok(!/hc-project-slot/.test(project), 'project-tab no longer mounts into the chat composer');
     // ...and only one set of selects exists.
     assert.equal((chat.match(/id="hc-model"/g) || []).length, 1);
 });
@@ -153,10 +153,10 @@ test('§9 the composer offers no control for a capability that does not exist', 
 });
 
 test('§9D the composer chips resolve class-only controls', () => {
-    // phase412's button(label, className) helper sets a CLASS, not an id, so an
+    // project-tab's button(label, className) helper sets a CLASS, not an id, so an
     // id-only lookup made the Attach and Workspace chips silently inert.
     assert.match(chat, /document\.querySelector<HTMLElement>\('\.'\+id\)/);
-    const project = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
+    const project = readFileSync(join(src, 'project-tab.ts'), 'utf8');
     assert.match(project, /b\.className=className/, 'the helper assigns className');
     assert.match(project, /button\('🗂 Files','hc415-files-button'\)/);
 });
@@ -201,7 +201,7 @@ test('§6 project files are the Project tab, not a cramped chat sidebar', () => 
     assert.ok(!/id="conv-tab-chat"/.test(html), 'Chat tab button removed — Chat/Project tab bar gone');
     assert.ok(!/id="conv-tab-project"/.test(html), 'Project tab button removed — IDE is the primary layout');
     assert.match(html, /id="project-focus-host"/);
-    const ui = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
+    const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
     assert.match(ui, /ideBody\.append\(activity,sidebar,mainCol\)/, 'title bar above · activity bar | rail | editor');
     // Spec phase 2 §9: ONE application-wide status bar. The workspace row is
     // reparented into the app status strip instead of being a second bar inside
@@ -209,7 +209,7 @@ test('§6 project files are the Project tab, not a cramped chat sidebar', () => 
     assert.match(ui, /getElementById\('status-ide-slot'\)\?\.append\(ideStatus\)/,
       'the workspace row reports from the single app status strip');
     assert.ok(!/grid-template-rows:minmax\(0,1fr\) 22px/.test(
-      readFileSync(join(src, 'phase415-workspace.css'), 'utf8')),
+      readFileSync(join(src, 'workspace-panels.css'), 'utf8')),
       'the IDE grid no longer reserves a second status row');
     for (const id of ['hc415-activity','hc415-views','hc415-view-explorer','hc415-view-search','hc415-view-scm',
                       'hc415-view-settings','hc415-main','hc415-tabs','hc415-bottom','hc415-ide-status',
@@ -353,7 +353,7 @@ test('opening a thread refreshes its usage metrics', () => {
 });
 
 test('§10 the composer names the working context as the Project (V2 audit #41)', () => {
-    const project = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
+    const project = readFileSync(join(src, 'project-tab.ts'), 'utf8');
     assert.match(project, /'Project: General chat'/);
     assert.match(project, /selectorBtn\.textContent='Project: '\+\(p\?p\.name:'General chat'\)/);
     assert.ok(!/'Working Directory: /.test(project),
@@ -452,7 +452,7 @@ test('Projects is reachable from the shared navigation and owns its own state', 
     const html = readFileSync(join(src, '..', 'index.html'), 'utf8');
     assert.match(html, /data-workspace="projects"/, 'the nav rail carries Projects');
     assert.match(html, /id="header-project-open"/, 'the header carries a Projects shortcut');
-    const ui = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
+    const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
     // The project UI ASKS to navigate instead of hiding a sibling host — the
     // chat and the IDE are no longer two panes of one container.
     assert.match(ui, /hermes:open-projects/, 'the project UI delegates navigation');
@@ -468,7 +468,7 @@ test('Projects is reachable from the shared navigation and owns its own state', 
 });
 
 test('§7 the editor empty state is contextual, not one instruction line', () => {
-    const ui = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
+    const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
     assert.match(ui, /function renderStageEmpty\(\)/, 'the stage empty state is state-driven');
     assert.match(ui, /if\(!hasWorkspace\)/, 'no-workspace is distinguished from workspace-loaded');
     assert.match(ui, /'No workspace selected'/, 'the no-workspace state is named');

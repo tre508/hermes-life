@@ -1,5 +1,5 @@
 /** Phase 4.15: compact project picker, isolated workspace drawer, unchanged approval API. */
-import './phase415-workspace.css';
+import './workspace-panels.css';
 // VS Code Dark Modern fidelity layer for the Projects workspace (projectstabnewdesign.md):
 // isolated IDE tokens — neutral charcoal surfaces, no teal, no outer chrome.
 import './projects-vscode.css';

@@ -85,7 +85,7 @@ test('the goal and scheduler controls are wired by a live module', () => {
 });
 
 test('the goal form submits through the goals API, not into the void', () => {
-  const workflow = readFileSync(join(srcDir, 'phase41302-workflow.ts'), 'utf8');
+  const workflow = readFileSync(join(srcDir, 'goals-workflow.ts'), 'utf8');
   assert.match(workflow, /addEventListener\('submit'/, 'the goal form needs a submit handler');
   assert.match(workflow, /api\('\/goals','POST'/, 'the goal form must POST to /api/goals');
   assert.match(workflow, /api\('\/autonomy','PUT'/, 'the scheduler toggle must PUT /api/autonomy');
@@ -93,7 +93,7 @@ test('the goal form submits through the goals API, not into the void', () => {
 });
 
 test('the learned profile can be inspected, corrected and reviewed from the UI', () => {
-  const memory = readFileSync(join(srcDir, 'phase41303-memory.ts'), 'utf8');
+  const memory = readFileSync(join(srcDir, 'memory-module.ts'), 'utf8');
   assert.match(memory, /api\('\/personality\/profile'\)/, 'the profile must be read');
   assert.match(memory, /api\('\/memory-reviews'\)/, 'pending candidates must be listed');
   assert.match(memory, /api\('\/technical-lessons/, 'lessons must be listed');

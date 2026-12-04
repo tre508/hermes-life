@@ -13,7 +13,7 @@
  * scan and decision actions, all mutate buttons, the 30s interval and the inspector renderer)
  * is kept.
  */
-import './phase41301-rework.css';
+import './discoveries.css';
 import { makeRefresh } from './refresh-feedback.ts';
 import { openWorkView, openTask } from './navigation-state.ts';
 import { registerKindRenderer, setInspectorSelection } from './context-inspector.ts';

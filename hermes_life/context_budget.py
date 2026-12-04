@@ -21,8 +21,8 @@ This module owns one budget and applies it to the WHOLE assembled prompt:
                      user's own prompt.
 
 Environment:
-  HERMES_LIFE_CONTEXT_TOKENS        total prompt budget in tokens (default 8000)
-  HERMES_LIFE_CONTEXT_RESERVE       tokens reserved for the response (default 2000)
+  HERMES_LIFE_CONTEXT_TOKENS        total prompt budget in tokens (default 16000)
+  HERMES_LIFE_CONTEXT_RESERVE       tokens reserved for the response (default 4000)
   HERMES_LIFE_CONTEXT_CONVERSATION  tokens reserved for the current
                                     conversation (default 1000)
 """
@@ -34,8 +34,8 @@ import os
 #: average; it is an estimate, not a tokenizer, and is documented as such.
 CHARS_PER_TOKEN = 4
 
-DEFAULT_TOTAL_TOKENS = 8000
-DEFAULT_RESPONSE_RESERVE = 2000
+DEFAULT_TOTAL_TOKENS = 16000
+DEFAULT_RESPONSE_RESERVE = 4000
 DEFAULT_CONVERSATION_RESERVE = 1000
 
 

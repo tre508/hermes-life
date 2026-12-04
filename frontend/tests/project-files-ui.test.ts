@@ -1,7 +1,7 @@
 /** Static contract for the project-files panel: registration, upload, open/edit.
  *
  * The gate blanks data-dependent UI headlessly, so these assert the shipped WIRING
- * (ids, endpoints, handlers) in src/phase412-project-ui.ts; behaviour lives with the
+ * (ids, endpoints, handlers) in src/project-tab.ts; behaviour lives with the
  * user's own browser pass plus the state fixture harness/composer-telemetry.html's
  * sibling to be added if states need fixtures.
  */
@@ -11,8 +11,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const src = join(import.meta.dirname, '..', 'src');
-const ui = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
-const css = readFileSync(join(src, 'phase415-workspace.css'), 'utf8');
+const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
+const css = readFileSync(join(src, 'workspace-panels.css'), 'utf8');
 
 test('the workspace drawer lists registered projects and can select one', () => {
     assert.match(ui, /projectList\.id='hc415-project-list'/);

@@ -1,28 +1,6 @@
 """Hermes CLI adapter: local CLI or isolated SSH guest transport.
 
-HL-AUTO-004: an approval scope is a capability, not a label, and where possible it
-is enforced where the capability actually lives — never by prompt text.
 
-* ``interactive`` — the user-driven default, unchanged.
-* ``read_only`` — analysis only: the session is pinned to ``READ_ONLY_TOOLSETS``,
-  which removes shell, code execution, delegation, skills, memory, browser and cron
-  tools. An approved read-only investigation therefore cannot install packages, run
-  arbitrary commands, or change system settings.
-
-What this layer can and cannot do (measured against the live guest, 2026-11-04):
-
-* The toolset pin reaches the tool executor, so dropping ``terminal`` and
-  ``code_execution`` is a real restriction.
-* Filesystem *immutability* is NOT enforceable here, and no guard is pretended.
-  Hermes ships ``read_file``/``search_files`` in the same ``file`` toolset as
-  ``write_file``/``patch`` and ships no toolset containing one without the other;
-  worse, on this deployment tool calls are executed by a long-running
-  ``hermes gateway run`` process, which a guest-side mount namespace cannot
-  constrain (an unprivileged ``unshare -rm`` guard binds the caller's namespace,
-  which is not where the write happens). A read-only scope can therefore still
-  write files the agent user may write. The pin stays because it genuinely closes
-  the package-installation and code-execution paths; it does not close file writes.
-  See FIX.md FIX-001 for the measurements and the options that would close it.
 """
 import json
 import os
@@ -87,15 +65,6 @@ def _agent_command(toolsets=None, provider=None, model=None, resume=None):
     return command
 
 
-#: Emitted on the worker before the CLI starts, and only when no --model was
-#: passed. `hermes chat` reports the model in its own init line ONLY when it was
-#: overridden, so every "Worker default" turn told the host `model: ''` and the
-#: host could not record which model ran — which left the context window (and so
-#: the usage meter) unknowable. `hermes config get` is the CLI's own resolver, so
-#: this follows the worker's configuration rather than guessing a default, and it
-#: is labelled `resolved_model` so it is never mistaken for the CLI's own init.
-#: The value is admitted only if it is a bare model id, so the JSON needs no
-#: escaping (anything else is dropped rather than mangled).
 _RESOLVED_MODEL_SNIPPET = """
 effective_model=$({hermes} config get model.default 2>/dev/null || true)
 case "$effective_model" in
@@ -341,9 +310,7 @@ class HermesAdapter:
         self.executable = executable
         self.timeout_seconds = timeout_seconds
         self.transport = transport or os.getenv('HERMES_LIFE_TRANSPORT', 'local')
-        # HL-WORKER: the worker address is configuration, never a default. The literal that used to
-        # live here pointed at the retired VM, so a missing env file meant silently driving the wrong
-        # machine; ssh now refuses to start with an incomplete worker configuration.
+       
         self._configured_host = host or os.getenv('HERMES_LIFE_VM_HOST') or ''
         self._configured_user = user or os.getenv('HERMES_LIFE_VM_USER') or ''
         configured_key = identity_file or os.getenv('HERMES_LIFE_VM_KEY') or ''

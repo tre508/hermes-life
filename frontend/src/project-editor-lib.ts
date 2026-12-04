@@ -2,7 +2,7 @@
  *
  * Phase 4.15's editor was a bare <textarea>; this module isolated every editor
  * import behind a small facade so the engine could be swapped without touching
- * phase412. It now hosts MONACO EDITOR (Projects spec §9 — the editing engine
+ * project-tab. It now hosts MONACO EDITOR (Projects spec §9 — the editing engine
  * associated with VS Code). Monaco is lazy-loaded: the base bundle never grows,
  * the ~editor chunk only arrives when the first file opens.
  *

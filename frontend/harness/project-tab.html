@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- Project-tab state harness — the project-files counterpart of composer-telemetry.html.
-     It mounts the REAL phase412-project-ui.ts module (real markup, real CSS, real
+     It mounts the REAL project-tab.ts module (real markup, real CSS, real
      handlers) into a scaffold mirroring #workspace-conversations, with fetch stubbed
      to fixtures so every state is reachable without the gate or the backend.
        http://127.0.0.1:5173/harness/project-tab.html
@@ -20,7 +20,7 @@
 <head>
 <meta charset="utf-8" />
 <title>Project tab — state harness</title>
-<link rel="stylesheet" href="/src/phase415-workspace.css" />
+<link rel="stylesheet" href="/src/workspace-panels.css" />
 <style>
   body{margin:0;background:#06141d;color:#e7f6f5;font:13px system-ui,sans-serif}
   .scaffold{display:flex;flex-direction:column;height:100vh;max-width:1400px;margin:0 auto}
@@ -64,7 +64,7 @@ window.addEventListener('unhandledrejection',e=>window.__errs.push('REJ '+String
   <section id="project-focus-host" role="tabpanel" aria-label="Project workspace"></section>
 </div>
 
-<!-- Minimal chat-panel stub: phase412 anchors on #hc-panel / #hc-form / #hc-input and
+<!-- Minimal chat-panel stub: project-tab anchors on #hc-panel / #hc-form / #hc-input and
      mounts its project selector into #hc-project-slot (mirrors src/hermes-chat.ts). -->
 <div id="hc-panel" hidden>
   <form id="hc-form"><div class="hc-composer-box"><textarea id="hc-input" rows="1" placeholder="Ask Hermesha to build, explain, fix, or research…" aria-label="Message Hermesha"></textarea><div class="hc-composer-tools"><button id="hc-attach" type="button"><span aria-hidden="true">＋</span> Attach</button><span id="hc-project-slot" class="hc-project-slot"></span></div><div class="hc-composer-actions"><button id="hc-model-button" type="button"><span id="hc-model-button-label">Worker default</span></button><button id="hc-usage-chip" type="button" class="hc-metrics-toolbar" aria-haspopup="dialog" aria-expanded="false" title="Live model usage — click for the detail panel"><span class="hc-metric hc-metric-context" id="hc-metric-context">Context: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-tokens" id="hc-metric-tokens">Tokens: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-cost" id="hc-metric-cost">Cost: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-balance" id="hc-metric-balance">Balance: —</span></button><button id="hc-send" type="submit"><span aria-hidden="true">➤</span> Send</button></div></div></form>
@@ -176,12 +176,12 @@ window.fetch=async(input,init)=>{
 if(PROJECTS.length)localStorage.setItem('hermes-life-active-project',NAME);
 else localStorage.removeItem('hermes-life-active-project');
 // ---- boot the REAL module ----------------------------------------------------
-await import('/src/phase412-project-ui.ts');
+await import('/src/project-tab.ts');
 // ---- surface anything the page threw (the module swallows most of it) --------
 const paint=()=>{const el=document.getElementById('harness-errs');const e=window.__errs||[];el.dataset.any=String(e.length>0);el.textContent=e.length?('page errors: '+e.join(' | ')):''};
 setInterval(paint,700);paint();
 // Phase 1: no Chat/Project tab bar — the IDE workspace is the default view.
-// The setup() function in phase412-project-ui.ts constructs #hc415-project-view
+// The setup() function in project-tab.ts constructs #hc415-project-view
 // and appends it to #project-focus-host automatically at module load.
 // (The old conv-tab-project click is removed since the element no longer exists.)
 </script>

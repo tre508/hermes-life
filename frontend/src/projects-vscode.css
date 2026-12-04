@@ -4,7 +4,7 @@
    surfaces, no teal, no outer chrome. Everything is scoped under
    #app.ide-mode (set by main.v2 while the Projects workspace is active) or
    #hc415-project-view so no other workspace is touched. This stylesheet
-   imports AFTER phase415-workspace.css, so equal-specificity rules here win.
+   imports AFTER workspace-panels.css, so equal-specificity rules here win.
    ========================================================================== */
 
 /* ── tokens ──────────────────────────────────────────────────────────────── */
@@ -63,7 +63,7 @@
 #hc415-ide-status .hc415-status-item:hover { background: var(--vsc-hover); }
 #hc415-ide-status .hc415-status-item[data-kind="workspace"],
 #hc415-ide-status .hc415-status-item[data-kind="version"] { color: var(--vsc-text); }
-/* beats the legacy teal per-kind rule in phase415-workspace.css */
+/* beats the legacy teal per-kind rule in workspace-panels.css */
 #app.ide-mode #hc415-ide-status .hc415-status-item[data-kind="synced"] { color: var(--vsc-text); }
 
 /* ── IDE frame ────────────────────────────────────────────────────────────── */

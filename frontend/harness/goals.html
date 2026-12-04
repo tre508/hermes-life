@@ -2,7 +2,7 @@
 <!--
   Goals inbox harness — redesign §6.
 
-  Mounts the REAL phase41302-workflow.ts (setupGoals half) against a stubbed
+  Mounts the REAL goals-workflow.ts (setupGoals half) against a stubbed
   fetch, so the compact goal list is inspectable without the gate or live data:
 
       http://127.0.0.1:5173/harness/goals.html
@@ -89,7 +89,7 @@
   };
 </script>
 <script type="module">
-  await import('/src/phase41302-workflow.ts');
+  await import('/src/goals-workflow.ts');
   addEventListener('DOMContentLoaded', () => setTimeout(() => {
     document.querySelector('.lede').textContent += ` · goals pane ${document.getElementById('hl413-goals') ? 'MOUNTED' : 'NOT MOUNTED'} · errors: ${window.__errs.length || 'none'}`;
   }, 0));

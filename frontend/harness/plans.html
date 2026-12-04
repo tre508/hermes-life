@@ -2,7 +2,7 @@
 <!--
   Plans master-detail harness — redesign §7.
 
-  Mounts the REAL phase415-review.ts against a stubbed fetch:
+  Mounts the REAL work-reviews-ui.ts against a stubbed fetch:
 
       http://127.0.0.1:5173/harness/plans.html
 
@@ -97,7 +97,7 @@
   nav.openWorkView('plans');
   const { initContextInspector } = await import('/src/context-inspector.ts');
   initContextInspector();
-  await import('/src/phase415-review.ts');
+  await import('/src/work-reviews-ui.ts');
   addEventListener('DOMContentLoaded', () => setTimeout(() => {
     const legacy = [...document.querySelectorAll('#workview-plans > section')].map(s => s.hidden || s.style.display === 'none' ? 'hidden' : 'VISIBLE');
     document.querySelector('.lede').textContent += ` · planning ${document.getElementById('hl415-planning') ? 'MOUNTED' : 'NOT MOUNTED'} · legacy sections [${legacy.join(', ')}] · errors: ${window.__errs.length || 'none'}`;

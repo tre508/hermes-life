@@ -12,7 +12,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, '..', 'src');
 const chat = readFileSync(join(src, 'hermes-chat.ts'), 'utf8');
 const attach = readFileSync(join(src, 'chat-attach.ts'), 'utf8');
-const ui = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
+const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
 const lib = readFileSync(join(src, 'project-editor-lib.ts'), 'utf8');
 
 // --- D7: drafts --------------------------------------------------------------

@@ -15,8 +15,8 @@ import { join, dirname } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, '..', 'src');
-const ui = readFileSync(join(src, 'phase412-project-ui.ts'), 'utf8');
-const css = readFileSync(join(src, 'phase415-workspace.css'), 'utf8');
+const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
+const css = readFileSync(join(src, 'workspace-panels.css'), 'utf8');
 
 test('HA-010 the split pane cannot render while hidden', () => {
     // #hc415-split sets display:flex, which beats the UA [hidden] rule — the

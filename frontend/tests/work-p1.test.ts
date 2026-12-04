@@ -19,7 +19,7 @@ const work = readFileSync(join(here, '../src/work-workspace.ts'), 'utf8');
 const chat = readFileSync(join(here, '../src/hermes-chat.ts'), 'utf8');
 const thread = readFileSync(join(here, '../src/conv-thread.ts'), 'utf8');
 const composer = readFileSync(join(here, '../src/task-composer.ts'), 'utf8');
-const review = readFileSync(join(here, '../src/phase415-review.ts'), 'utf8');
+const review = readFileSync(join(here, '../src/work-reviews-ui.ts'), 'utf8');
 
 describe('HL-CONV-001 (redesign §8) — Chat is where you communicate', () => {
   // redesign.md §8 removes the independent task conversation composer from the

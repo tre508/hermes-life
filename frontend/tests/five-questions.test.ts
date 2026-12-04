@@ -71,13 +71,13 @@ test('the task inspector card answers with the SAME chain record as the center c
 });
 
 test('the goal card reuses the Goals list’s derived-status helpers', () => {
-    const ui = src('phase41302-workflow.ts');
+    const ui = src('goals-workflow.ts');
     assert.match(ui, /fqLine\(FQ\.evidence,`derived status: \$\{status\(g\)\}/);
     assert.match(ui, /fqLine\(FQ\.why,p\?p\.length>300/);
 });
 
 test('the discovery card carries real next operations, not only a pointer', () => {
-    const ui = src('phase41301-rework.ts');
+    const ui = src('discoveries.ts');
     assert.match(ui, /fqLine\(FQ\.status,`\$\{val\(dsc\.state\)\} · \$\{stage\(dsc\)\}`\)/);
     assert.match(ui, /fqLine\(FQ\.why,val\(dsc\.project\)/);
     assert.match(ui, /btn\('Investigate',\(\)=>void investigate\(dsc\)\)/);

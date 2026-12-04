@@ -1872,7 +1872,7 @@
     #hc-threads .hc-thread-del { opacity: 1; }
 }
 /* The file inspector is the right-hand column of the panel's flex row; its
-   visibility is just its own `hidden` attribute (phase415-workspace.css). */
+   visibility is just its own `hidden` attribute (workspace-panels.css). */
 
 /* ===== P1: status bar (bottom, spec §13 — one compact flat 24px bar) ===== */
 #app #status-strip {

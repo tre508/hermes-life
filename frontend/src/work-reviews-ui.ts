@@ -4,7 +4,7 @@
  *  hostable inside the dedicated Reviews workspace (work-reviews.ts) instead of
  *  Reviews only redirecting to Builds. Presentation-only: state derivation,
  *  endpoints, gating and the single-owner mutation contracts are unchanged. */
-import './phase415-review.css';
+import './work-reviews-ui.css';
 import { makeRefresh } from './refresh-feedback.ts';
 import { openWorkView, openTask, setSelection, getSelection } from './navigation-state.ts';
 import { registerKindRenderer, registerSummaryProvider, rerenderInspector } from './context-inspector.ts';

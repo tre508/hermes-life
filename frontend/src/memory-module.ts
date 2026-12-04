@@ -7,7 +7,7 @@
  * Two rules it must not break: a correction always carries a reason (the API refuses otherwise), and
  * the outcome is reported on the persona card, so the result is visible where the profile is shown.
  */
-import './phase41303-memory.css';
+import './memory-module.css';
 import { makeRefresh } from './refresh-feedback.ts';
 
 type Obj = Record<string,unknown>;

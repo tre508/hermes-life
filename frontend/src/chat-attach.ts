@@ -332,7 +332,7 @@ export function addExternalRef(value:string){
 // The scope is an explicit user choice, remembered per conversation (spec
 // §4.4: "switching projects must not silently change a conversation's scope").
 // The Projects tab selection NEVER writes this map implicitly — only the chip
-// below does. Contract: phase412-project-ui.ts reads getConversationScope()
+// below does. Contract: project-tab.ts reads getConversationScope()
 // when composing the @project line instead of its own live IDE selection.
 const SCOPE_MAP_KEY='hermes-life-project-by-conversation';
 const SCOPE_CONV_KEY='hermes-life-chat-conversation';
@@ -491,7 +491,7 @@ function openArtifactsPicker():Promise<void>{
 }
 
 // ── Workspace access mode control (moved out of the IDE stage, HA-011) ──────
-// Contract with phase412-project-ui.ts attachMode(name): the same
+// Contract with project-tab.ts attachMode(name): the same
 // localStorage map {projectSlug:'A'|'B'|'C'}, keyed by the conversation's
 // scope project ('' when unscoped). Default 'A'.
 const MODE_KEY='hermes...ode';
