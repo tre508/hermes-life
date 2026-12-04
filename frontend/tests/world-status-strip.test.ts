@@ -1,11 +1,6 @@
-/**
- * HERMESHA §5 — the World's operational status lives in the ONE bottom strip.
- *
- * Before: the World stacked a header, a "home-status-strip", the canvas, a town
- * HUD block, the composer and a status line — the HUD block sat between the
- * canvas and the composer, which reads as an unfinished page. The status now
- * renders into #status-world inside the global #status-strip.
- */
+// Tests the world status strip: a dedicated region, removal of the old stacked bar, HUD mounting into #status-world, an inline row, and overflow folding.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,7 +24,7 @@ test('the World no longer stacks its own status bar or trailing hint', () => {
     assert.ok(!/home-status-strip/.test(world), 'the in-World status bar is gone');
     assert.ok(!/id="studio-status"/.test(world), 'studio-status moved out of the World');
     assert.ok(!/Movement follows real backend records/.test(world), 'the trailing hint is gone');
-    // The canvas and the composer are now adjacent.
+
     const canvasAt = world.indexOf('id="game"');
     const composerAt = world.indexOf('id="world-composer"');
     assert.ok(canvasAt > 0 && composerAt > canvasAt, 'composer follows the canvas');
@@ -50,8 +45,8 @@ test('the HUD is a single inline row whose disclosures open upward', () => {
 });
 
 test('the strip region folds into the overflow menu and hides when empty', () => {
-    // Spec §13: the 24px bar carries connection/execution/IDE state; the World's
-    // operational controls fold into the ⋯ overflow menu instead of cluttering it.
+
+
     assert.match(html, /id="status-overflow-menu"[\s\S]*id="status-world"/);
     assert.match(layout, /#status-world\s*\{[^}]*display:\s*block/);
     assert.match(layout, /#status-world:empty\s*\{\s*display:\s*none/);

@@ -19,10 +19,8 @@ ADAPTER = type('Adapter', (), {
     'cancel': lambda self, task_id: True,
 })()
 
-
 def runtime_of(client):
     return getattr(client.app, 'state').runtime
-
 
 def app_client(tmp_path, vault=None):
     os.environ['HERMES_LIFE_OBSIDIAN_VAULT'] = str(vault or tmp_path / 'vault')
@@ -30,21 +28,17 @@ def app_client(tmp_path, vault=None):
     client.__enter__()
     return client
 
-
 def note_path(vault, memory_id, kind='preference'):
     return vault / 'Hermes-Life' / 'Memory' / 'Auto' / f'{kind.capitalize()}s' / f'{memory_id}.md'
-
 
 def save(client, content=MEMORY, kind='preference'):
     response = client.post('/api/memories', json={'content': content, 'kind': kind})
     assert response.status_code == 201, response.text
     return response.json()['id']
 
-
 def front_matter(text):
     keys, _, body = text[4:].partition('\n---\n')
     return dict(line.split(': ', 1) for line in keys.strip().splitlines()), body
-
 
 def test_the_test_environment_cannot_reach_the_real_vault(tmp_path):
     """Regression: the suite used to resolve the *live* Obsidian vault and write fixture notes into it.
@@ -60,7 +54,6 @@ def test_the_test_environment_cannot_reach_the_real_vault(tmp_path):
     assert resolved != real, 'a test must never resolve the user\'s real vault'
     assert str(resolved).startswith(str(tmp_path.parent)), f'expected a scratch vault, got {resolved}'
 
-
 def test_a_saved_memory_is_mirrored_with_its_status_and_provenance(tmp_path):
     vault = tmp_path / 'vault'
     vault.mkdir()
@@ -73,7 +66,6 @@ def test_a_saved_memory_is_mirrored_with_its_status_and_provenance(tmp_path):
     assert keys['status'] == '"active"' and keys['kind'] == '"preference"'
     assert keys['hermes_memory_id'] == f'"{memory_id}"' and 'updated_at' in keys
     assert MEMORY in body
-
 
 def test_an_invalidated_memory_is_marked_and_keeps_its_body(tmp_path):
     vault = tmp_path / 'vault'
@@ -96,7 +88,6 @@ def test_an_invalidated_memory_is_marked_and_keeps_its_body(tmp_path):
     assert 'Hand-written context that must survive.' in body, 'the body must be preserved, not replaced'
     assert MEMORY in body
 
-
 def test_a_supersede_marks_the_old_note_and_writes_the_replacement(tmp_path):
     vault = tmp_path / 'vault'
     vault.mkdir()
@@ -116,7 +107,6 @@ def test_a_supersede_marks_the_old_note_and_writes_the_replacement(tmp_path):
     new_keys, new_body = front_matter(note_path(vault, replacement).read_text())
     assert new_keys['status'] == '"active"' and 'Prefer leading with the answer.' in new_body
 
-
 def test_a_merge_marks_the_retired_duplicate_and_leaves_the_target_current(tmp_path):
     vault = tmp_path / 'vault'
     vault.mkdir()
@@ -133,7 +123,6 @@ def test_a_merge_marks_the_retired_duplicate_and_leaves_the_target_current(tmp_p
     assert '> **Merged** on ' in body and keep in body
     assert front_matter(note_path(vault, keep).read_text())[0]['status'] == '"active"'
 
-
 def test_retiring_twice_leaves_one_marker_not_a_stack(tmp_path):
     vault = tmp_path / 'vault'
     vault.mkdir()
@@ -149,11 +138,9 @@ def test_retiring_twice_leaves_one_marker_not_a_stack(tmp_path):
     assert 'second reason' in body and 'first reason' not in body
     assert text_key_count(note_path(vault, memory_id).read_text(), 'status') == 1
 
-
 def text_key_count(text, name):
     keys, _, _ = text[4:].partition('\n---\n')
     return sum(1 for line in keys.splitlines() if line.startswith(name + ':'))
-
 
 def test_the_vault_never_creates_a_note_for_a_memory_it_never_saw(tmp_path):
     vault = tmp_path / 'vault'
@@ -162,7 +149,6 @@ def test_the_vault_never_creates_a_note_for_a_memory_it_never_saw(tmp_path):
     vault_memory = runtime_of(client).vault_memory
     assert vault_memory.retire_memory('never-mirrored', 'preference', 'invalidated', None, 'gone') == 'absent'
     assert not list((vault / 'Hermes-Life' / 'Memory' / 'Auto').rglob('*.md'))
-
 
 def test_a_curated_note_is_never_touched(tmp_path):
     vault = tmp_path / 'vault'
@@ -178,7 +164,6 @@ def test_a_curated_note_is_never_touched(tmp_path):
 
     assert curated.read_text() == '# Curated\n\nA note a human maintains.\n', 'Curated/ is human territory'
 
-
 def test_a_vault_failure_never_fails_a_correction(tmp_path):
     if os.geteuid() == 0:
         pytest.skip('a read-only directory does not stop root')
@@ -186,7 +171,6 @@ def test_a_vault_failure_never_fails_a_correction(tmp_path):
     vault.mkdir()
     client = app_client(tmp_path, vault)
     memory_id = save(client)
-    # Writing an existing file needs write permission on the file itself, not on its directory.
     note_path(vault, memory_id).chmod(0o400)
     try:
         assert runtime_of(client).vault_memory.retire_memory(
@@ -197,7 +181,6 @@ def test_a_vault_failure_never_fails_a_correction(tmp_path):
     finally:
         note_path(vault, memory_id).chmod(0o600)
     assert client.get('/api/personality/profile').json()['profile'] == []
-
 
 def test_a_review_accept_marks_the_note_it_replaced(tmp_path):
     vault = tmp_path / 'vault'

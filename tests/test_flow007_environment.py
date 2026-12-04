@@ -11,7 +11,6 @@ from hermes_life.guest_env import ENV_PROVISION, ENV_RESOLVER
 from hermes_life.implementation import GUEST, ImplementationEngine
 from hermes_life.implementation_revision import ImplementationRevision, REVISION_GUEST
 
-
 def _interpreter(directory, valid=True):
     (directory / 'bin').mkdir(parents=True)
     script = directory / 'bin' / 'python'
@@ -20,34 +19,27 @@ def _interpreter(directory, valid=True):
     script.chmod(0o755)
     return directory
 
-
 @pytest.fixture
 def resolver():
     namespace = {}
     exec(ENV_RESOLVER, namespace)
     return namespace
 
-
 @pytest.fixture
 def provision():
-    # Mirrors production embedding: the resolver block precedes provisioning and they share
-    # one global namespace.
     namespace = {}
     exec(ENV_RESOLVER + '\n' + ENV_PROVISION, namespace)
     return namespace
-
 
 def test_shared_resolver_is_embedded_verbatim_in_both_guest_scripts():
     """Drift guard: the two execution paths must not encode resolution differently again."""
     assert ENV_RESOLVER in GUEST and ENV_RESOLVER in REVISION_GUEST
     assert GUEST.index(ENV_RESOLVER) < GUEST.index(ENV_PROVISION)
-    # Each embedded block must stand on its own imports, not on a neighbour's.
     for block in (ENV_RESOLVER, ENV_PROVISION):
         namespace = {}
         exec(block, namespace)
     compile(GUEST, '<implementation guest>', 'exec')
     compile(REVISION_GUEST, '<revision guest>', 'exec')
-
 
 def test_validation_rejects_a_venv_that_is_only_a_directory(resolver, tmp_path):
     empty = tmp_path / 'empty'
@@ -57,11 +49,9 @@ def test_validation_rejects_a_venv_that_is_only_a_directory(resolver, tmp_path):
     ok, reason, _ = resolver['validate_environment'](str(tmp_path / 'missing'))
     assert ok is False and 'absent' in reason
 
-
 def test_validation_rejects_an_interpreter_that_cannot_import_pytest(resolver, tmp_path):
     ok, reason, _ = resolver['validate_environment'](str(_interpreter(tmp_path / 'broken', valid=False)))
     assert ok is False and 'pytest' in reason
-
 
 def test_resolution_prefers_platform_then_legacy_then_system(resolver, tmp_path):
     platform = _interpreter(tmp_path / 'platform')
@@ -71,16 +61,11 @@ def test_resolution_prefers_platform_then_legacy_then_system(resolver, tmp_path)
     interpreter, source = resolver['resolve_interpreter'](str(tmp_path / 'gone'), str(tmp_path / 'also-gone'))
     assert source == 'system' and interpreter == resolver['sys'].executable
 
-
 def test_revision_never_tests_with_a_workspace_the_agent_just_created():
-    # Revision must use ONLY the platform environment; no fallback to candidate/.venv in test operation
-    # The test operation validates the platform environment directly, no resolve_interpreter fallback
     assert "validate_environment(str(env_dir))" in REVISION_GUEST
-    # The test operation does not use resolve_interpreter with candidate/.venv fallback
     test_section = REVISION_GUEST[REVISION_GUEST.index("elif op=='test':"):REVISION_GUEST.index("elif op==")]
     assert "str(candidate/'.venv')" not in test_section
     assert "resolve_interpreter" not in test_section
-
 
 def test_manifest_refuses_every_directive_that_would_install_untrusted_code(provision, tmp_path):
     """Fail closed: these were previously passed to pip or silently dropped."""
@@ -93,10 +78,8 @@ def test_manifest_refuses_every_directive_that_would_install_untrusted_code(prov
         (baseline / 'requirements-dev.txt').write_text(directive + '\n')
         with pytest.raises(ValueError, match='Unsupported dependency'):
             provision['_manifest'](str(baseline))
-    # Control: ordinary specs are still accepted, so the test above is not vacuous.
     (baseline / 'requirements-dev.txt').write_text('pytest==9.2.0\nrequests>=2\n')
     assert provision['_manifest'](str(baseline))['specs'] == ['pytest', 'pytest==9.2.0', 'requests>=2']
-
 
 def test_manifest_follows_requirement_includes_and_records_input_hashes(provision, tmp_path):
     baseline = tmp_path / 'baseline'
@@ -109,7 +92,6 @@ def test_manifest_follows_requirement_includes_and_records_input_hashes(provisio
     assert all(len(digest) == 64 for digest in manifest['inputs'].values())
     assert manifest['includes'] == ['requirements-dev.txt -> requirements.txt']
 
-
 def test_manifest_refuses_includes_that_escape_the_baseline(provision, tmp_path):
     baseline = tmp_path / 'baseline'
     baseline.mkdir()
@@ -118,14 +100,12 @@ def test_manifest_refuses_includes_that_escape_the_baseline(provision, tmp_path)
         with pytest.raises(ValueError):
             provision['_manifest'](str(baseline))
 
-
 def test_manifest_refuses_an_oversized_manifest(provision, tmp_path):
     baseline = tmp_path / 'baseline'
     baseline.mkdir()
     (baseline / 'requirements.txt').write_text('requests>=2\n' * 6000)
     with pytest.raises(ValueError, match='too large'):
         provision['_manifest'](str(baseline))
-
 
 def test_provisioning_refuses_missing_or_stale_provenance(provision, tmp_path):
     """An existing environment is only reused with matching dependency provenance."""
@@ -155,7 +135,6 @@ def test_provisioning_refuses_missing_or_stale_provenance(provision, tmp_path):
     reused = provision['provision_environment'](ident, str(baseline))
     assert reused['status'] == 'ok' and reused['reused'] is True and reused['created'] is False
 
-
 def test_runtime_env_blocks_ambient_interpreter_state(provision, monkeypatch):
     """An evaluation must not inherit PYTHONPATH/PYTHONHOME or user-site packages."""
     monkeypatch.setenv('PYTHONPATH', '/tmp/injected')
@@ -165,14 +144,12 @@ def test_runtime_env_blocks_ambient_interpreter_state(provision, monkeypatch):
     assert env['PYTHONNOUSERSITE'] == '1'
     assert env['PIP_NO_INPUT'] == '1'
 
-
 def test_provisioning_reports_a_missing_baseline_instead_of_crashing(provision, tmp_path):
     provision['EXPERIMENTS_ROOT'] = str(tmp_path)
     ident = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
     result = provision['provision_environment'](ident, str(tmp_path / ('baseline-' + ident)))
     assert result['status'] == 'environment_error'
     assert 'baseline unavailable' in result['reason']
-
 
 def test_manifest_includes_pyproject_test_dependencies(provision, tmp_path):
     baseline = tmp_path / 'baseline'
@@ -183,7 +160,6 @@ def test_manifest_includes_pyproject_test_dependencies(provision, tmp_path):
     manifest = provision['_manifest'](str(baseline))
     assert manifest['specs'] == ['pytest', 'fastapi>=0.1', 'pytest==9.2.0']
     assert list(manifest['inputs']) == ['pyproject.toml']
-
 
 class Store:
     """Minimal store: one reviewable run plus the flow tables the worker needs."""
@@ -209,14 +185,12 @@ class Store:
     def emit(self, *args):
         self.events.append(args)
 
-
 def _engine(guest, store=None):
     store = store or Store()
     runtime = SimpleNamespace(store=store, adapter=SimpleNamespace(transport='ssh'), active=threading.Lock())
     engine = ImplementationEngine(runtime, Mock())
     engine._guest = guest
     return engine, store
-
 
 def test_environment_metadata_and_install_results_are_recorded():
     engine, store = _engine(lambda payload: {
@@ -234,7 +208,6 @@ def test_environment_metadata_and_install_results_are_recorded():
     assert row['packages_json'] == 'pytest==9.2.0\n'
     assert any(event[0] == 'implementation.environment_ready' for event in store.events)
 
-
 def test_environment_setup_failure_is_reported_separately_from_test_failure():
     engine, store = _engine(lambda payload: {
         'status': 'environment_error', 'reason': 'dependency installation failed',
@@ -247,7 +220,6 @@ def test_environment_setup_failure_is_reported_separately_from_test_failure():
     assert row['status'] == 'environment_error' and row['error'] == 'dependency installation failed'
     assert any(event[0] == 'implementation.environment_failed' for event in store.events)
 
-
 def _mock_engine(store):
     """Worker-level tests need a Mock engine: the real one's get() is a bound method."""
     engine = Mock()
@@ -256,7 +228,6 @@ def _mock_engine(store):
         store.connection.execute('SELECT * FROM implementation_runs WHERE id="run"').fetchone())
     engine._evaluate = Mock()
     return engine
-
 
 def _revision_worker(engine, store, guest):
     runtime = SimpleNamespace(store=store, adapter=SimpleNamespace(run=lambda prompt, cb: {'result': 'attempted'}),
@@ -269,7 +240,6 @@ def _revision_worker(engine, store, guest):
     worker._guest = guest
     return worker
 
-
 def test_revision_survives_an_environment_it_cannot_repair():
     """A changed environment must not turn a passing candidate into an unrecoverable run."""
     store = Store()
@@ -281,15 +251,11 @@ def test_revision_survives_an_environment_it_cannot_repair():
               'env_source': 'system'}))
     worker._execute(worker.queue('run'))
     attempt = worker.list('run')['attempts'][0]
-    # Environment failure propagates as 'error' state, not 'evaluation_error'
     assert attempt['state'] == 'error'
-    # No environment_unavailable event emitted; exception propagates instead
-    # Candidate, run state and the pending request all survive for a retry.
     assert store.connection.execute('SELECT state FROM implementation_runs WHERE id="run"').fetchone()['state'] == 'candidate_passed'
     assert store.connection.execute('SELECT decision FROM implementation_reviews').fetchone()['decision'] == 'revision_requested'
     engine._evaluate.assert_not_called()
     assert worker.queue('run')['attempt'] == 2
-
 
 def test_revision_uses_the_platform_environment_when_it_is_usable():
     store = Store()

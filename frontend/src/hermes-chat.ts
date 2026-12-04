@@ -1,6 +1,7 @@
-/** Hermesha chat — canonical conversation surface. ChatGPT-style visual layer:
- *  ./chat-gpt.css loads after hermes-chat.css and re-skins every surface below
- *  without touching behaviour. */
+// Main floating chat panel: conversations, streaming turns, tool traces, model and tools popovers, and event wiring.
+
+
+
 import './hermes-chat.css';
 import './chat-upgrade.css';
 import './chat-clarity.css';
@@ -160,8 +161,8 @@ function renderTraceInto(host:HTMLElement,t:{steps:TraceStep[]},live:boolean):vo
   row.dataset.sig=sig;
  });
 }
-/** A finished turn's trace as a detached fragment for insertion after its
-    bubble in the thread. Fresh elements — these steps are final. */
+
+
 function traceFragment(t:{steps:TraceStep[]}):DocumentFragment{
  const saved=new Map(flowEls);flowEls=new Map();
  const box=document.createElement('div');
@@ -214,7 +215,7 @@ function hydrateTrace(taskId:string,force=false,rerender=true):void{
 
 function hydrateTraceNow(taskId:string,force=false,rerender=true):Promise<void>{
  const live=traces.get(taskId);
- if(live&&!force)return Promise.resolve(); // one fetch per task per page load unless explicitly refreshed
+ if(live&&!force)return Promise.resolve(); 
  const placeholder:{steps:TraceStep[];open:boolean}={steps:[],open:false};
  traces.set(taskId,placeholder);
 
@@ -233,7 +234,7 @@ function hydrateTraceNow(taskId:string,force=false,rerender=true):Promise<void>{
    }
    if(!steps.length){restore();return;}
    placeholder.steps=steps;
-   // The 3s poll re-reads the same steps most ticks; a redraw then is pure churn.
+
    if(live&&JSON.stringify(live.steps)===JSON.stringify(steps)){placeholder.open=live.open;return;}
  
    if(activeTask===taskId){refreshTrace(taskId,true);paintLiveBubble(taskId);}
@@ -246,8 +247,6 @@ function hasExplicitThoughtMarker(payload:Record<string,unknown>):boolean {
  const marker=String(payload.channel??payload.content_type??payload.message_type??'').toLowerCase();
  return ['thought','thinking','reasoning','analysis','commentary'].includes(marker);
 }
-
-
 
 const modelBar=document.createElement('div'); modelBar.id='hc-model-controls'; modelBar.hidden=true;
 modelBar.innerHTML=`<label class="hc-hidden-control">Provider <select id="hc-provider" aria-label="Chat provider" tabindex="-1"><option value="">Default</option></select></label>
@@ -352,14 +351,14 @@ function updateModelButtonLabel(){
 }
 function renderModelPopover(){
  modelPopover.replaceChildren();
- // Search input
+
  const search=document.createElement('input');
  search.type='search';
  search.placeholder='Search models…';
  search.className='hc-model-search';
  search.setAttribute('aria-label','Filter models by name or provider');
  modelPopover.append(search);
- // "Worker default" row
+
  const none=document.createElement('button');none.type='button';none.className='hc-popover-model';
  const def=defaultChatModel;
  if(def.model){
@@ -376,12 +375,12 @@ function renderModelPopover(){
    note.textContent='No models configured · backend HERMES_LIFE_CHAT_MODELS';
    modelPopover.append(note);
  }
- // Column header row (CLI-style: USD per million tokens)
+
  const header=document.createElement('div');
  header.className='hc-popover-header';
  header.innerHTML=`<span class="hc-col hc-col-name">Model</span><span class="hc-col hc-col-ctx">Ctx</span><span class="hc-col hc-col-in" title="Input price, USD per 1M tokens">In $/M</span><span class="hc-col hc-col-out" title="Output price, USD per 1M tokens">Out $/M</span><span class="hc-col hc-col-cache" title="Cached-input price, USD per 1M tokens">Cache $/M</span>`;
  modelPopover.append(header);
- // Build all model rows for search filtering
+
  const allRows:HTMLButtonElement[]=[];
  for(const provider of providers){
    const group=document.createElement('div');group.className='hc-popover-group';
@@ -390,7 +389,7 @@ function renderModelPopover(){
    for(const choice of allowedChatModels.filter(x=>x.provider===provider)){
      const row=document.createElement('button');row.type='button';
      row.className='hc-popover-model'+(chatProvider().value===provider&&chatModel().value===choice.model?' hc-popover-selected':'');
-     // CLI-style column-aligned layout: Model | Ctx | In | Out | Cache
+
      const name=document.createElement('span');name.className='hc-col hc-col-name';name.textContent=choice.label;
      const ctx=document.createElement('span');ctx.className='hc-col hc-col-ctx';
      ctx.textContent=choice.context_window?fmtTokens(choice.context_window):'—';
@@ -414,7 +413,7 @@ function renderModelPopover(){
    modelPopover.append(group);
  }
  modelPopover.append(retryModels);
- // Search filter
+
  search.addEventListener('input',()=>{
    const q=search.value.trim().toLowerCase();
    for(const row of allRows){
@@ -428,7 +427,7 @@ function renderModelPopover(){
      const match=!q||name.includes(q)||meta.includes(q)||inTxt.includes(q)||outTxt.includes(q)||cacheTxt.includes(q)||head.includes(q);
      row.hidden=!match;
    }
-   // Hide empty groups
+
    for(const group of Array.from(modelPopover.querySelectorAll('.hc-popover-group')) as HTMLElement[]){
      const visible=group.querySelector('.hc-popover-model:not([hidden])');
      group.hidden=!visible;
@@ -492,7 +491,7 @@ if(micBtn){
 }
 async function refreshChatUsage(taskId:string){
  const context=el('hc-context-label'),cost=el('hc-cost-label'),tokens=el('hc-tokens-label'),progress=el('hc-context-bar') as HTMLProgressElement;
- // Persistent toolbar metrics — the inline row inside #hc-usage-chip.
+
  const mContext=el('hc-metric-context'),mTokens=el('hc-metric-tokens'),mCost=el('hc-metric-cost'),mBalance=el('hc-metric-balance');
  context.textContent='Context: unavailable';cost.textContent='Cost: unavailable';tokens.textContent='Tokens: unavailable';
  context.title='';cost.title='';tokens.title='';
@@ -603,7 +602,7 @@ async function refreshChatBalance(){
      host.title=result.reason||'';
      if(mBalance)mBalance.textContent='Balance temporarily unavailable';
    }
- }catch { host.textContent='Balance temporarily unavailable'; if(mBalance)mBalance.textContent='Balance temporarily unavailable'; /* no fabricated balance */ }
+ }catch { host.textContent='Balance temporarily unavailable'; if(mBalance)mBalance.textContent='Balance temporarily unavailable';  }
 }
 
 function state(text:string){connMirrorEnabled=false;el('hc-state').textContent=text;}
@@ -613,7 +612,7 @@ function syncConnHeader(){
   const stateEl=document.getElementById('hc-state');
   if(!node||!stateEl)return;
   const raw=(node.textContent||'').replace(/^Connection:\s*/i,'').trim().toLowerCase();
-  if(!connMirrorEnabled)return; // an execution state is on screen
+  if(!connMirrorEnabled)return; 
   stateEl.textContent=raw==='live'?'Hermesha · connected':'Hermesha · '+(raw||'connecting');
 }
 {
@@ -635,7 +634,7 @@ function setRunning(running:boolean){
   send.innerHTML=running?'<span aria-hidden="true">■</span> Stop':'<span aria-hidden="true">➤</span> Send';
   send.title=running?'Stop the running task':'Send message';
   el('hc-progress').hidden=!running;
-  // Home mirrors the running state and asks Chat to stop (uichange.md State B).
+
   window.dispatchEvent(new CustomEvent('hermes:chat-running',{detail:{running}}));
 }
 async function request<T>(path:string,options?:RequestInit):Promise<T>{const res=await fetch(path,options);if(!res.ok){let info='';try{info=JSON.stringify(await res.json())}catch{}throw new Error(`HTTP ${res.status} ${info}`)}return await res.json() as T;}
@@ -741,14 +740,14 @@ async function render(forceBottom=false){
 
     if(!applyAnchor(anchor))messages.scrollTop=topBefore;
   });};
-  // Do not clear while the HTTP request is in flight.
+
   if(!conversationId){messages.innerHTML='<div class="hc-empty">What can I help you with?<br><span>Messages, tasks and hosted files share the same thread.</span></div>';void refreshChatUsage('');return;}
   try{
     const data=await request<{turns:Turn[]}>(`/api/conversations/${encodeURIComponent(thread)}`);
     if(generation!==hcRenderGeneration||thread!==conversationId)return;
     messages.replaceChildren();
-    // From here the DOM belongs to `thread`; a later render of the SAME thread
-    // must not treat a forced bottom as a genuine open (see hcRenderedThread).
+
+
     hcRenderedThread=thread;
     if(!data.turns.length){messages.textContent='No messages yet.';return;}
     rebuildingThread=true;
@@ -830,8 +829,8 @@ function renderThreadList(){
       btn.append(name,when);
       if(t.id===conversationId)btn.setAttribute('aria-current','true');
       btn.onclick=()=>{switchChatDraft(t.id);localStorage.setItem(stored,t.id);clearStream();activeTask='';restoreChatSelection();paintThreadTitle();void render(true);void refreshThreads()};
-      // The row is a wrapper, not the button itself: a delete control nested
-      // inside a button would be invalid markup and unclickable by keyboard.
+
+
       const row=document.createElement('div');row.className='hc-thread-row';
       const del=document.createElement('button');
       del.type='button';del.className='hc-thread-del';del.textContent='✕';
@@ -844,7 +843,7 @@ function renderThreadList(){
   }
 }
 async function refreshThreads(){try{const data=await request<{conversations:Conversation[]}>('/api/conversations');threadCache=data.conversations||[];for(const t of threadCache)threadTitles.set(t.id,t.title||'');renderThreadList();paintThreadTitle()}catch(err){feedback.textContent=String(err)}}
-async function pollTask(){if(!activeTask)return;try{const t=await request<Task>('/api/tasks/'+encodeURIComponent(activeTask));activeState=t.state;state('Task '+t.state);const running=['queued','running','pending'].includes(t.state);setRunning(running);if(running){void refreshChatUsage(activeTask);}if(!running){const finishedId=activeTask;activeTask='';window.dispatchEvent(new CustomEvent('hc-task-finished',{detail:finishedId}));await renderFinished(finishedId);void refreshChatUsage(finishedId);/* a billable request just completed — refresh the provider balance */void refreshChatBalance();}}catch(err){feedback.textContent=String(err)}}
+async function pollTask(){if(!activeTask)return;try{const t=await request<Task>('/api/tasks/'+encodeURIComponent(activeTask));activeState=t.state;state('Task '+t.state);const running=['queued','running','pending'].includes(t.state);setRunning(running);if(running){void refreshChatUsage(activeTask);}if(!running){const finishedId=activeTask;activeTask='';window.dispatchEvent(new CustomEvent('hc-task-finished',{detail:finishedId}));await renderFinished(finishedId);void refreshChatUsage(finishedId);void refreshChatBalance();}}catch(err){feedback.textContent=String(err)}}
 async function renderFinished(taskId=''){
  clearStream();
 
@@ -866,8 +865,8 @@ async function adoptRunningTask(){
     const t=running[running.length-1];
     activeTask=t.id;activeState=String(t.state);lastSeq=0;
     setRunning(true);state('Hermes is executing');
-    hydrateTrace(t.id);              // steps that already happened render from the trace store
-    void pollTask();                 // existing live-poll + completion path owns it from here
+    hydrateTrace(t.id);              
+    void pollTask();                 
     feedback.textContent='Streaming a running task from this conversation (started outside the app).';
   }catch{/* gated or offline — retry on the next tick */}
 }
@@ -927,7 +926,7 @@ window.addEventListener('hermes:open-in-chat',(ev:Event)=>{
     void refreshChatUsage(d.task_id || '');
     if(d.prefill){const box=el('hc-input') as HTMLTextAreaElement;box.value=d.prefill;saveChatDraft();box.focus();if(d.submit){el('hc-form').dispatchEvent(new Event('submit',{cancelable:true}));}else{feedback.textContent='Draft opened in Chat — review and press Send.';}}
   };
-  // Home asked for a new conversation: clear the slot before the open-and-submit.
+
   if(d.new_conversation){conversationId='';localStorage.removeItem(stored);switchChatDraft('');}
   void open(d.new_conversation?undefined:d.conversation_id);
   if(!d.conversation_id&&d.task_id){void request<Task&{conversation_id?:string}>(`/api/tasks/${encodeURIComponent(d.task_id)}`).then(t=>{if(t.conversation_id){switchChatDraft(t.conversation_id);localStorage.setItem(stored,conversationId);clearStream();activeTask='';void render(true);void refreshThreads();}else{feedback.textContent='This task has no conversation thread yet.';}}).catch(e=>{feedback.textContent=String(e)});}
@@ -1004,7 +1003,7 @@ el('hc-stop').onclick=async()=>{
     feedback.textContent='Stop failed: '+String(err);
   }
 };
-el('hc-form').addEventListener('submit',async ev=>{ev.preventDefault();const box=el('hc-input') as HTMLTextAreaElement;const typed=box.value.trim();const attachBlock=chatAttachmentBlock();const prompt=attachBlock?attachBlock+'\n\n'+typed:typed;if(!typed&&!attachBlock)return;if(!prompt||activeTask)return;const draftConv=conversationId;feedback.textContent='';setRunning(true);try{const t=await request<Task&{conversation_id:string}>('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,conversation_id:conversationId||null,...chatModelSelection(),...(pendingRevision?{revision_of:pendingRevision.id,revision_text:pendingRevision.content}:{})})});conversationId=t.conversation_id;localStorage.setItem(stored,conversationId);window.dispatchEvent(new CustomEvent('hermes:chat-conversation',{detail:{conversation_id:conversationId}}));clearStream();activeTask=t.id;activeState=t.state;void refreshChatUsage(t.id);box.value='';// D7: the backend acknowledged the send — the draft is spent, under both keys it could live in.
+el('hc-form').addEventListener('submit',async ev=>{ev.preventDefault();const box=el('hc-input') as HTMLTextAreaElement;const typed=box.value.trim();const attachBlock=chatAttachmentBlock();const prompt=attachBlock?attachBlock+'\n\n'+typed:typed;if(!typed&&!attachBlock)return;if(!prompt||activeTask)return;const draftConv=conversationId;feedback.textContent='';setRunning(true);try{const t=await request<Task&{conversation_id:string}>('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,conversation_id:conversationId||null,...chatModelSelection(),...(pendingRevision?{revision_of:pendingRevision.id,revision_text:pendingRevision.content}:{})})});conversationId=t.conversation_id;localStorage.setItem(stored,conversationId);window.dispatchEvent(new CustomEvent('hermes:chat-conversation',{detail:{conversation_id:conversationId}}));clearStream();activeTask=t.id;activeState=t.state;void refreshChatUsage(t.id);box.value='';
 clearDraft(draftConv||null);clearDraft(t.conversation_id);clearChatAttachments();autogrow();pendingRevision=null;await render();state('Hermes is working');}catch(err){feedback.textContent='Not submitted: '+String(err);setRunning(false);window.dispatchEvent(new CustomEvent('hermes:chat-submit-failed',{detail:{message:String(err)}}))}});
 (el('hc-input') as HTMLTextAreaElement).addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();el('hc-form').dispatchEvent(new Event('submit',{cancelable:true}))}});
 

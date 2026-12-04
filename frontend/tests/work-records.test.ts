@@ -1,12 +1,11 @@
-/** Shared Work record kit (redesign §17 phase 4) — pure helpers + row shape. */
+// Tests work record helpers: state tone, short time stamps, and whitespace-collapsing title lines.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     stateTone, shortStamp, titleLine,
 } from '../src/work-records.ts';
 
-// DOM stubs so the module can be imported under Node.
-// work-records.ts builds elements on call, not at import, but document must exist.
 {
     const stub = {
         getElementById: () => null,
@@ -32,7 +31,7 @@ test('stateTone separates terminal failure, waiting decision, actual work and co
 
 test('shortStamp: clock time today, short date this year, dated otherwise', () => {
     const now = new Date('2026-11-29T12:00:00Z');
-    assert.match(shortStamp('2026-11-29T11:30:00Z', now), /11:30|12:30/); // tz-dependent hour, day is the contract
+    assert.match(shortStamp('2026-11-29T11:30:00Z', now), /11:30|12:30/); 
     assert.equal(shortStamp('2026-11-09T18:09:42Z', now).startsWith('Nov'), true);
     assert.match(shortStamp('2024-01-05T10:00:00Z', now), /2024/);
     assert.equal(shortStamp(null, now), '—');

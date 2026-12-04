@@ -1,16 +1,6 @@
-/** P5 Research workspace + §3 navigation grouping — spec memory-and-identity.md §8.
- *
- * Verified invariants:
- *  - §3: the nav rail exposes every WORKSPACES entry and carries the four
- *    group captions (Experience / Operations / Intelligence / Global).
- *  - §4 Research: the module reads ONLY real endpoints (library, discoveries,
- *    curiosity, /memory) — no invented research store.
- *  - §4/§5: promotion to durable knowledge is an explicit action via
- *    POST /api/memory/notes; the module never auto-writes on load.
- *  - §7: opening a vault note from Research hands the note id to the ONE
- *    Knowledge context (hermes:open-note), not a second memory surface.
- *  - §6: the note graph renders from GET /api/memory/graph.
- */
+// Tests the Research workspace: nav destinations, real-endpoint reads, explicit note promotion with provenance, the shared Knowledge context, and the note graph.
+
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,14 +16,12 @@ const navState = readFileSync(join(frontend, 'src', 'navigation-state.ts'), 'utf
 const mainV2 = readFileSync(join(frontend, 'src', 'main.v2.ts'), 'utf8');
 
 test('§3: nav rail carries exactly the three-group destinations', () => {
-    // Regroup (user-approved): Experience / Operations / Intelligence.
+
     for (const ws of ['conversations', 'home', 'work', 'activity', 'knowledge', 'research']) {
         assert.ok(navState.includes(`'${ws}'`), `navigation-state must declare '${ws}'`);
         assert.ok(html.includes(`data-workspace="${ws}"`), `index.html nav must have a button for '${ws}'`);
     }
-    // Folded/absorbed destinations leave the rail but stay deep-linkable:
-    // attention (badge + Home), results (Work/Activity), system (redirects
-    // to knowledge in navigation-state), rooms (World).
+
     for (const folded of ['attention', 'results', 'system']) {
         assert.ok(navState.includes(`'${folded}'`), `deep-linkable workspace '${folded}' stays declared`);
         assert.ok(!html.includes(`data-workspace="${folded}" type="button">`), `'${folded}' must not be a primary nav destination`);
@@ -48,14 +36,14 @@ test('§3: nav rail carries the three group captions', () => {
 });
 
 test('§3: legacy labels remain reachable as redirects (no dropped features)', () => {
-    // Work still opens its tasks view via data-hc-workview, preserving selection.
+
     assert.match(html, /data-workspace="work" data-hc-workview="tasks"/);
-    // Goals is a first-class entity inside Work's own subnav.
+
     assert.match(html, /data-workview="goals"/);
-    // Memory folded into Knowledge: the memory section markup lives there.
+
     const knowledgeSection = html.slice(html.indexOf('id="workspace-knowledge"'));
     assert.ok(knowledgeSection.includes('id="memory-section"'), 'memory UI folded into Knowledge');
-    // Results stays a real workspace for Work/Activity deep links.
+
     assert.match(html, /id="workspace-results"/);
 });
 
@@ -69,7 +57,7 @@ test('§4 Research: the module only reads real endpoints', () => {
 
 test('§4/§5: promotion is an explicit POST /api/memory/notes, never an automatic side effect', () => {
     assert.match(research, /api\('\/memory\/notes', 'POST'/);
-    // The only fetch with a POST body in the module is the explicit promote path.
+
     const postCalls = research.match(/api\([^)]*'POST'[^)]*\)/g) ?? [];
     assert.equal(postCalls.length, 1, 'exactly one write endpoint: explicit promotion');
 });

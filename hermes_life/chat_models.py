@@ -23,26 +23,18 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-# '~' is included for the provider's family aliases (~anthropic/claude-sonnet-latest).
-# It is not a shell metacharacter, and the id is quoted again where it reaches a
-# command (hermes_adapter.remote_script), so this stays a shape check, not a
-# substitute for that quoting.
 _NAME = re.compile(r'^[~a-zA-Z0-9_./:+-]{1,160}$')
 
-# The provider's public catalogue. No key required; ~1 MB and ~470 entries, so it
-# is cached rather than fetched per request.
 _CATALOGUE_URL = 'https://openrouter.ai/api/v1/models'
 _CATALOGUE_TTL = 900.0
 _catalogue_lock = threading.Lock()
 _catalogue_cache = {'fetched_at': 0.0, 'rows': [], 'pricing': {}}
 
-# Only these may ever be written as a column name.
 _WRITABLE = ('provider', 'model', 'context_window', 'input_tokens', 'output_tokens',
              'cache_read_tokens', 'session_id', 'turn_input_tokens',
              'estimated_cost_usd', 'model_source', 'cost_source',
              'context_anchor_tokens', 'api_call_count')
 
-# Added after the first release; migrate() ALTERs them in when absent.
 _ADDED_COLUMNS = (('limitations', 'TEXT'),
                   ('session_id', 'TEXT'),
                   ('cache_read_tokens', 'INTEGER'),
@@ -52,10 +44,8 @@ _ADDED_COLUMNS = (('limitations', 'TEXT'),
                   ('context_anchor_tokens', 'INTEGER'),
                   ('api_call_count', 'INTEGER'))
 
-
 def _now():
     return datetime.now(timezone.utc).isoformat()
-
 
 def _normalise(provider, model, label, window):
     """One catalogue row, or None when the provider's statement is not usable."""
@@ -67,7 +57,6 @@ def _normalise(provider, model, label, window):
     return {'provider': provider, 'model': model,
             'label': str(label or model)[:120],
             'context_window': window}
-
 
 def _rates_from(raw):
     """Per-token rates the provider publishes, as floats. None when unusable."""
@@ -90,7 +79,6 @@ def _rates_from(raw):
     return {'prompt': prompt, 'completion': completion,
             'cache_read': rate('cache_read'), 'cache_write': rate('cache_write')}
 
-
 def _configured():
     raw = os.environ.get('HERMES_LIFE_CHAT_MODELS', '[]')
     try:
@@ -108,7 +96,6 @@ def _configured():
         if normalised:
             out.append(normalised)
     return out
-
 
 def _fetch_openrouter():
     """(rows, pricing) for the provider's live catalogue. ([], {}) on any failure."""
@@ -132,7 +119,6 @@ def _fetch_openrouter():
             pricing[normalised['model']] = rates
     return sorted(rows, key=lambda r: r['label'].lower()), pricing
 
-
 def _live_catalogue():
     """Cached live catalogue, falling back to the last good copy, then to [].
 
@@ -150,7 +136,6 @@ def _live_catalogue():
             _catalogue_cache['pricing'] = pricing
         return rows or _catalogue_cache['rows']
 
-
 def _rates(model):
     """Per-token rates for one model, from the catalogue already in memory.
 
@@ -161,7 +146,6 @@ def _rates(model):
     with _catalogue_lock:
         return _catalogue_cache['pricing'].get(model or '')
 
-
 def _window_for(model):
     """The context window the provider reports for a model id. Cache-only, as above."""
     with _catalogue_lock:
@@ -169,7 +153,6 @@ def _window_for(model):
             if row['model'] == model:
                 return row['context_window']
     return None
-
 
 def _derived_cost(record):
     """Cost from the provider's published rates applied to the provider's counts.
@@ -194,7 +177,6 @@ def _derived_cost(record):
                        else rates['prompt'])
     total += (output_tokens or 0) * rates['completion']
     return round(total, 6)
-
 
 class ChatModels:
     def __init__(self, store):
@@ -231,7 +213,6 @@ class ChatModels:
         configured = {(r['provider'], r['model']) for r in pinned}
         live = [r for r in _live_catalogue()
                 if (r['provider'], r['model']) not in configured]
-        # Attach pricing from the cached catalogue to both pinned and live rows.
         with _catalogue_lock:
             pricing = dict(_catalogue_cache['pricing'])
         for row in pinned + live:
@@ -253,8 +234,6 @@ class ChatModels:
         if not match:
             raise ValueError('Provider/model is not configured for Hermes Life Chat')
         return match
-
-    # -- writing ------------------------------------------------------------
 
     def _write(self, task_id, **values):
         """Create or update this task's row, touching only the keys supplied.
@@ -290,8 +269,6 @@ class ChatModels:
             return
         self._write(task_id, provider=choice['provider'], model=choice['model'],
                     context_window=choice['context_window'])
-
-    # -- reading ------------------------------------------------------------
 
     def attribute_default_model(self, task_id, model):
         """Record the model the worker is CONFIGURED to use, when the runtime named none.
@@ -394,8 +371,6 @@ class ChatModels:
             return None
         return record
 
-    # -- observing ----------------------------------------------------------
-
     def _previous_counter(self, task_id, session_id):
         """Cumulative input of the turn before this one, in the same session."""
         if not session_id:
@@ -412,8 +387,6 @@ class ChatModels:
                       AND m.session_id = ? AND m.input_tokens IS NOT NULL
                     ORDER BY t.id DESC LIMIT 1''', (task_id, task_id, session_id)).fetchone()
         except Exception:
-            # A store without the conversation tables cannot answer the question;
-            # that is a missing refinement, not a reason to lose the measurement.
             return None
         return row[0] if row else None
 
@@ -454,25 +427,12 @@ class ChatModels:
 
         reported_model = item.get('model')
         subtype = item.get('subtype')
-        # 'init' is the CLI's own line (populated only when --model was passed);
-        # 'resolved_model' is the worker reporting what its config selects. The
-        # provenance is recorded so a window derived from configuration is never
-        # presented as one the runtime reported.
         if subtype in ('init', 'resolved_model') and isinstance(reported_model, str) and reported_model.strip():
             model = reported_model.strip()
             self._write(task_id, model=model, context_window=_window_for(model),
                         model_source='runtime' if subtype == 'init' else 'worker_config')
 
-        # The CLI's OWN session record, which the adapter reads after every turn.
-        # It is authoritative for the model, the price, and — via `_usage_anchor` —
-        # the size of the last request's prompt, which is the context actually
-        # occupied. Recognised by columns only this record has.
         if 'cost_status' in item or 'api_call_count' in item:
-            # Its token convention DIFFERS from the stream's: the CLI's
-            # `input_tokens` EXCLUDES cache reads, while the stream's `tokens.input`
-            # INCLUDES them (verified exactly: stream input == input + cache_read +
-            # cache_write). Normalise to the gross figure so the displayed total
-            # stays comparable, and keep cache_read in its own column.
             cached = number('cache_read_tokens') or 0
             gross_input = (number('input_tokens') or 0) + cached + (number('cache_write_tokens') or 0)
             if isinstance(reported_model, str) and reported_model.strip():
@@ -502,10 +462,6 @@ class ChatModels:
 
         usage = item.get('usage')
         if not isinstance(usage, dict):
-            # The Hermes CLI reports a session's counters as a nested `tokens`
-            # object: {input, output, total, cache_read, cache_write}. Reading only
-            # flat input_tokens/prompt_tokens keys matched nothing and left every
-            # row NULL, so the chat reported token usage as "unavailable".
             tokens = item.get('tokens')
             usage = tokens if isinstance(tokens, dict) else item
 
@@ -535,7 +491,6 @@ class ChatModels:
 
     @staticmethod
     def balance(provider):
-        # OpenRouter credits API is optional. No secret is ever sent to the browser.
         if provider != 'openrouter':
             return {'available': False, 'reason': 'Provider balance API not configured'}
         key = os.environ.get('HERMES_LIFE_OPENROUTER_API_KEY', '')

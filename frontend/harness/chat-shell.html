@@ -1,19 +1,6 @@
 <!doctype html>
-<!--
-  State harness — Pass 2/3 chat-shell surfaces (V2 chat audit §6/#10/#11/#8/#28/#30).
+<!-- Static harness of the chat shell: 280px thread rail with two-line rows, topbar account controls, compacted workspace heading, jump-to-latest chip and a contained code block. -->
 
-  Open:  http://127.0.0.1:5173/harness/chat-shell.html
-
-  Why: the real app is behind the evaluation gate (password hash only — no
-  programmatic unlock), so the live shell cannot be inspected headless. This page
-  mirrors the REAL fragments — the Conversations workspace heading + tabs from
-  index.html, the chat panel (sidebar with thread rows, brand header, message
-  stream with a code block, composer) from src/hermes-chat.ts — and renders them
-  with the REAL stylesheets in the app's load order (style.css, unified-layout.css,
-  hermes-chat.css, chat-upgrade.css, chat-clarity.css, workspace-panels.css).
-
-  Keep in sync with index.html / src/hermes-chat.ts when those fragments change.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -47,8 +34,7 @@
   <main id="main-workspace">
     <section id="workspace-conversations" class="workspace-view" data-layout="focus">
       <section id="chat-focus-host" class="chat-focus-host">
-<!-- the real app adds .in-focus-host on #hermes-chat-root when the chat mounts here;
-     without it the panel falls back to its 560px overlay sizing (hermes-chat.css:4). -->
+
 <div id="hermes-chat-root" class="in-focus-host">
 <section id="hc-panel" role="region" aria-label="Hermes conversation">
  <aside id="hc-thread-sidebar" aria-label="Conversation history">
@@ -88,7 +74,7 @@ Scroll up and the ↓ Latest chip appears; click it to return.</div></div>
   </main>
 </div>
 <script>
-  // Mirror hermes-chat.ts's jump-to-latest wiring so the page is actually live.
+
   const messages=document.getElementById('hc-messages');
   const jump=document.getElementById('hc-jump-latest');
   const followBottom=()=>messages.scrollHeight-messages.scrollTop-messages.clientHeight<110;
@@ -98,12 +84,12 @@ Scroll up and the ↓ Latest chip appears; click it to return.</div></div>
   box.style.height='auto';box.style.height=Math.min(box.scrollHeight,Math.round(innerHeight*0.42))+'px';
 </script>
 <script type="module">
-  // The attach menu is the REAL module (chat-attach.ts) — no markup to keep in
-  // sync beyond the composer fragment above. Module scripts defer like the real
-  // app, and nothing here needs fetch.
+
+
+
   import * as chatAttach from '/src/chat-attach.ts';
   addEventListener('DOMContentLoaded',()=>setTimeout(chatAttach.initChatAttach,0));
-  // Probe handle for headless verification: the harness's own module instance.
+
   window.__chatAttach=chatAttach;
 </script>
 </body>

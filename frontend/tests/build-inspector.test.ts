@@ -1,16 +1,13 @@
-/** HL-WORK-001 M3 — build-typed inspector + implementation-centric Build view.
- *
- * Unit tests for the pure stage derivation (build-lifecycle.ts) and static
- * checks that the Build panel sets a typed build selection and registers the
- * 'build' inspector renderer (the stale-task fix).
- */
+// Tests build run stage mapping (evaluate/review/apply states, failures, review decisions, verification disposition) and the Build panel inspector wiring.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-// In-memory localStorage BEFORE importing modules that touch it.
+
 const mem = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = {
     getItem: (k: string) => (mem.has(k) ? mem.get(k)! : null),

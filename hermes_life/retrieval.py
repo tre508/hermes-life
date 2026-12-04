@@ -20,18 +20,13 @@ from .conversation_recall import tokens
 from . import context_budget as context_budget
 from .retrieval_audit import provenance_label
 
-# ------------------------------------------------------------------- constants
-
-# Regex for entity extraction
 _CAPITALIZED_PHRASE = re.compile(r'[A-Z][a-zA-Z0-9]+(?:[\s-][A-Z][a-zA-Z0-9]+)*')
 _SECTION_REF = re.compile(r'§[0-9A-Z.]+')
 _SNAKE_CASE = re.compile(r'[a-z]+_[a-z][a-z_0-9]*')
 _KEBAB_CASE = re.compile(r'[a-z]+-[a-z][a-z-]*')
 
-# Default context budget in characters (roughly 500 tokens)
 DEFAULT_BUDGET = 2000
 
-# Budget proportions per layer
 BUDGET_PROPORTIONS = {
     'semantic': 0.25,
     'episodic': 0.35,
@@ -39,15 +34,10 @@ BUDGET_PROPORTIONS = {
     'vault': 0.05,
 }
 
-# Minimum entries per layer (allows dropping below budget share)
 MIN_PER_LAYER = 1
 
-# Minimum remaining entries after pruning
 MIN_TOTAL = 3
 
-# MEM-AUD-08: evidence-quality weights. The spec asks ranking to weigh
-# evidence quality, not only recency or similarity: a user-stated fact and a
-# verified execution outrank a model inference about the same subject.
 EVIDENCE_WEIGHTS = {
     'user_stated': 2.5,
     'verified_execution': 2.5,
@@ -57,18 +47,15 @@ EVIDENCE_WEIGHTS = {
     'unknown': 0.0,
 }
 
-# Similarity threshold for clustering (Jaccard on trigger keywords)
 CLUSTER_THRESHOLD = 0.4
 
-# Recency buckets in days
 RECENCY = [
-    (1, 3.0),    # today → +3
-    (7, 2.0),    # this week → +2
-    (30, 1.0),   # this month → +1
-    (365, 0.5),  # this year → +0.5
+    (1, 3.0),
+    (7, 2.0),
+    (30, 1.0),
+    (365, 0.5),
 ]
 
-# Stop words for entity extraction
 _ENTITY_STOP = frozenset({
     'The', 'A', 'An', 'This', 'That', 'These', 'Those', 'It', 'Its',
     'And', 'Or', 'But', 'For', 'With', 'From', 'Into', 'About',
@@ -82,12 +69,8 @@ _ENTITY_STOP = frozenset({
     'My', 'Your', 'Our', 'Its',
 })
 
-
-# ------------------------------------------------------------------- helpers
-
 def _now_utc():
     return datetime.now(timezone.utc)
-
 
 def _parse_timestamp(ts):
     """Parse an ISO timestamp string, returning None on failure."""
@@ -98,13 +81,11 @@ def _parse_timestamp(ts):
     except (ValueError, TypeError, AttributeError):
         return None
 
-
 def _days_ago(dt):
     """Days between now and dt (absolute, fractional)."""
     if dt is None:
         return 999
     return abs((_now_utc() - dt).total_seconds()) / 86400
-
 
 def _recency_bonus(days):
     """Score boost based on age in days."""
@@ -113,19 +94,14 @@ def _recency_bonus(days):
             return bonus
     return 0.0
 
-
 def _keywords(text):
     """Extract lowercase keyword tokens for clustering."""
     return {w.lower() for w in re.findall(r'[a-z][a-z0-9_/.-]{2,}', text.lower())}
-
-
-# ======================================================================= Entity Extraction
 
 class EntityExtractor:
     """Extract named entities from a prompt for enriched matching."""
 
     def __init__(self):
-        # Known project/feature terms (lowercase canonical → display forms)
         self._known: dict[str, set[str]] = {}
         self._register_defaults()
 
@@ -160,20 +136,16 @@ class EntityExtractor:
         entities = []
         expansions = set()
 
-        # 1. Known multi-word terms via substring match
         lower = prompt.lower()
         for canonical, forms in self._known.items():
             if canonical in lower:
                 display = sorted(forms, key=len, reverse=True)[0]
                 entities.append((canonical, display, 'known'))
-                # Add all forms as expansions
                 expansions.update(forms)
-                # Add hyphenated/no-hyphen variants
                 if ' ' in canonical:
                     expansions.add(canonical.replace(' ', '-'))
                     expansions.add(canonical.replace(' ', ''))
 
-        # 2. Capitalized phrases (project names, feature names)
         for match in _CAPITALIZED_PHRASE.finditer(prompt):
             phrase = match.group().strip()
             if len(phrase) >= 4 and phrase not in _ENTITY_STOP:
@@ -182,12 +154,10 @@ class EntityExtractor:
                     entities.append((canonical, phrase, 'capitalized'))
                     expansions.add(phrase.lower())
 
-        # 3. Section references (§6A.2, §6A.7, etc.)
         for match in _SECTION_REF.finditer(prompt):
             ref = match.group()
             entities.append((ref.lower(), ref, 'section_ref'))
 
-        # 4. Snake_case and kebab identifiers
         for match in _SNAKE_CASE.finditer(prompt):
             ident = match.group()
             if len(ident) >= 5:
@@ -203,9 +173,6 @@ class EntityExtractor:
 
         return entities, expansions
 
-
-# ======================================================================= Memory Entry
-
 class MemoryEntry:
     """A scored candidate from any memory layer."""
 
@@ -213,39 +180,30 @@ class MemoryEntry:
                  kind=None, timestamp=None, triggers=None,
                  evidence_class=None, source_anchor=None, revision=None,
                  dispute_state=None, verification_status=None, origin=None):
-        self.source = source           # 'semantic', 'episodic', 'relational'
+        self.source = source
         self.entry_id = entry_id
         self.title = title
-        self.text = text               # full text/summary for context
-        self.base_score = score        # score from the source's own scoring
-        self.kind = kind               # memory kind/category
-        self.timestamp = timestamp     # ISO datetime string
-        self.triggers = triggers or []  # retrieval trigger keywords
-        # MEM-AUD-07: provenance travels with the entry into the context
-        # package — evidence class, source anchor and revision.
+        self.text = text
+        self.base_score = score
+        self.kind = kind
+        self.timestamp = timestamp
+        self.triggers = triggers or []
         self.evidence_class = evidence_class
         self.source_anchor = source_anchor
         self.revision = revision
         self.dispute_state = dispute_state
-        # MEM-AUD-13: whether the record has been verified — not a numeric
-        # confidence score.
         self.verification_status = verification_status
-        # MEM-AT-09: who the claim came from ('user_stated',
-        # 'assistant_generated', 'observed', 'unknown').
         self.origin = origin
 
-        # Filled by scoring stage
-        self.fts_rank = 0.0        # MEM-AUD-08: bm25 relevance from FTS5
-        self.evidence_boost = 0.0  # MEM-AUD-08: evidence-quality weight
+        self.fts_rank = 0.0
+        self.evidence_boost = 0.0
         self.entity_boost = 0.0
         self.recency_boost = 0.0
         self.reinforcement_boost = 0.0
         self.final_score = 0.0
 
-        # Filled by diversity stage
         self.cluster_id = None
 
-    #: ScoredEntry tuple for backward compat — (score, dict)
     def as_tuple(self):
         return (self.final_score, self.as_dict())
 
@@ -263,16 +221,10 @@ class MemoryEntry:
             'revision': self.revision,
             'dispute_state': self.dispute_state,
             'verification_status': self.verification_status,
-            # MEM-AT-09: who the claim came from.
             'origin': self.origin,
             'fts_rank': round(self.fts_rank, 4),
         }
 
-
-# ======================================================================= RetrievalPipeline
-
-#: Phrases that mean "you should remember this" — used by MEM-AT-07 to
-#: decide whether the absence of history is worth stating out loud.
 _HISTORY_CUES = (
     'remember', 'recall', 'we discussed', 'we talked', 'earlier', 'last time',
     'previously', 'you said', 'i told you', 'what did i', 'what did we',
@@ -280,14 +232,12 @@ _HISTORY_CUES = (
     'you know about', 'the thing with', 'again', 'same as', 'as we',
 )
 
-
 def asks_about_history(prompt):
     """True when the prompt refers to something that should be remembered."""
     text = (prompt or '').lower()
     if not text:
         return False
     return any(cue in text for cue in _HISTORY_CUES)
-
 
 class RetrievalPipeline:
     """Multi-stage contextual retrieval pipeline.
@@ -304,13 +254,8 @@ class RetrievalPipeline:
         self.relational_memory = relational_memory
         self.vault_memory = vault_memory
         self.extractor = EntityExtractor()
-        # MEM-AUD-08: the entity vocabulary is mined from the stored memories
-        # themselves (plus the product-term floor), and FTS5 provides bm25
-        # relevance on top of the keyword overlap.
         self.mined_entities = []
         self._mined_fingerprint = None
-
-    # ------------------------------------------------------------------- public
 
     def retrieve(self, prompt, config=None, project_scope=None):
         """Run the full retrieval pipeline.
@@ -332,23 +277,15 @@ class RetrievalPipeline:
         cfg = self._resolve_config(config)
         cfg['project_scope'] = project_scope
 
-        # Stage 1: Entity extraction
         entities, expansions = self._extract(prompt, cfg)
 
-        # Stage 2: Generate candidates from all layers
         candidates = self._generate(prompt, expansions, cfg)
-        # MEM-AUD-08: FTS5 bm25 relevance over the memory corpus. Entries the
-        # keyword overlap missed (different phrasing, inflected words,
-        # multi-word names) can now be found and ranked by SQLite's own
-        # relevance model.
         fts_hits = self._fts_candidates(prompt, cfg)
         if fts_hits:
             by_id = {c.entry_id: c for c in candidates if c.entry_id}
             for hit in fts_hits:
                 existing = by_id.get(hit['id'])
                 if existing is not None:
-                    # The keyword path already found it — the bm25 relevance
-                    # still applies on top.
                     existing.fts_rank = max(existing.fts_rank, hit['score'])
                     continue
                 candidate = self._candidate_by_id(hit['source'], hit['id'])
@@ -359,10 +296,6 @@ class RetrievalPipeline:
                 by_id[candidate.entry_id] = candidate
 
         if not candidates:
-            # MEM-AT-07: "If no adequate history exists, say so instead of
-            # inventing it." The pipeline says so explicitly in the context
-            # package when the prompt is about the past, so the model has a
-            # truthful statement to make instead of a blank it may fill.
             history_requested = asks_about_history(prompt)
             block = ''
             if history_requested:
@@ -378,20 +311,15 @@ class RetrievalPipeline:
                 'history_found': False,
             })
 
-        # Stage 3: Unified scoring
         candidates = self._score(candidates, entities, cfg)
 
-        # Stage 4: Diversity pruning
         if cfg.get('diversity', True):
             candidates = self._prune(candidates, cfg)
 
-        # Stage 5: Context budget
         candidates = self._budget(candidates, cfg)
 
-        # Stage 6: Format
         context_block = self._format(candidates)
 
-        # Build metadata
         layers = list({c.source for c in candidates})
         metadata = {
             'total_candidates': len(candidates),
@@ -400,9 +328,6 @@ class RetrievalPipeline:
             'layers_contributed': layers,
             'context_chars': len(context_block),
             'by_layer': {},
-            # MEM-AT-07: the retrieval state is explicit, so a caller can
-            # tell "no history because there is none" from "no history
-            # because the query did not ask for any".
             'history_requested': asks_about_history(prompt),
             'history_found': True,
         }
@@ -417,8 +342,6 @@ class RetrievalPipeline:
             entry_ids=[c.entry_id for c in candidates if c.entry_id],
             metadata=metadata,
         )
-
-    # ------------------------------------------------------------------- stages
 
     def _resolve_config(self, config):
         cfg = dict(config or {})
@@ -435,9 +358,6 @@ class RetrievalPipeline:
         if not cfg.get('entity_extraction'):
             return [], set()
         entities, expansions = self.extractor.extract(prompt)
-        # MEM-AUD-08: entities mined from real memory records. A phrase that
-        # occurs across several memories is a name in this system's world;
-        # the hardcoded product terms were the only vocabulary before.
         if cfg.get('mined_entities', True):
             try:
                 mined = self._mine_entities()
@@ -477,7 +397,6 @@ class RetrievalPipeline:
         candidates = []
         max_per = cfg.get('max_per_layer', 8)
 
-        # Semantic memory (Recall.hl_memories)
         if self.recall is not None:
             try:
                 sem_entries = self.recall.relevant_context(
@@ -500,9 +419,8 @@ class RetrievalPipeline:
                         verification_status=entry.get('verification_status'),
                     ))
             except Exception:
-                pass  # Layer failure doesn't crash pipeline
+                pass
 
-        # Episodic memory
         if self.episodic_memory is not None:
             try:
                 ep_entries = self.episodic_memory.relevant_context(
@@ -529,7 +447,6 @@ class RetrievalPipeline:
             except Exception:
                 pass
 
-        # Relational memory
         if self.relational_memory is not None:
             try:
                 rel_entries = self.relational_memory.relevant_context(
@@ -624,42 +541,32 @@ class RetrievalPipeline:
         entity_display = {e[0]: e[1] for e in entities}
 
         for c in candidates:
-            # Entity boost
             if entity_terms and cfg.get('entity_extraction'):
                 keywords = _keywords(c.text + ' ' + (c.title or ''))
                 overlap = keywords & entity_terms
-                # Also check entity display forms against title
                 title_lower = (c.title or '').lower()
                 for canonical, display in entity_display.items():
                     if display.lower() in title_lower:
                         overlap.add(canonical)
-                    # Check known expansions (memory system → memory, system)
                     parts = canonical.split()
                     for part in parts:
                         if part in title_lower:
                             overlap.add(canonical)
                 c.entity_boost = min(len(overlap) * 2.0, 8.0)
 
-            # Recency bonus
             if cfg.get('temporal_decay') and c.timestamp:
                 dt = _parse_timestamp(c.timestamp)
                 if dt:
                     days = _days_ago(dt)
                     c.recency_boost = _recency_bonus(days)
 
-            # Relational reinforcement — extracted from triggers count
             if c.source == 'relational' and c.triggers:
-                # Approximate reinforcement from trigger count (more triggers = more reinforced)
                 c.reinforcement_boost = min(len(c.triggers) * 0.3, 3.0)
 
-            # MEM-AUD-08: evidence quality participates in the ranking.
             c.evidence_boost = EVIDENCE_WEIGHTS.get(c.evidence_class or 'unknown', 0.0)
-            # A disputed memory is never presented as an established fact, so
-            # it must not outrank the undisputed alternative.
             if c.dispute_state == 'disputed':
                 c.evidence_boost -= 1.5
 
-            # Final score
             c.final_score = (c.base_score * 10.0
                              + c.fts_rank * 4.0
                              + c.entity_boost
@@ -667,7 +574,6 @@ class RetrievalPipeline:
                              + c.recency_boost
                              + c.reinforcement_boost)
 
-        # Sort by final score descending
         candidates.sort(key=lambda c: -c.final_score)
         return candidates
 
@@ -676,13 +582,11 @@ class RetrievalPipeline:
         if len(candidates) <= cfg.get('min_total', 3):
             return candidates
 
-        # Build trigger keyword sets for clustering
         clustered: list[tuple[set[str], list[MemoryEntry]]] = []
         for c in candidates:
             kw: set[str] = _keywords(c.text + ' ' + (c.title or '')) | set(c.triggers)
             if not kw:
                 kw = {c.source, c.kind or ''}
-            # Try to assign to an existing cluster
             assigned = False
             for cluster_kw, cluster_members in clustered:
                 overlap = kw & cluster_kw
@@ -697,13 +601,11 @@ class RetrievalPipeline:
                 c.cluster_id = id(kw)
                 clustered.append((kw, [c]))
 
-        # Keep highest-scored entry per cluster
         kept = []
         for _, members in clustered:
             members.sort(key=lambda x: -x.final_score)
             kept.append(members[0])
 
-        # Ensure cross-layer coverage: at least 1 from each layer if any exist
         by_layer: dict[str, list[MemoryEntry]] = {}
         for c in candidates:
             by_layer.setdefault(c.source, []).append(c)
@@ -711,7 +613,6 @@ class RetrievalPipeline:
         added_from = set()
         for layer, layer_candidates in by_layer.items():
             if not any(k.source == layer for k in kept):
-                # Add the highest-scored from this layer not already kept
                 for lc in layer_candidates:
                     if lc not in kept:
                         kept.append(lc)
@@ -729,11 +630,8 @@ class RetrievalPipeline:
         budget = cfg.get('context_budget', DEFAULT_BUDGET)
         min_total = cfg.get('min_total', MIN_TOTAL)
 
-        # MEM-AUD-11: the pipeline budget is also expressed in TOKENS, so the
-        # context block cannot outgrow the model's room even when the
-        # character estimate and the token estimate disagree.
         token_budget = cfg.get('token_budget')
-        per_entry_char = 200  # average formatted size
+        per_entry_char = 200
         max_entries = max(min_total, budget // per_entry_char)
         if token_budget:
             per_entry_tokens = context_budget.estimate_tokens('x' * per_entry_char)
@@ -743,7 +641,6 @@ class RetrievalPipeline:
         if len(candidates) <= max_entries:
             return candidates
 
-        # Proportional allocation
         by_layer: dict[str, list[MemoryEntry]] = {}
         for c in candidates:
             by_layer.setdefault(c.source, []).append(c)
@@ -754,11 +651,9 @@ class RetrievalPipeline:
             proportion = BUDGET_PROPORTIONS.get(layer, 0.1) / total_proportion
             allocation[layer] = max(MIN_PER_LAYER, int(max_entries * proportion))
 
-        # Distribute any remaining slots
         allocated = sum(allocation.values())
         remaining = max_entries - allocated
         if remaining > 0:
-            # Give remaining slots to layers with more candidates
             sorted_layers = sorted(by_layer.keys(),
                                    key=lambda l: len(by_layer[l]),
                                    reverse=True)
@@ -791,19 +686,14 @@ class RetrievalPipeline:
                 'vault': 'Vault',
             }.get(c.source, c.source)
 
-            # MEM-AUD-07: every injected item carries its evidence class,
-            # memory id, source anchor and timestamp — the model can weigh
-            # the claim and point at where it came from.
             provenance = provenance_label(c.as_dict())
             parts = [f'- [{label}] {c.title}']
             if c.kind:
                 parts[0] += f' ({c.kind})'
             parts[0] += f' {provenance}'
-            # Add the body text (trimmed)
             body = c.text[:500]
             if body and body != c.title:
                 parts.append(f'  {body}')
-            # Recency indicator
             if c.recency_boost >= 2.0:
                 parts.append('  (recent)')
             elif c.recency_boost >= 1.0:
@@ -812,9 +702,6 @@ class RetrievalPipeline:
 
         lines.append('[/Contextual memory]')
         return '\n'.join(lines) + '\n\n'
-
-
-# ======================================================================= ContextResult
 
 class ContextResult:
     """Result of a retrieval pipeline run."""
@@ -827,9 +714,6 @@ class ContextResult:
 
     def __bool__(self):
         return bool(self.context_block)
-
-
-# ======================================================================= API routes
 
 def add_retrieval_routes(app, runtime):
     """Register /api/retrieval/* endpoints on the FastAPI app."""
@@ -859,7 +743,6 @@ def add_retrieval_routes(app, runtime):
             return {'context_block': '', 'entries': [], 'metadata': {}}
         config = payload.get('config', {})
         result = retrieval.retrieve(q, config)
-        # MEM-AUD-07: a manual retrieval is a request too — it is audited.
         audit = getattr(runtime, 'retrieval_audit', None)
         if audit is not None:
             try:

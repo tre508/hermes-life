@@ -1,3 +1,4 @@
+# Tests discovery candidate review persistence and deduplication of the same TODO on different lines.
 import json
 from hermes_life.app import create_app
 from unittest.mock import patch
@@ -50,7 +51,5 @@ def test_same_todo_on_different_lines_deduplicates(tmp_path):
             assert r1.status_code==200 and r1.json()['new']==1, r1.json()
             only=client.get('/api/discoveries').json()
             assert len(only)==1, only
-            # line evidence preserved on the retained row
             assert only[0]['line'] in (2,3)
-            # rescan unchanged source: zero new
             assert client.post('/api/discoveries/scan').json()['new']==0

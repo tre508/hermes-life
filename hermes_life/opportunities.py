@@ -13,14 +13,12 @@ SOURCE_TYPES = ('task_outcome', 'user_correction', 'repeated_workflow', 'skill_g
                 'project_signal', 'explicit_interest')
 OPPORTUNITY_STATUSES = ('candidate', 'dismissed', 'proposed', 'ineligible')
 
-
 class OpportunityRegistry:
     def __init__(self, store, policy):
         self.store = store
         self.policy = policy
         self.lock = store.lock
 
-    # -- opportunities ------------------------------------------------------------
     def ingest(self, source_type, title, problem, evidence_refs=None, benefit_hypothesis=None,
                confidence=0.5, dedupe_key=None, project_id=None):
         """Register an evidence-backed opportunity hypothesis. Idempotent on dedupe_key."""
@@ -110,7 +108,6 @@ class OpportunityRegistry:
         self.store.emit('opportunity.dismissed', {'opportunity_id': ident})
         return self.get(ident)
 
-    # -- proposals ----------------------------------------------------------------
     def propose(self, ident, title, specification, feasibility=None, estimated_cost=None,
                 acceptance_criteria=None):
         """Create a versioned proposal for an opportunity. Policy-gated; never auto-approved."""
@@ -192,7 +189,6 @@ class OpportunityRegistry:
         self.store.emit('proposal.' + state, {'proposal_id': proposal_id, 'actor': actor})
         return self.get_proposal(proposal_id)
 
-    # -- decisions ----------------------------------------------------------------
     def decide(self, opportunity_id, action, scores=None, rationale=None, disposition='recorded'):
         """Persist one initiative-selection decision with an explicit, user-visible rationale."""
         if action not in ('learn', 'propose_project', 'resume_existing', 'no_action', 'blocked'):

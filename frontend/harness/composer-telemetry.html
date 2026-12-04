@@ -1,21 +1,6 @@
 <!doctype html>
-<!--
-  State harness — the composer's three areas (V2 chat audit §3) + the project control.
+<!-- State harness for the chat composer's three areas (input, attachments, send/metrics row) using the real panel id with its overlay box rules neutralised. -->
 
-  Open:  http://127.0.0.1:5173/harness/composer-telemetry.html
-
-  Why this exists: the chat is behind the evaluation gate in a headless load, so the
-  live composer cannot be inspected. This page replicates the REAL composer markup
-  from src/hermes-chat.ts — text entry, a tools row (＋ Attach + the project-tab project
-  selector mounted into #hc-project-slot), and an action row (#hc-model-button,
-  #hc-usage-chip, #hc-send) — and renders it with the REAL stylesheets, in the app's
-  import order: hermes-chat.css → chat-upgrade.css → chat-clarity.css (+ work-reviews-ui
-  for the project control's own styles). The popovers are live: the model one is
-  populated statically; the usage one carries a real recorded session (task
-  bc48f7e3…: anchor 59,531 / 1,048,576, $0.10699431 via provider_models_api).
-
-  Keep in sync with src/hermes-chat.ts when the markup changes.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -57,10 +42,10 @@
 </section>
 </div>
 <script>
-  // Mirror the app's autogrow so the textarea is its real size.
+
   const box=document.getElementById('hc-input');
   box.style.height='auto'; box.style.height=Math.min(box.scrollHeight,Math.round(innerHeight*0.42))+'px';
-  // Live popover toggling, mirroring hermes-chat.ts's handlers.
+
   const modelButton=document.getElementById('hc-model-button'),modelPopover=document.getElementById('hc-model-popover');
   const usageChip=document.getElementById('hc-usage-chip'),usagePopover=document.getElementById('hc-usage-popover');
   function closePopovers(){modelPopover.hidden=true;usagePopover.hidden=true;

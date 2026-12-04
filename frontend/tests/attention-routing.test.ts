@@ -1,15 +1,6 @@
-/**
- * WS1 / audit D3 — Attention "Resolve in Memory" must route to Knowledge.
- *
- * The nav regroup folded Memory into Knowledge; the `system` workspace no
- * longer has a section in the shell, so `openWorkspace('system')` blanks the
- * main pane — `openWorkspace` does NOT run the `parseNavQuery` system→knowledge
- * redirect (see navigation-url.test.ts, which relies on that being a no-op).
- *
- * attention-center.ts is a DOM module that self-wires at import time, so it is
- * asserted at the source level; navigation-state.ts is exercised behaviourally
- * against a minimal browser-global stub.
- */
+// Tests that a memory attention item routes to the Knowledge workspace, not the removed system workspace.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,9 +12,6 @@ const frontend = join(here, '..');
 const html = readFileSync(join(frontend, 'index.html'), 'utf8');
 const attention = readFileSync(join(frontend, 'src', 'attention-center.ts'), 'utf8');
 
-// ---------------------------------------------------------------------------
-// Minimal browser-global stub BEFORE importing navigation-state.
-// ---------------------------------------------------------------------------
 type HistEntry = { url: string; state: unknown };
 const store = { entries: [] as HistEntry[], index: -1 };
 let currentPath = '/';
@@ -75,8 +63,6 @@ g.localStorage = {
 
 const nav = await import('../src/navigation-state.ts');
 
-// ---------------------------------------------------------------------------
-
 test('memory attention item routes to Knowledge, never the removed system workspace', () => {
     assert.match(attention, /openWorkspace\('knowledge'\)/,
         'memory attention item must open the Knowledge workspace');
@@ -99,7 +85,7 @@ test("openWorkspace('knowledge') lands on a workspace that actually renders", ()
 
 test("openWorkspace('system') lands on a workspace with no section (the old bug)", () => {
     nav.openWorkspace('system');
-    // No redirect happens inside openWorkspace — this is why the old code blanked.
+
     assert.equal(nav.getCurrentWorkspace(), 'system');
     assert.ok(!html.includes('id="workspace-system"'));
 });

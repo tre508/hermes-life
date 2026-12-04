@@ -20,12 +20,10 @@ from hermes_life.memory_scope import project_for_task, scope_clause, user_scope
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
-
 def seeded(path):
     store = Store(path)
     migrate(store.connection)
     return store
-
 
 def test_scope_columns_exist_on_every_memory_family(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -33,7 +31,6 @@ def test_scope_columns_exist_on_every_memory_family(tmp_path):
         columns = {r[1] for r in store.connection.execute(f'PRAGMA table_info({table})')}
         assert 'user_scope' in columns, table
         assert 'project_scope' in columns, table
-
 
 def test_semantic_memory_is_scoped_and_respects_the_scope(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -50,27 +47,22 @@ def test_semantic_memory_is_scoped_and_respects_the_scope(tmp_path):
     assert rows[global_row['id']]['project_scope'] is None
     assert rows[project_row['id']]['project_scope'] == 'worker-project'
 
-    # Inside the project: the project's memory is retrieved.
     inside = recall.relevant_context('worker project requires isolated builds',
                                       project_scope='worker-project')
     assert project_row['id'] in {e['memory_id'] for e in inside}
 
-    # Outside it: the project-scoped memory is NOT retrieved.
     outside = recall.relevant_context('worker project requires isolated builds')
     assert project_row['id'] not in {e['memory_id'] for e in outside}
 
-    # In another project: the other project's memory is invisible.
     other = recall.relevant_context('worker project requires isolated builds',
                                     project_scope='other-project')
     assert project_row['id'] not in {e['memory_id'] for e in other}
 
-    # A user-global memory stays visible in every context (when it matches).
     assert global_row['id'] in {e['memory_id'] for e in
                                  recall.relevant_context('dark mode everywhere')}
     assert global_row['id'] in {e['memory_id'] for e in
                                  recall.relevant_context('dark mode everywhere',
                                                          project_scope='worker-project')}
-
 
 def test_another_users_memory_is_never_visible(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -82,7 +74,6 @@ def test_another_users_memory_is_never_visible(tmp_path):
         store.connection.commit()
     entries = recall.relevant_context('memory belonging to somebody else')
     assert row['id'] not in {e['memory_id'] for e in entries}
-
 
 def test_episodic_and_relational_retrieval_respect_scope(tmp_path, monkeypatch):
     store = seeded(tmp_path / 'life.db')
@@ -106,7 +97,6 @@ def test_episodic_and_relational_retrieval_respect_scope(tmp_path, monkeypatch):
     assert ep_project['id'] in inside_ep
     outside_ep = {e[1]['id'] for e in episodic.relevant_context('worker project build failed')}
     assert ep_project['id'] not in outside_ep
-    # A user-global memory stays visible inside the project context.
     assert ep_global['id'] in {e[1]['id'] for e in
                                 episodic.relevant_context('talked about greetings in general',
                                                           project_scope='worker-project')}
@@ -119,7 +109,6 @@ def test_episodic_and_relational_retrieval_respect_scope(tmp_path, monkeypatch):
     assert rel_global['id'] in {e[1]['id'] for e in
                                  relational.relevant_context('referencing the same general pattern',
                                                             project_scope='worker-project')}
-
 
 def test_project_scope_resolves_through_the_work_graph(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -134,7 +123,6 @@ def test_project_scope_resolves_through_the_work_graph(tmp_path):
         db.commit()
     assert project_for_task(store, 't1') == 'worker-project'
     assert project_for_task(store, 'unknown-task') is None
-
 
 def test_retrieval_pipeline_honours_the_scope(tmp_path):
     from hermes_life.retrieval import RetrievalPipeline
@@ -151,7 +139,6 @@ def test_retrieval_pipeline_honours_the_scope(tmp_path):
     outside = pipeline.retrieve('worker project isolated build')
     assert row['id'] not in outside.entry_ids
 
-
 def test_control_search_is_scope_aware(tmp_path):
     store = seeded(tmp_path / 'life.db')
     recall = Recall(store)
@@ -162,7 +149,6 @@ def test_control_search_is_scope_aware(tmp_path):
     assert any(r['id'] == row['id'] for r in inside)
     outside = controls.search('isolated build')
     assert not any(r['id'] == row['id'] for r in outside)
-
 
 def test_scope_clause_shapes():
     sql, params = scope_clause(None)

@@ -20,7 +20,6 @@ import pytest
 
 from hermes_life.project_workspaces import ProjectWorkspaces
 
-
 class FakeStore:
     def __init__(self):
         self.lock = threading.RLock()
@@ -34,11 +33,9 @@ class FakeStore:
     def emit(self, kind, payload, task_id=None, **links):
         self.events.append((kind, payload))
 
-
 class FakeRuntime:
     def __init__(self, store):
         self.store = store
-
 
 @pytest.fixture()
 def mgr(tmp_path, monkeypatch):
@@ -48,11 +45,9 @@ def mgr(tmp_path, monkeypatch):
     manager = ProjectWorkspaces(FakeRuntime(store))
     return manager, store
 
-
 def _git(args, cwd):
     return subprocess.run(['git', *args], cwd=cwd, text=True,
                           capture_output=True, check=True).stdout
-
 
 def _repo(tmp_path):
     repo = tmp_path / 'repo'
@@ -66,11 +61,9 @@ def _repo(tmp_path):
     _git(['commit', '-qm', 'base'], repo)
     return repo
 
-
 def test_emit_applied_changes_lists_every_applied_file(mgr, tmp_path):
     manager, store = mgr
     repo = _repo(tmp_path)
-    # simulate the result of a git-apply on the once-clean tree
     (repo / 'mod.txt').write_text('v2\n')
     (repo / 'gone.txt').unlink()
     (repo / 'new.txt').write_text('n\n')
@@ -79,17 +72,13 @@ def test_emit_applied_changes_lists_every_applied_file(mgr, tmp_path):
     assert ('written', 'mod.txt') in got
     assert ('deleted', 'gone.txt') in got
     assert ('created', 'new.txt') in got
-    # the manual writers' vocabulary — no new change words appear
     assert all(p['change'] in ('written', 'created', 'deleted')
                for k, p in store.events if k == 'file.changed')
 
-
 def test_emit_applied_changes_never_fails_the_operation(mgr):
     manager, store = mgr
-    # not a git repository at all — the helper must swallow, not raise
     manager.emit_applied_changes('demo', '/nonexistent/path')
     assert store.events == []
-
 
 def test_make_dir_emits_created(mgr, tmp_path):
     manager, store = mgr
@@ -100,7 +89,6 @@ def test_make_dir_emits_created(mgr, tmp_path):
     manager.make_dir('demo', 'sub')
     assert ('file.changed', {'project': 'demo', 'path': 'sub', 'change': 'created'}) \
         in store.events
-
 
 def test_apply_call_sites_emit_applied_changes():
     """Source contract: both host-apply paths feed the shared channel."""

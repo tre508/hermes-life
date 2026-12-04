@@ -1,28 +1,16 @@
 /**
- * Attention Center (P3; hermesha-unified-ui-spec.md §2 — global Attention
- * indicator and utilities).
- *
- * ONE aggregate surface for items awaiting a human decision:
- *   - proposed investigation plans   (same predicate and same approve
- *     endpoint as Work/Planning: state === 'proposed')
- *   - candidates awaiting review     (same predicate as Work/Build:
- *     state === 'candidate_passed' with no persisted review decision)
- *   - blocked / failed candidates    (candidate_failed, evaluation_error)
- *   - pending memory reviews         (unresolved candidate-vs-existing conflicts)
- *
- * Every item carries Why / Evidence / Authority needed / Next action
- * (hermesha-unified-ui-spec.md §5). Actions hit the SAME work records and endpoints Work uses —
- * this module creates nothing, authorizes nothing the Work view cannot,
- * and never treats a queued intent as a success.
- *
- * Data boundaries (hermesha-unified-ui-spec.md §5): all four sources are the Hermes work graph /
- * database, not the vault, not derived animation state.
+ * Attention Center: ONE aggregate surface for items awaiting a human decision
+ * (proposed plans, candidates awaiting review, blocked/failed candidates,
+ * pending memory reviews). Actions hit the same work records and endpoints the
+ * Work view uses; this module creates and authorizes nothing of its own.
  *
  * Deliberately NOT implemented: a "permission requests" attention category
- * (approval invariants: engineering-contracts.md §9.3, HL-FLOW-001). No
- * pending-request surface exists — /api/approvals is a grants
- * ledger, not a request queue — so the category is omitted rather than faked.
+ * (engineering-contracts.md §9.3). No pending-request surface exists —
+ * /api/approvals is a grants ledger, not a request queue — so the category is
+ * omitted rather than faked.
  */
+
+
 import { openWorkView, openWorkspace, setSelection } from './navigation-state.ts';
 
 type Rec = Record<string, unknown>;
@@ -146,9 +134,7 @@ function memoryItem(rev: Rec): AttentionItem {
         evidence: s(rev.evidence_excerpt) || 'No evidence excerpt was stored with this review.',
         authority: 'Memory resolution decides what the agent may keep treating as true.',
         actionLabel: 'Resolve in Memory',
-        // Memory folded into Knowledge in the nav regroup; the review list lives
-        // in Knowledge's #memory-section. 'system' no longer has a workspace
-        // section, so routing there would blank the main pane.
+
         run: () => { void openWorkspace('knowledge'); },
     };
 }
@@ -180,7 +166,7 @@ function initiativeItem(p: Rec): AttentionItem {
         run: () => {
             const choice = confirm(`Approve initiative "${title}"?\nOK = approve · Cancel = reject`);
             const rationale = prompt(choice ? 'Why are you authorizing this initiative?' : 'Why are you rejecting this initiative?');
-            if (rationale === null) return; // a decision without a recorded why is not a decision
+            if (rationale === null) return; 
             void api(`/proposals/${encodeURIComponent(id)}/decision`, 'POST',
                 { approve: choice, actor: 'user', rationale })
                 .then(() => refreshAttention(true))
@@ -257,8 +243,6 @@ function renderList(): void {
     }
 }
 
-/** Refresh the aggregate. Bounded: review-state only checked for the first
- *  20 candidate_passed runs; failures keep the last honest item list. */
 export async function refreshAttention(force = false): Promise<void> {
     if (inFlight) return inFlight;
     if (!force && Date.now() - lastFetch < 15000) return;
@@ -297,14 +281,12 @@ export async function refreshAttention(force = false): Promise<void> {
     return inFlight;
 }
 
-/** Self-wiring: badge always live (events + slow poll); the list re-renders
- *  when its workspace opens or an event lands while it is visible. */
 function init(): void {
     if (wired) return;
     wired = true;
     void refreshAttention(true);
-    // HA-046: decision/resolution events clear the badge IMMEDIATELY — the
-    // 15s throttle would otherwise show already-resolved items as pending.
+
+
     const RESOLUTION_EVENTS = new Set([
         'implementation.review_decided', 'investigation.plan_approved',
         'memory.review_resolved', 'proposal.approved', 'proposal.created',

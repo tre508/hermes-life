@@ -13,7 +13,6 @@ Covers:
 import tempfile
 import pathlib
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -21,7 +20,6 @@ def _store():
     store = Store(pathlib.Path(tmp) / 'life.db')
     migrate(store.connection)
     return store
-
 
 def _episodic(store, title, summary, triggers=None):
     from hermes_life.extended_memory import EpisodicMemory
@@ -31,7 +29,6 @@ def _episodic(store, title, summary, triggers=None):
         summary=summary,
         kind='significant_conversation',
         retrieval_triggers=triggers or [])['id']
-
 
 def test_generic_vocabulary_is_not_a_theme():
     store = _store()
@@ -45,7 +42,6 @@ def test_generic_vocabulary_is_not_a_theme():
     themes = [o['theme'] for o in result['observations']]
     assert 'project' not in themes
     assert 'testing' not in themes
-
 
 def test_recurring_phrase_is_detected_persisted_and_linked():
     store = _store()
@@ -63,7 +59,6 @@ def test_recurring_phrase_is_detected_persisted_and_linked():
     themes = [o['theme'] for o in result['observations']]
     assert any('farewell method' in theme for theme in themes)
 
-    # persisted
     with store.lock:
         rows = [dict(r) for r in store.connection.execute(
             'SELECT * FROM hl_memory_themes')]
@@ -74,16 +69,13 @@ def test_recurring_phrase_is_detected_persisted_and_linked():
     assert 'farewell method' in stored[0]['summary']
     assert 'observed in' in stored[0]['summary']
 
-    # linked to the memories that produced it
     relations = MemoryEvidence(store).relations(ident=stored[0]['id'])
     linked = {r['to_id'] for r in relations if r['relation'] == 'recurring_reference'}
     assert linked
     assert linked.issubset(set(ids))
 
-    # the persisted memory ids are the provenance
     import json
     assert set(json.loads(stored[0]['memory_ids'])).issubset(set(ids))
-
 
 def test_only_one_event_fires_per_pass():
     store = _store()
@@ -107,10 +99,8 @@ def test_only_one_event_fires_per_pass():
     finally:
         setattr(store, 'emit', original_emit)
     assert len(events) == 1
-    # the payload matches the observations of THIS pass
     assert events[0]['theme_count'] == result['themes_found']
     assert len(events[0]['themes']) <= 5
-
 
 def test_themes_api_lists_persisted_themes():
     from fastapi.testclient import TestClient

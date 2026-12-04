@@ -1,3 +1,4 @@
+# Tests the ImplementationEngine: schema v2 upgrade, VM project name validation, and guest helper script syntax.
 import json
 import sqlite3
 from hermes_life.schema import SCHEMA_VERSION, migrate

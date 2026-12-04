@@ -1,21 +1,16 @@
-/* UI-VIS-007: Activity bubble styles.
-   The overlay sits above the canvas (z 40) but below the world tooltip,
-   access corner, and selection card (z 31-33) so pointer hovers on arrow
-   keys still find those surfaces first. */
+/* Styling for resident speech and thought bubbles above the town scene: positioning, tails and appearance animation. */
 
-/* Overlay container */
 .town-bubbles {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  pointer-events: none; /* Bubbles handle their own pointer events */
+  pointer-events: none;
   z-index: 30;
   overflow: visible;
 }
 
-/* Base bubble style */
 .town-bubble {
   position: absolute;
   pointer-events: auto;
@@ -39,19 +34,16 @@
   will-change: transform, opacity;
 }
 
-/* Entering animation */
 .town-bubble.entering {
   opacity: 1;
   transform: translateX(-50%) translateY(-100%) translateY(0);
 }
 
-/* Exiting animation */
 .town-bubble.exiting {
   opacity: 0;
   transform: translateX(-50%) translateY(-100%) translateY(-8px);
 }
 
-/* Reduced motion: no transform animations */
 @media (prefers-reduced-motion: reduce) {
   .town-bubble {
     transition: opacity 150ms ease-out;
@@ -67,7 +59,6 @@
   }
 }
 
-/* Bubble pointer (triangle connecting to character) */
 .town-bubble__pointer {
   position: absolute;
   bottom: -8px;
@@ -81,7 +72,6 @@
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
 }
 
-/* Header */
 .town-bubble__header {
   display: flex;
   align-items: center;
@@ -117,8 +107,6 @@
   color: #a8d8c8;
 }
 
-/* §3 functional category: describes the kind of work (research, development,
-   testing…) — never a resident identity. Muted secondary tag. */
 .town-bubble__functional {
   font-size: 9px;
   font-weight: 500;
@@ -132,7 +120,6 @@
 }
 .town-bubble__functional[hidden] { display: none; }
 
-/* Category-specific header colors */
 .town-bubble--thought .town-bubble__category { background: rgba(111, 180, 240, 0.2); color: #6fb4f0; }
 .town-bubble--tool .town-bubble__category { background: rgba(232, 164, 92, 0.2); color: #e8a45c; }
 .town-bubble--execution .town-bubble__category { background: rgba(255, 217, 100, 0.2); color: #ffd964; }
@@ -140,7 +127,6 @@
 .town-bubble--error .town-bubble__category { background: rgba(247, 161, 155, 0.2); color: #f7a19b; }
 .town-bubble--waiting .town-bubble__category { background: rgba(241, 186, 121, 0.2); color: #f1ba79; }
 
-/* Content */
 .town-bubble__content {
   display: flex;
   flex-direction: column;
@@ -188,7 +174,6 @@
   text-overflow: ellipsis;
 }
 
-/* Status indicator */
 .town-bubble__status {
   position: absolute;
   top: 8px;
@@ -231,9 +216,6 @@
   }
 }
 
-/* Hover state (HA-034, §9 "hover OR click exposes details"): the glow is
-   immediate; the JS adds the same `expanded` state after a short delay so
-   hover reveals the identical detail block click shows (`.expanded` below). */
 .town-bubble.hovered {
   box-shadow:
     0 6px 24px rgba(0, 0, 0, 0.5),
@@ -242,7 +224,6 @@
   z-index: 41;
 }
 
-/* Expanded state */
 .town-bubble.expanded {
   max-width: 400px;
   max-height: 500px;
@@ -261,8 +242,6 @@
   word-wrap: break-word;
 }
 
-/* Expanded metadata: start/completion timestamps (hermesha-unified-ui-spec.md
-   §3 — bubble hover/click details) */
 .town-bubble__times {
   display: block;
   font-size: 10px;
@@ -272,8 +251,6 @@
 .town-bubble__times[hidden] { display: none; }
 .town-bubble.expanded .town-bubble__times { display: block; }
 
-/* D10: queued/summarized overflow (review.md) — a muted "+N more" line on the
-   primary bubble; the expanded view lists the sample headlines. */
 .town-bubble__overflow {
   display: block;
   font-size: 10px;
@@ -295,7 +272,6 @@
   white-space: nowrap;
 }
 
-/* Expand/collapse and click-to-navigate affordances. */
 .town-bubble__expand {
   display: inline-block;
   font-size: 10px;
@@ -322,7 +298,6 @@
 .town-bubble__nav:hover { background: #1b3542; }
 .town-bubble__nav[hidden] { display: none; }
 
-/* §11: recent bubble activity viewer (presentation cache, lives in the HUD). */
 .town-bubble-history {
   margin-top: 6px;
   font-size: 11px;
@@ -382,7 +357,6 @@
 .town-bubble-history__open:hover { background: #1b3542; }
 .town-bubble-history__empty { color: #8cafb7; margin: 4px 0; }
 
-/* Role-specific accent colors (set via --bubble-accent custom property) */
 .town-bubble--coordinator { --bubble-accent: #7fd4c1; }
 .town-bubble--researcher { --bubble-accent: #6ec6e8; }
 .town-bubble--planner { --bubble-accent: #b79be0; }
@@ -391,7 +365,6 @@
 .town-bubble--archivist { --bubble-accent: #c9a37a; }
 .town-bubble--reviewer { --bubble-accent: #8fd48f; }
 
-/* High contrast mode support */
 @media (prefers-contrast: high) {
   .town-bubble {
     background: #000;
@@ -403,7 +376,6 @@
   }
 }
 
-/* Dark mode is default; light mode adjustments if needed */
 @media (prefers-color-scheme: light) {
   .town-bubble {
     background: rgba(250, 250, 250, 0.95);
@@ -420,13 +392,11 @@
   .town-bubble__category { background: rgba(0, 0, 0, 0.08); }
 }
 
-/* Focus styles for accessibility */
 .town-bubble:focus-visible {
   outline: 2px solid var(--bubble-accent);
   outline-offset: 2px;
 }
 
-/* Screen reader only content */
 .town-bubble__sr-only {
   position: absolute;
   width: 1px;

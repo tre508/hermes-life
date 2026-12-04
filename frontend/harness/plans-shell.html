@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Full static harness of the Hermesha Command Centre shell: topbar, search, and workspace panels rendered with the shipped stylesheets. -->
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -14,7 +15,7 @@
 <body>
 <div id="app" class="layout-workspace">
 
-    <!-- ===================== Region A: persistent header ===================== -->
+    
     <header class="topbar">
         <div class="brand">
             <h1>HERMES LIFE <span class="pill">AI OPERATIONS LAB / 0.4.0</span></h1>
@@ -36,10 +37,7 @@
         </div>
     </header>
 
-    <!-- ---------- Region B: primary navigation — one top row (HL-UI-PLAN-001 §4.1) ----------
-         Experience / Operations / Intelligence captions stay as labels. Chat and
-         Projects are PEERS grouped in one segmented control (neither nested in the
-         other). The eight physical rooms fold into a menu; Settings is a destination. -->
+    
     <nav id="primary-nav" aria-label="Command centre navigation">
         <span class="hc-nav-caption">Experience</span>
         <div class="hc-segment" role="group" aria-label="Chat and Projects">
@@ -69,10 +67,7 @@
         <button data-workspace="settings" type="button" aria-pressed="false">⚙ Settings</button>
     </nav>
 
-    <!-- ===================== Region D: authoritative status strip =====================
-         Spec §2: 32–40px bottom strip — authoritative running count, latest
-         event, direct Activity link. IDs inside #global-status are unchanged
-         so every existing style/JS consumer keeps working. -->
+    
     <footer id="status-strip" role="contentinfo">
         <div id="global-status" role="status" aria-live="polite">
             <span id="connection-status" data-state="connecting">Connection: Connecting</span>
@@ -81,11 +76,9 @@
             <span id="status-latest-event"></span>
             <span id="data-freshness-status"></span>
         </div>
-        <!-- The World's operational status (spec §5): one strip at the bottom of
-             the app, not a block wedged between the canvas and the composer. -->
+        
         <div id="status-world" class="status-world"></div>
-        <!-- IDE workspace state (spec phase 2 §9): the workspace row is NOT a second
-             status bar — its chips render into this single app-wide strip. -->
+        
         <div id="status-ide-slot" class="status-ide-slot"></div>
         <div class="status-strip-actions">
             <button id="status-open-activity" type="button" title="Open the full Activity timeline">Activity</button>
@@ -93,19 +86,16 @@
         </div>
     </footer>
 
-    <!-- Inspector affordances (spec §2: inspector 320–380px, resizable, collapsible) -->
+    
     <div id="inspector-grip" title="Drag to resize the inspector"></div>
     <button id="ctx-collapse" type="button" title="Collapse the inspector panel" aria-pressed="false">»</button>
 
-    <!-- Deep-link shims: the phase modules call openTab('Planning'|'Build') and
-         use [data-tab="build"] to jump into a view; without the old tab bar these
-         would silently no-op, so the clicks land here and route into the Work
-         workspace. Hidden from sight and from the accessibility tree. -->
+    
     <div id="nav-shims" aria-hidden="true" style="display:none">
         <button type="button" data-shim="build"></button>
     </div>
 
-    <!-- ===================== Region C: main workspace ===================== -->
+    
     <aside id="home-conversation-host" class="home-conversation-host" aria-label="Live conversation" hidden>
         <header class="home-conversation-head">
             <strong>Live conversation</strong>
@@ -118,7 +108,7 @@
     </aside>
     <main id="main-workspace">
 
-        <!-- ---------- HOME · the living command centre (G5: world + overview merged) ---------- -->
+        
         <section id="workspace-home" class="workspace-view" data-layout="world">
             <header class="workspace-heading">
                 <div>
@@ -142,10 +132,7 @@
                     <button id="world-room-open" type="button">Open room workspace</button>
                 </section>
             </div>
-            <!-- Spec §5/§6: the conversation is integral to the World. ONE composer
-                 bar bound to the canonical thread — Send uses the chat's own send
-                 path (no second chat instance); Attach/Workspace open the real
-                 controls in the conversation panel. -->
+            
             <form id="world-composer" class="world-composer" autocomplete="off">
                 <input id="world-composer-input" type="text" placeholder="Ask Hermesha anything…"
                        aria-label="Ask Hermesha anything" />
@@ -159,12 +146,9 @@
             <p id="world-composer-status" class="world-composer-status" role="status" aria-live="polite"></p>
         </section>
 
-        <!-- ---------- WORK · task-centric lifecycle + management ---------- -->
+        
         <section id="workspace-work" class="workspace-view" data-layout="workspace" hidden>
-            <!-- §2/§3 shared Work shell: one vertical, grouped sidebar +
-                 one edge-to-edge main column (header / toolbar / outlet).
-                 The workspace itself is the container — no nested dashboard
-                 boxes around the panels. -->
+            
             <aside id="work-sidebar">
                 <div class="work-sidebar-title">Work</div>
                 <nav id="work-subnav" aria-label="Work views">
@@ -194,14 +178,13 @@
                     <div id="work-header-actions" class="work-header-actions"></div>
                 </header>
 
-                <!-- §3 shared filter toolbar: 40–44px contextual row. Empty
-                     until a view populates it (phase 4); hidden while empty. -->
+                
                 <div id="work-toolbar" class="work-toolbar" hidden></div>
 
-                <!-- Work subview panels: only one visible at a time -->
+                
                 <div id="workview-outlet">
 
-                        <!-- TASKS: 3-column layout (list | detail+thread+composer | context) -->
+                        
                         <section id="workview-tasks" class="workview-panel" data-workview="tasks">
                             <div class="work-grid">
                                 <div class="work-list">
@@ -213,7 +196,7 @@
 
                                 <div class="work-center">
                                     <div id="task-detail-container" hidden>
-                                        <!-- task detail / thread / composer injected by work-workspace.ts -->
+                                        
                                     </div>
                                     <div id="task-center-empty" class="work-center__empty">
                                         <p class="hint">Pick a task on the left.<br/>Each item groups every message, action, and result you've shared with Hermes about it.</p>
@@ -226,7 +209,7 @@
                             </div>
                         </section>
 
-                        <!-- DISCOVERIES: global discovery dashboard (discoveries mounts here) -->
+                        
                         <section id="workview-discoveries" class="workview-panel" data-workview="discoveries" hidden>
                             <div id="discovery-section">
                                 <h2>Independent discovery</h2>
@@ -248,7 +231,7 @@
                             </section>
                         </section>
 
-                        <!-- GOALS: global autonomy & goals (goals-workflow mounts here) -->
+                        
                         <section id="workview-goals" class="workview-panel" data-workview="goals" hidden>
                             <section id="autonomy-section">
                                 <h2>Autonomous goals</h2>
@@ -269,7 +252,7 @@
                             </section>
                         </section>
 
-                        <!-- PLANS: formulation & investigation plans (work-reviews-ui / goals-workflow mount here) -->
+                        
                         <section id="workview-plans" class="workview-panel" data-workview="plans" hidden>
                             <section id="formulation-section">
                                 <h2>Goal formulation</h2>
@@ -287,7 +270,7 @@
                             </section>
                         </section>
 
-                        <!-- BUILDS: evaluated implementation & review (work-reviews-ui mounts here) -->
+                        
                         <section id="workview-builds" class="workview-panel" data-workview="builds" hidden>
                             <details class="fold" open>
                                 <summary>Evaluated implementation</summary>
@@ -301,11 +284,11 @@
                             </details>
                         </section>
 
-                        <!-- OVERVIEW: autonomous portfolio + registered projects (portfolio-view mounts here) -->
+                        
                         <section id="workview-overview" class="workview-panel" data-workview="overview" hidden>
                             <div id="overview-metrics" class="overview-metrics"></div>
                             <div id="overview-active"></div>
-                            <!-- §4: attention, project summary, recent outcomes, autonomy control -->
+                            
                             <div id="overview-attention"></div>
                             <div id="overview-projects"></div>
                             <div id="overview-outcomes"></div>
@@ -330,16 +313,11 @@
                             </section>
                         </section>
 
-                        <!-- PORTFOLIO: strategic project management (§2/§12).
-                             Registered projects and registration live here as
-                             their own destination; ids are unchanged so
-                             portfolio-view's renderer follows. -->
+                        
                         <section id="workview-portfolio" class="workview-panel" data-workview="portfolio" hidden>
-                            <!-- §12: the unified portfolio table + detail (portfolio-view.ts). -->
+                            
                             <div id="portfolio-panel"></div>
-                            <!-- Legacy registered-projects block: kept CONNECTED (its rows and the
-                                 change-set detail region still render into it) but visually retired —
-                                 the §12 table above shows the same records with their actions. -->
+                            
                             <div id="registered-projects" hidden>
                                 <h3>Registered projects</h3>
                                 <p class="hint">Every repository registered with Hermes Life, autonomous activity or not. Sync state and actions act on the backend directly; changes are reviewable as diffs before anything is applied.</p>
@@ -357,7 +335,7 @@
                             </div>
                         </section>
 
-                        <!-- REVIEWS: candidate review queue (spec §4) -->
+                        
                         <section id="workview-reviews" class="workview-panel" data-workview="reviews" hidden>
                             <section id="reviews-section">
                                 <h2>Reviews</h2>
@@ -368,9 +346,7 @@
                             </section>
                         </section>
 
-                        <!-- RESULTS: integrated response & evidence (spec §4/§13).
-                             The response UI moved here from the standalone Results
-                             workspace; ids are unchanged so its renderer follows. -->
+                        
                         <section id="workview-results" class="workview-panel" data-workview="results" hidden>
                             <div id="results-library"></div>
                             <section aria-label="Agent response workspace" id="response-workspace">
@@ -413,15 +389,12 @@
                         </section>
 
                     </div>
-                <!-- /#workview-outlet -->
+                
                 </div>
-                <!-- /#work-main -->
+                
         </section>
 
-        <!-- ===================== ATTENTION CENTER · items awaiting your decision =====================
-         One aggregate over the SAME work records Work uses: proposed plans,
-         candidates awaiting review, blocked/failed runs, pending memory
-         reviews. No queued intent is ever presented as success (spec §4). -->
+        
     <section id="workspace-attention" class="workspace-view" data-layout="focus" hidden>
         <header class="workspace-heading">
             <div>
@@ -432,28 +405,17 @@
         <div id="attention-list" class="attention-list"></div>
     </section>
 
-    <!-- ===================== CHAT WORKSPACE · the conversational interface =====================
-         Chat and Projects are two EQUAL, independent primary views (user brief
-         hermashauigoalexplained.md): neither is nested inside the other, neither
-         requires the other to be open, and they share only infrastructure —
-         filesystem, execution state and file-change events — never presentation.
-         Projects is its own top-level workspace, below. -->
+    
     <section id="workspace-conversations" class="workspace-view" data-layout="focus" hidden>
         <div id="chat-focus-host" class="chat-focus-host"></div>
     </section>
 
-    <!-- ===================== PROJECT WORKSPACE · the IDE =====================
-         A VS Code-style environment for files, directories and registered
-         workspaces. Runs WITHOUT an active conversation, fills the whole main
-         stage beneath the shared navigation, and has no enclosing Conversations
-         container or heading. -->
+    
     <section id="workspace-projects" class="workspace-view" data-layout="focus" hidden>
         <section id="project-focus-host" class="hc415-project-host" role="region" aria-label="Project workspace"></section>
     </section>
 
-    <!-- ===================== SETTINGS · shell (HL-UI-PLAN-001 G4) =====================
-         Reachable top-level destination. Its contents are scoped in a follow-up;
-         this section says so rather than inventing settings. -->
+    
     <section id="workspace-settings" class="workspace-view" data-layout="focus" hidden>
         <header class="workspace-heading">
             <div>
@@ -463,13 +425,7 @@
         </header>
     </section>
 
-    <!-- ===================== RESEARCH · session with sources, findings, questions =====================
-         Spec §4 Research: one session surface with thread, sources,
-         claims/findings, open questions and note links. Data comes only from
-         real endpoints — /api/library/* (sources), /api/discoveries (findings),
-         /api/curiosity (open questions), /api/memory/* (vault note links).
-         Promotion to durable knowledge is an explicit action (POST /memory/notes),
-         never an automatic side effect (spec §5 source-of-truth boundaries). -->
+    
     <section id="workspace-research" class="workspace-view" data-layout="focus" hidden>
         <header class="workspace-heading">
             <div>
@@ -503,7 +459,7 @@
         </div>
     </section>
 
-    <!-- ---------- KNOWLEDGE DECK · indexed research reference library ---------- -->
+    
         <section id="workspace-knowledge" class="workspace-view" data-layout="focus" hidden>
             <header class="knowledge-header">
                 <div>
@@ -535,9 +491,7 @@
                 </div>
             </div>
 
-            <!-- ===== P4: Obsidian vault (memory service) — health, search, note detail =====
-                 Same Knowledge context, one store: the vault behind the /memory API.
-                 Sync status is shown only after the service verifies real files (spec §6). -->
+            
             <div id="vault-memory-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Obsidian vault <small>memory service</small></h3>
@@ -551,7 +505,7 @@
                 <div id="vault-results" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Episodic memories (memory-and-identity.md §5.1/§6) ===== -->
+            
             <div id="episodic-memory-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Episodic memory <small>significant experiences</small></h3>
@@ -573,7 +527,7 @@
                 <div id="episodic-list" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== MEM-AUD-03: memory controls (suppress / delete / restore) ===== -->
+            
             <div id="memory-controls-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Memory controls <small>suppress, delete or restore what is remembered</small></h3>
@@ -587,7 +541,7 @@
                 <div id="memory-controls-list" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Relational memory (memory-and-identity.md §5.1/§6) ===== -->
+            
             <div id="relational-memory-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Relational memory <small>conversational patterns &amp; shared references</small></h3>
@@ -608,7 +562,7 @@
                 <div id="relational-list" class="knowledge-panel knowledge-panel--results"></div>
             </div>
 
-            <!-- ===== Consolidation status (memory-and-identity.md §5.2) ===== -->
+            
             <div id="consolidation-block" class="knowledge-vault">
                 <header class="knowledge-vault-head">
                     <h3>Memory consolidation <small>periodic dedup &amp; theme detection</small></h3>
@@ -623,9 +577,7 @@
                 </div>
             </div>
 
-            <!-- ===== Regroup: Memory folded into Knowledge (one intelligence surface).
-                 The memory module (memory-module.ts) mounts by element id, so the
-                 section moves verbatim; the old ?view=system deep link redirects here. -->
+            
             <div id="memory-section">
                 <h2>Learned profile &amp; memory review</h2>
                 <p class="hint">What Hermes has learned from past work, with the evidence it was drawn from. A correction here changes what future tasks are told, so every correction records who decided it and why. Retired memories stay in the record; they are never silently rewritten.</p>
@@ -658,7 +610,7 @@
             </div>
         </section>
 
-        <!-- ---------- ACTIVITY · full-width execution timeline ---------- -->
+        
         <section id="workspace-activity" class="workspace-view" data-layout="focus" hidden>
             <h2>Activity · live execution</h2>
             <p class="hint">Every observable Hermes event in chronological order. Raw event names and payloads stay visible in the fold below each entry.</p>
@@ -671,20 +623,16 @@
             </details>
         </section>
 
-        <!-- ---------- RESULTS folded into Work (spec §4/§13) ----------
-             The response & evidence UI now lives in the Work "Results" subview
-             (#workview-results). The id remains so a ?view=results deep link still
-             resolves; navigation-state redirects it to Work → Results. -->
+        
         <section id="workspace-results" class="workspace-view" data-layout="focus" hidden></section>
 
-        <!-- ---------- SYSTEM · learned profile, memory and lessons ---------- -->
-        <!-- workspace-system retired: Memory folded into Knowledge (regroup).
-             The ?view=system deep link redirects to knowledge in navigation-state. -->
+        
+        
      </main>
 
-    <!-- ===================== Region D: contextual panel ===================== -->
+    
     <aside id="contextual-panel">
-        <!-- Home context: compact persona + submit a task + current/recent work -->
+        
         <div id="ctx-overview" class="ctx-block" hidden>
             <section class="home-recent-strip" aria-label="Recent operation">
                 <div>
@@ -725,10 +673,7 @@
                     </div>
                 </details>
             </section>
-            <!-- Director identity (HERMESHA §5/§7): current state, focus, owning
-                 project, recent completed work, pending decisions, and the
-                 available actions. The old in-column "Current work" status block
-                 duplicated these facts and is folded in here. -->
+            
             <section class="director-identity" id="director-identity">
                 <h2>Hermesha — Director</h2>
                 <div class="kv">Current state <strong id="director-state">Idle</strong></div>
@@ -753,13 +698,13 @@
             </section>
         </div>
 
-        <!-- Work/selection context: current selection summary -->
+        
         <div id="ctx-inspector" class="ctx-block" hidden>
             <h2>Inspector</h2>
             <div id="ctx-inspector-body"></div>
         </div>
 
-        <!-- Chat is docked here by main.v2 (moved from the floating corner). -->
+        
         <div id="chat-dock" class="ctx-block" hidden>
             <h2 class="chat-dock-title">Hermes conversation</h2>
             <div id="chat-host"></div>

@@ -1,9 +1,6 @@
-/**
- * Chat audit §6 — thread-history grouping and filtering.
- *
- * These are the pure helpers the sidebar renders through, so a regression here
- * is a regression in what the user sees in the Conversations column.
- */
+// Tests thread grouping: calendar-day bucketing, degraded input handling, case-insensitive filtering, ordered contiguous buckets, and search before bucketing.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dayBucket, filterThreads, groupThreads } from '../src/thread-groups.ts';
@@ -11,9 +8,9 @@ import { dayBucket, filterThreads, groupThreads } from '../src/thread-groups.ts'
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
 
 test('dayBucket counts CALENDAR days off local midnight, not elapsed hours', () => {
-    const now = new Date(2026, 10, 23, 0, 10); // 23 Nov 2026, 00:10
+    const now = new Date(2026, 10, 23, 0, 10); 
     assert.equal(dayBucket(at(2026, 11, 23, 9), now), 'Today');
-    // 25 minutes earlier in wall-clock terms, but the previous calendar day.
+
     assert.equal(dayBucket(at(2026, 11, 22, 23, 50), now), 'Yesterday',
         'a late-evening thread must not read as Today');
     assert.equal(dayBucket(at(2026, 11, 21), now), 'This week');
@@ -40,7 +37,7 @@ test('filterThreads is case-insensitive and blank-safe', () => {
     assert.deepEqual(filterThreads(list, 'audit').map(t => t.id), ['a']);
     assert.deepEqual(filterThreads(list, 'fix').map(t => t.id), ['b'], 'matches mid-word too');
     assert.equal(filterThreads(list, 'nothing-matches').length, 0);
-    // A null title must not throw and must not match: it is compared as ''.
+
     assert.equal(filterThreads(list, 'zz').length, 0);
 });
 

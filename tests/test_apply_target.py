@@ -22,7 +22,6 @@ SNAPSHOT = {'snapshot_sha256': 'abc', 'changed_files': 1,
             'files': [{'path': 'main.py', 'change': 'modified'}],
             'diff': '--- old\n+++ new', 'truncated': False}
 
-
 class Store:
     def __init__(self):
         self.connection = sqlite3.connect(':memory:', check_same_thread=False)
@@ -51,7 +50,6 @@ class Store:
     def emit(self, *args):
         self.events.append(args)
 
-
 def engine_for(store, allowed_root, project=None):
     adapter = SimpleNamespace(transport='ssh', _ssh_base=lambda: ['ssh', 'fake-vm'])
     manager = SimpleNamespace(allowed_root=allowed_root, _git=ProjectWorkspaces._git)
@@ -68,7 +66,6 @@ def engine_for(store, allowed_root, project=None):
             store.connection.commit()
     return engine
 
-
 def _guest_fixture():
     """Fake only the VM guest call. `implementation.subprocess` is the shared stdlib
     module, so patching `run` outright would also break the git calls the engine makes
@@ -81,7 +78,6 @@ def _guest_fixture():
         return SimpleNamespace(returncode=0, stdout=json.dumps(SNAPSHOT), stderr='')
 
     return patch('hermes_life.implementation.subprocess.run', side_effect=fake)
-
 
 def _git_repo(path):
     env = {**os.environ, 'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@example.com',
@@ -98,7 +94,6 @@ def _git_repo(path):
     return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=path, check=True,
                           capture_output=True, text=True, env=env).stdout.strip()
 
-
 def test_preview_names_an_unregistered_project(tmp_path):
     store = Store()
     engine = engine_for(store, tmp_path)
@@ -107,11 +102,9 @@ def test_preview_names_an_unregistered_project(tmp_path):
     assert preview['can_apply'] is False
     assert preview['blockers'] == ['project_not_registered']
     assert preview['project_registered'] is False
-    # The reviewed diff is still returned: the reviewer can see what was built.
     assert preview['diff'] == SNAPSHOT['diff']
     assert ('implementation.apply_blocked',
             {'run_id': 'run', 'project': 'scratch', 'blocker': 'project_not_registered'}) in store.events
-
 
 def test_preview_names_an_unsynced_project(tmp_path):
     store = Store()
@@ -122,7 +115,6 @@ def test_preview_names_an_unsynced_project(tmp_path):
     assert preview['blockers'] == ['project_unsynced']
     assert preview['project_registered'] is True
     assert preview['project_synced'] is False
-
 
 def test_preview_offers_apply_for_a_registered_clean_project(tmp_path):
     repo = tmp_path / 'host'
@@ -136,7 +128,6 @@ def test_preview_offers_apply_for_a_registered_clean_project(tmp_path):
     assert preview['can_apply'] is True
     assert preview['host_clean'] is True
     assert preview['base_commit'] == head
-
 
 def test_apply_refuses_with_the_spec_category(tmp_path):
     store = Store()

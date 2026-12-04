@@ -1,15 +1,5 @@
-/**
- * World camera framing (hermesha-unified-ui-spec.md §3 — World overview and
- * contextual focus; camera reframes on resize/selection) — pure math, no Three.js.
- *
- * The World uses a PERSPECTIVE "operations-centre" eye (decided 2026-11-23),
- * not the old top-down orthographic floor plan. Framing fits the bounds'
- * corners so nothing is ever cropped: the camera sits on a fixed
- * elevation/azimuth and backs off just far enough that every corner fits both
- * the vertical and the horizontal field of view.
- *
- * Kept dependency-free so the framing can be unit-tested headlessly.
- */
+// Pure camera math for the town view: bounds framing, pose interpolation and shared elevation, azimuth and FOV constants.
+
 
 export interface Vec3 { x: number; y: number; z: number }
 export interface Bounds {
@@ -19,31 +9,16 @@ export interface Bounds {
 }
 export interface CameraPose { position: Vec3; target: Vec3; fov: number }
 
-/**
- * The stock frameBounds eye: raised, three-quarter. `frameBounds` falls back to
- * this pair when a caller passes no angles, and `OVERVIEW_ELEVATION` is the
- * shared elevation (the world box HERMESHA-WORLD-ASPECT-001 was measured at —
- * "the 30 degree camera"). The default azimuth stays -22 on purpose.
- */
 export const OVERVIEW_ELEVATION = 30;
 export const OVERVIEW_AZIMUTH = -22;
-/**
- * HA-017: the facility overview looks SQUARE TO THE ROOM GRID. The old -22°
- * overview azimuth projected the ~45x29-unit grid as a diagonal band whose
- * silhouette filled only ~47% of the 2.85:1 world canvas; grid-aligned, the
- * silhouette runs with the rooms and the facility fills the canvas width.
- */
+
 export const GRID_AZIMUTH = 0;
-/** Focus eye: a little lower and head-on for a single room, on the same grid. */
+
 export const FOCUS_ELEVATION = 30;
 export const FOCUS_AZIMUTH = GRID_AZIMUTH;
 
 export const DEFAULT_FOV = 45;
 
-/**
- * Facility overview margin. Tight — the fit is exact, so 1.02 keeps every
- * corner inside the frustum while the facility fills the drawing area.
- */
 export const OVERVIEW_MARGIN = 1.02;
 
 export function boundsCenter(b: Bounds): Vec3 {
@@ -54,12 +29,12 @@ export function boundsCenter(b: Bounds): Vec3 {
     };
 }
 
-/** Radius of the sphere enclosing the box (half its diagonal). */
+
 export function boundsRadius(b: Bounds): number {
     return 0.5 * Math.hypot(b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ);
 }
 
-/** Unit direction from the target toward the camera. */
+
 export function cameraDirection(elevationDeg: number, azimuthDeg: number): Vec3 {
     const rad = Math.PI / 180;
     const e = elevationDeg * rad;
@@ -67,16 +42,6 @@ export function cameraDirection(elevationDeg: number, azimuthDeg: number): Vec3 
     return { x: Math.cos(e) * Math.sin(a), y: Math.sin(e), z: Math.cos(e) * Math.cos(a) };
 }
 
-/**
- * A camera pose that frames `bounds` with a margin. `aspect` = width / height.
- *
- * The distance is computed from the bounds' 8 CORNERS projected into the camera
- * basis, so the box is fitted tightly — a bounding-SPHERE fit is far too loose
- * for a flat, wide facility (it backs off by the half-diagonal and leaves the
- * scene small in a void). Each corner constrains the distance by
- *   d >= (P-T)·dir + |offset| / tan(halfFov)
- * on both the horizontal and vertical axis; the maximum wins.
- */
 export function frameBounds(
     b: Bounds,
     opts: { fov?: number; aspect: number; margin?: number; elevationDeg?: number; azimuthDeg?: number },
@@ -107,10 +72,10 @@ export function frameBounds(
     let distance = 0;
     for (const p of corners) {
         const r = { x: p.x - center.x, y: p.y - center.y, z: p.z - center.z };
-        const along = dot(r, dir);          // component toward the camera
+        const along = dot(r, dir);          
         const h = Math.abs(dot(r, right));
         const v = Math.abs(dot(r, up));
-        // depth at this corner is (d - along); require |h| <= depth*tanX, |v| <= depth*tanY.
+
         distance = Math.max(distance, along + h / tanX, along + v / tanY);
     }
     distance = Math.max(0.001, distance) * margin;
@@ -135,7 +100,7 @@ function normalize(v: Vec3): Vec3 {
     return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
 
-/** The box a single room occupies, for zoom-to-room focus. */
+
 export function roomBounds(room: { x: number; z: number; w: number; d: number }, height = 2.2): Bounds {
     return {
         minX: room.x - room.w / 2, maxX: room.x + room.w / 2,
@@ -144,13 +109,13 @@ export function roomBounds(room: { x: number; z: number; w: number; d: number },
     };
 }
 
-/** Smooth-step easing for camera transitions (0 → 1). */
+
 export function ease(t: number): number {
     const c = Math.max(0, Math.min(1, t));
     return c * c * (3 - 2 * c);
 }
 
-/** Linear blend between two poses. */
+
 export function lerpPose(a: CameraPose, b: CameraPose, t: number): CameraPose {
     const k = ease(t);
     const mix = (p: number, q: number) => p + (q - p) * k;

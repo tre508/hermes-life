@@ -1,9 +1,6 @@
-/**
- * HERMESHA §2/§9 — navigation contract after the shell restructure
- * (HL-UI-PLAN-001 §4). The left drawer is retired: primary navigation is a
- * collapsed 44px vertical global rail that scrolls its overflow, so no
- * destination is hidden behind a toggle. Also keeps the honest attention deferral.
- */
+// Tests navigation: the drawer and scrim replaced by a collapsed vertical rail, and permission requests documented as deferred.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

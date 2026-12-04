@@ -1,63 +1,50 @@
-/* Hermes Life — Unified Workspace layout & composition.
- * Loaded AFTER style.css/town.css. Everything is scoped under #app so the historical
- * #shell / .ops-view / fixed aside rules in style.css never fight the new grid.
- * Palette mirrors the existing dark theme: bg #0B1E20/#102022, text #dceae7,
- * accent greens (#a9d2be/#87e7ba), borders #426574/#415a66. */
+/* App-wide unified layout: design tokens, navigation, workspaces and shared panel styling. */
 
-/* ── HL-UI-PLAN-001 §14 design tokens ──────────────────────────────────────
- * Single source of truth for the visual identity: a neutral navy/slate dark
- * operational workspace with a teal (Hermesha) accent. Surfaces migrate onto
- * these tokens; hard-coded hexes elsewhere are the legacy palette. */
 :root {
-    /* §14 design tokens — value set (teal accent, neutral surfaces) */
-    --hl-bg: #0B1419;         /* application background */
-    --hl-nav: #101C23;        /* navigation background */
-    --hl-surface: #111E25;    /* main workspace */
-    --hl-surface-2: #182831;  /* secondary / nav-adjacent surface */
-    --hl-elevated: #182831;   /* elevated surface */
-    --hl-hover: #1C3039;      /* hovered row */
-    --hl-selected: #203B42;   /* selected row */
-    --hl-border: #293D46;     /* structural border */
-    --hl-text: #E4EDF2;       /* primary text */
-    --hl-text-2: #A0B1BA;     /* secondary text */
-    --hl-text-3: #758B95;     /* muted text */
-    --hl-accent: #66CCB2;     /* Hermesha accent (teal) */
-    --hl-active: #60A5FA;     /* running */
-    --hl-success: #4ADE80;    /* successful */
-    --hl-warning: #FBBF24;    /* waiting / approval */
-    --hl-error: #F87171;      /* failed */
-    --hl-cancelled: #94A3B8;  /* cancelled */
+        --hl-bg: #0B1419;
+    --hl-nav: #101C23;
+    --hl-surface: #111E25;
+    --hl-surface-2: #182831;
+    --hl-elevated: #182831;
+    --hl-hover: #1C3039;
+    --hl-selected: #203B42;
+    --hl-border: #293D46;
+    --hl-text: #E4EDF2;
+    --hl-text-2: #A0B1BA;
+    --hl-text-3: #758B95;
+    --hl-accent: #66CCB2;
+    --hl-active: #60A5FA;
+    --hl-success: #4ADE80;
+    --hl-warning: #FBBF24;
+    --hl-error: #F87171;
+    --hl-cancelled: #94A3B8;
     --hl-font-ui: Inter, system-ui, sans-serif;
     --hl-font-mono: "JetBrains Mono", "Fira Code", monospace;
     --hl-radius: 6px;
     --hl-header-h: 52px;
     --hl-status-h: 28px;
-    /* §14 typography & density */
-    --hl-h1: 23px;            /* page heading */
-    --hl-h2: 15px;            /* section heading */
-    --hl-title: 14px;         /* record title */
-    --hl-body: 13px;          /* body text */
+        --hl-h1: 23px;
+    --hl-h2: 15px;
+    --hl-title: 14px;
+    --hl-body: 13px;
     --hl-body-lg: 14px;
-    --hl-meta: 12px;          /* secondary metadata */
-    --hl-btn-h: 34px;         /* button height */
-    --hl-badge-h: 22px;       /* status badge height */
-    /* Projects IDE tokens (spec: Projects Workspace UI Design §3) — neutral dark
-       IDE surfaces, Hermesha accent reserved for active states. Distinct set so
-       the IDE never inherits the dashboard teal surfaces. */
-    --hlp-bg: #181818;        /* IDE shell, sidebar, activity bar, tabs, bottom, status */
-    --hlp-editor: #1F1F1F;    /* editor + active tab */
-    --hlp-surface: #1B1B1B;   /* panes nested in the shell */
-    --hlp-hover: #2A2D2E;     /* interactive rows */
-    --hlp-selected: #303D40;  /* selected files */
-    --hlp-border: #2B2B2B;    /* structural separator */
-    --hlp-text: #CCCCCC;      /* primary text */
-    --hlp-text-2: #969696;    /* secondary text */
-    --hlp-muted: #707070;     /* disabled / inactive */
-    --hlp-accent: #65C4B5;    /* active states, sparing */
-    --hlp-mod: #D7BA7D;       /* git modified */
-    --hlp-added: #73C991;     /* git added */
-    --hlp-del: #F48771;       /* git deleted */
-    --hlp-radius: 4px;        /* menus / inputs / transient controls; 0 for structure */
+    --hl-meta: 12px;
+    --hl-btn-h: 34px;
+    --hl-badge-h: 22px;
+        --hlp-bg: #181818;
+    --hlp-editor: #1F1F1F;
+    --hlp-surface: #1B1B1B;
+    --hlp-hover: #2A2D2E;
+    --hlp-selected: #303D40;
+    --hlp-border: #2B2B2B;
+    --hlp-text: #CCCCCC;
+    --hlp-text-2: #969696;
+    --hlp-muted: #707070;
+    --hlp-accent: #65C4B5;
+    --hlp-mod: #D7BA7D;
+    --hlp-added: #73C991;
+    --hlp-del: #F48771;
+    --hlp-radius: 4px;
 }
 #app {
     display: grid;
@@ -69,43 +56,26 @@
     grid-template-rows: 40px minmax(0, 1fr) 24px;
     height: 100vh;
     height: 100dvh;
-    /* clip, not hidden: a hidden box can still be scrolled by focus, which pushed the
-       whole shell left and cut off the header and nav (2026-11-28). */
-    overflow: clip;
+        overflow: clip;
     color: var(--hl-text);
     background: var(--hl-bg);
     font-family: var(--hl-font-ui);
 }
 
-/* ---- region areas ---- */
 #app .topbar            { grid-area: header; min-width: 0; }
-/* The author .header-chat-btn display beats the hidden attribute (the same trap the
-   V2 audit caught on the workspace tabs) — keep hidden topbar buttons truly hidden. */
 #app .topbar button[hidden] { display: none !important; }
 #app #primary-nav       { grid-area: rail;   min-width: 0; min-height: 0; }
 #app #main-workspace    { grid-area: main;   min-width: 0; min-height: 0; overflow: auto; }
 #app #status-strip      { grid-area: status; min-width: 0; }
-/* style.css lays `main` out as the old 2-col dashboard grid; the unified shell stacks one
-   workspace at a time, so force block or every view is squeezed to a 320px-less column. */
 #app #main-workspace { display: block; }
 #app #contextual-panel  { grid-area: panel;  min-width: 0; min-height: 0; overflow-y: auto; }
-/* §1/§3: the inspector only occupies space when it has something to show.
-   context-inspector sets panel.hidden when no selection/summary — but the author
-   display:flex below beat the UA [hidden] rule, so the column stayed reserved
-   as an empty quarter-page strip. This guard makes the collapse real. */
 #app #contextual-panel[hidden] { display: none !important; }
 #app:has(#contextual-panel[hidden]) #inspector-grip { display: none; }
-/* An empty fixed-size track still reserves the strip — zero it with the panel. */
 #app:has(#contextual-panel[hidden]).layout-home,
 #app:has(#contextual-panel[hidden]).layout-workspace {
     grid-template-columns: 44px minmax(0, 1fr) 0;
 }
 
-/* ---- layout variants: width of the contextual panel, world size ---- */
-/* The top navigation row sits between the header and the workspace, so the
-   workspace has one column beside it: the inspector (HL-UI-PLAN-001 §4.1).
-   Inspector: var(--inspector-w, 348px) within the 320–380 band (JS-clamped),
-   collapsible to 0. */
 #app.layout-home,
 #app.layout-workspace {
     grid-template-columns: 44px minmax(0, 1fr) var(--inspector-w, 348px);
@@ -118,7 +88,6 @@
     grid-template-columns: 44px minmax(0, 1fr) 0;
 }
 
-/* Override the historical fixed height / grid-column on <aside> and the old #shell sizing. */
 #app #contextual-panel {
     height: auto;
     max-height: none;
@@ -132,7 +101,6 @@
     scrollbar-color: #426574 #10232c;
 }
 
-/* ---- header ---- */
 #app .topbar {
     display: flex;
     align-items: center;
@@ -173,12 +141,9 @@
     color: #b9d2ce;
     padding: 4px 12px;
     cursor: pointer;
-    /* The top bar is a flex row and squeezes this to its min-content width,
-       which wrapped "Chat ✦" onto two lines and made the button 51x50px. */
-    white-space: nowrap;
+        white-space: nowrap;
     flex: 0 0 auto;
 }
-/* "You are here" — without it the button looks dead on the page it points to. */
 #app .header-chat-btn[aria-current="page"] {
     background: #1d4a52;
     border-color: #6fae95;
@@ -186,11 +151,6 @@
 }
 #app .header-chat-btn:hover { border-color: #3d6b5e; color: #dceae7; }
 
-/* ---- top navigation row (HL-UI-PLAN-001 §4.1) ----
-   Primary navigation is one horizontal row under the header. Chat and Projects
-   share a segmented group (peers, not nested). The eight rooms fold into a menu
-   so the row stays compact. Narrow screens scroll the row; nothing hides behind
-   a drawer. */
 #app #primary-nav {
     display: flex;
     align-items: center;
@@ -273,11 +233,6 @@
 }
 #app #primary-nav .hc-rooms-list button { width: 100%; text-align: left; }
 
-/* ---- workspaces ----
-   `min-height: 100%` makes a hidden view stay tall in flex/grid parents;
-   the override below keeps visually-hidden workspaces from inflating the
-   grid row (acceptance criterion 18: no implicit scrollbars, no empty
-   regions in hidden sections). */
 #app .workspace-view {
     min-height: 100%;
     padding: 16px 20px;
@@ -285,10 +240,6 @@
 }
 #app .workspace-view[hidden] { display: none !important; }
 
-/* Workspace heading — every primary destination opens with one bar so the
-   user knows where they are without guessing from the world alone (§14,
-   unification-audit). It carries the destination name, a one-line secondary
-   description, and a right-aligned area for transient context actions. */
 #app .workspace-heading {
     display: flex;
     align-items: baseline;
@@ -319,9 +270,6 @@
     color: #7f9aa0;
 }
 
-/* Home world: fill the available region without leaving empty dashboard
-   space beneath it (P0 audit §4). `#game` fills the flex area; the renderer
-   computes its own camera frustum from the actual container size. */
 #app .home-status-strip { margin-bottom: 0; flex: 0 0 auto; }
 #app .home-world {
     flex: 1 1 auto;
@@ -333,8 +281,7 @@
 }
 #app .home-world > .world-wrap { margin: 0; }
 #app .home-world #game {
-    /* Fill the flex column; renderer adapts to any aspect ratio. */
-    flex: 1 1 auto;
+        flex: 1 1 auto;
     width: 100%;
     min-height: 0;
     display: flex;
@@ -343,10 +290,6 @@
     overflow: hidden;
     box-sizing: border-box;
 }
-/* Legacy `style.css` declared `#game canvas { width:auto!important; height:auto!important }`.
-   `!important` wins regardless of specificity, so the new fill rules must carry
-   their own `!important` to actually take effect on the unified shell. The UI-VIS-003
-   flush-look already strips the metal border and shadow — keep that. */
 #app .home-world #game canvas {
     width: 100% !important;
     height: 100% !important;
@@ -357,10 +300,6 @@
 }
 #app .world-wrap .hint { color: #a9c6c3; font-size: 11px; margin-top: 8px; }
 
-/* Recent activity / current operation strip: lives below the world and
-   absorbs the previously empty main column. The strip renders a compact
-   preview of the most recent backend events and an explicit empty state
-   when there is nothing to show. */
 #app .home-recent-strip {
     flex: 0 0 auto;
     display: grid;
@@ -429,11 +368,6 @@
     #app .home-recent-strip .hrs-current { padding-left: 0; border-left: 0; border-top: 1px solid #224346; padding-top: 8px; }
 }
 
-/* ---- Home contextual blocks (persona + new task + current work) ----
-   The persona block is intentionally compact: the long foundation prose is
-   hidden behind a disclosure so the operational blocks below it (new task,
-   current work) remain above the fold on a normal desktop viewport (P1
-   audit §7). */
 @media (max-width: 1080px) {
     #app.layout-home,
     #app.layout-workspace { grid-template-columns: minmax(0, 1fr) 0; }
@@ -446,8 +380,6 @@
 #app .home-new-task form { display: flex; flex-direction: column; gap: 8px; }
 #app .home-current-work .home-open-work { margin-top: 6px; }
 
-/* Compact persona: small avatar + name + mood on one line; persona counts
-   on a second line; long prose tucked behind a details disclosure. */
 #app #persona-card {
     padding: 11px 12px 12px;
 }
@@ -486,10 +418,6 @@
 }
 #app #persona-card details.persona-profile-detail .persona-profile p { margin: 6px 0; }
 
-/* ---- Work workspace shell (redesign §2/§3) ----------------------------
-   One vertical, grouped sidebar (200–220px) beside one edge-to-edge main
-   column: workspace header (56–64px) / shared toolbar (40–44px) / outlet.
-   The workspace itself is the container — no enclosing dashboard boxes. */
 #app #workspace-work {
     display: grid;
     grid-template-columns: 210px minmax(0, 1fr);
@@ -498,7 +426,6 @@
     overflow: hidden;
 }
 
-/* -- vertical Work navigation (§2) -- */
 #app #work-sidebar {
     display: flex;
     flex-direction: column;
@@ -506,10 +433,7 @@
     min-height: 0;
     height: auto;
     max-height: none;
-    /* style.css's prototype bare-aside rule pins asides to grid-column:2 /
-       row:2 with a 520px floor and its own card chrome — override every
-       property it touches, or the sidebar lands in the wrong grid cell. */
-    grid-column: 1;
+        grid-column: 1;
     grid-row: 1;
     grid-column-end: 2;
     grid-row-end: 2;
@@ -577,7 +501,6 @@
 }
 #app #work-sidebar-foot:hover { color: #A0B1BA; }
 
-/* -- main column: header / toolbar / outlet (§3) -- */
 #app #work-main {
     display: flex;
     flex-direction: column;
@@ -611,9 +534,6 @@
     padding: 20px;
 }
 
-/* §15: ONE workspace heading per page — the sidebar and the workspace
-   header carry the title; inner panels never repeat it. Section headings
-   (h3/h4) inside the panels are unaffected. */
 #app #workview-discoveries #hl413r h2,
 #app #workview-discoveries #hl413r h2 ~ p,
 #app #workview-goals h2,
@@ -622,17 +542,13 @@
 #app #workview-reviews h2,
 #app #workview-builds details.fold,
 #app #workview-plans > section > p.hint { display: none; }
-/* NOTE: the .work-grid layout lives in the #workview-tasks section below
-   (UUX-004F: one canonical definition, per-panel scroll scoping). */
 
-/* -- task list -- */
 #app #task-list { display: flex; flex-direction: column; gap: 8px; }
-/* §8: execution-records table — Task | Project | Origin | State | Updated */
 #app #workview-tasks .task-record-row{display:grid;grid-template-columns:minmax(0,1fr) 130px 90px 110px 90px;align-items:center;gap:10px;min-height:44px;padding:4px 6px;border-bottom:1px solid var(--hl-border);box-sizing:border-box}
 #app #workview-tasks .task-record-row-clickable{cursor:pointer}
 #app #workview-tasks .task-record-row:hover{background:var(--hl-hover)}
 #app #workview-tasks .task-record-row-selected{background:var(--hl-selected);box-shadow:inset 2px 0 0 var(--hl-accent)}
-#app #workview-tasks .task-record-title{color:var(--hl-text);font-size:14px;font-weight:500; /* §14: record title 14px medium */overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app #workview-tasks .task-record-title{color:var(--hl-text);font-size:14px;font-weight:500; overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #app #workview-tasks .task-record-cell{color:#A0B1BA;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #app #workview-tasks .task-record-state{font-size:12px}
 #app #workview-tasks .task-record-state-running{color:#60A5FA}
@@ -641,7 +557,6 @@
 #app #workview-tasks .task-record-state-cancelled{color:#94A3B8}
 #app #workview-tasks .task-record-state-failed{color:#F87171}
 #app #workview-tasks .task-filter-select{width:auto;min-width:120px;max-width:180px;padding:5px 8px;font-size:12px;color:#e2f1f2;background:#101c23;border:1px solid #293d46;border-radius:6px}
-/* §8 detail: execution inspection — timeline, result, technical details */
 #app #workview-tasks .task-detail-section-h{margin:6px 0 2px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#8FB6C2}
 #app #workview-tasks .task-detail-result{margin:0;font-size:13px;line-height:1.55;color:#E4EDF2;white-space:pre-wrap;overflow-wrap:anywhere}
 #app #workview-tasks .task-timeline{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -689,7 +604,6 @@
 #app .task-entry .task-state.failed, #app .task-entry .task-state.cancelled { background: #522b2a; color: #f2b7b1; }
 #app .task-entry.task-selected { border-color: #2f6f57; box-shadow: 0 0 0 1px #2f6f57; }
 
-/* ---- unified task detail / lifecycle ---- */
 #app #task-detail-container { padding-top: 4px; }
 #app .task-detail-shell { display: flex; flex-direction: column; gap: 12px; }
 #app .task-detail-head {
@@ -705,7 +619,6 @@
 #app .task-detail-head h3 { margin: 0; color: #eef6f0; font-size: 15px; }
 #app .task-detail-head .task-detail-meta { color: #7f9aa0; font-size: 12px; margin-top: 6px; }
 
-/* Lifecycle progress strip: Invest → Plan → Build → Test → Review → Complete */
 #app .lifecycle {
     display: flex;
     align-items: stretch;
@@ -758,11 +671,6 @@
     display: inline-block;
 }
 
-/* =====================================================================
- * Work workspace subview panels
- * Only one .workview-panel is visible at a time; switching is via
- * setWorkView() in work-workspace.ts (no scrollIntoView for nav).
- * ===================================================================== */
 #app #workview-outlet {
     min-height: 0;
 }
@@ -779,11 +687,6 @@
     display: flex;
 }
 
-/* Scaffolding for the Work shell (heading / subnav / outlet flex) lives in
-   the single §2/§3 shell block near the top of this file. */
-
-/* Global Work panels (Overview / Discoveries / Goals / Plans / Builds /
-   Reviews / Results) scroll their own content as a single column of cards. */
 #app #workview-overview:not([hidden]),
 #app #workview-discoveries:not([hidden]),
 #app #workview-goals:not([hidden]),
@@ -796,10 +699,6 @@
     padding-right: 2px;
 }
 
-/* ---- Tasks: three-column workbench with independent scrolling ----
-   The task list, the thread, and the context column each scroll by
-   themselves. The composer sits at the bottom of the center column and
-   never scrolls away, so a half-typed reply stays usable. */
 #app #workview-tasks:not([hidden]) {
     overflow: hidden;
 }
@@ -817,14 +716,12 @@
     min-width: 0;
     min-height: 0;
 }
-/* Task list: independently navigable — its own scroll, never drags the page. */
 #app #workview-tasks .work-list {
     overflow-y: auto;
     scrollbar-color: #426574 #10232c;
     padding-right: 2px;
 }
 #app .work-list h2 { margin-top: 0; }
-/* Center: shell fills the column; thread scrolls, composer stays pinned. */
 #app #workview-tasks .work-center {
     overflow: hidden;
 }
@@ -844,8 +741,6 @@
 #app .task-composer-host {
     flex: 0 0 auto;
 }
-/* HL-CONV-001: chat hand-off bar — replaces the duplicate Task Board
- * composer. Replies go through Hermes Chat on the same thread. */
 #app .task-chat-handoff {
     display: flex;
     align-items: center;
@@ -887,21 +782,12 @@
     cursor: pointer;
     margin-left: 8px;
 }
-/* Context column: own scroll so approval cards stay reachable without
-   crushing the task content. */
 #app #workview-tasks .work-context {
     overflow-y: auto;
     scrollbar-color: #426574 #10232c;
     padding-right: 2px;
 }
 
-/* ---- Tasks responsive breakpoints ----
-   1920×1080 / 1600×900: three columns.
-   ≤1500px (1366×768): list + detail; the context column moves BELOW the
-   detail as a capped, independently scrolling strip so approval controls
-   remain accessible instead of being hidden.
-   ≤1100px (narrow / mobile): single column stacked; the panel itself
-   scrolls, the thread is capped so the composer stays reachable. */
 @media (max-width: 1500px) {
     #app #workview-tasks .work-grid {
         grid-template-columns: minmax(220px, 4fr) minmax(0, 10fr);
@@ -941,7 +827,6 @@
     }
 }
 
-/* Discover, Goals, Planning, Build views: single-column stacked sections */
 #app #workview-discover,
 #app #workview-goals,
 #app #workview-planning,
@@ -1003,7 +888,6 @@
     border-color: #3d6b5e;
 }
 
-/* Fold styling for Build view (kept from legacy) */
 #app #workview-build details.fold {
     border: 1px solid #224346;
     border-radius: 10px;
@@ -1028,10 +912,6 @@
     content: "▾ ";
 }
 
-/* Work subnav active state already styled in unified-layout.css */
-/* .work-subnav button.active { background: #1b3542; border-color: #2f6f57; color: #eef6f0; } */
-
-/* Workspace heading for Work (§3: one title bar, 60px, no uppercase) */
 #app #workspace-work .workspace-heading h2 {
     color: var(--hl-text);
     font-size: var(--hl-h1);
@@ -1065,31 +945,11 @@
 }
 #app .activity-entry button.ae-expand:hover { color: #CFF3F7; }
 
-/* =====================================================================
- * Conversation thread + composer + actionable CTAs (Work workspace)
- * The unified work task list shows conversation_id short codes so a
- * user can see, at a glance, which tasks share a thread.
- *
- * The conversation thread itself is the new centerpiece: persistent,
- * chronological, with the composer always rendered below so a half-typed
- * reply survives navigation. Actionable next-action buttons belt the
- * top of the thread and dispatch the existing event bus rather than a
- * silent no-op.
- * ===================================================================== */
-
-/* Smaller "conv short codes" in the task list. */
 #app .task-entry .task-meta { color: #7f9aa0; font-size: 11px; }
 
-/* The 3-column Tasks layout is defined once in the #workview-tasks section
-   (UUX-004F removed the duplicate .work-grid declarations). */
 #app .work-list { min-width: 0; }
 #app .work-list h2 small { color: #7f9aa0; font-weight: 500; }
 
-/* =====================================================================
- * Tool activity groups (UI-VIS-007 §8)
- * Conversation thread renders collapsed tool categories at the top
- * (n operations); expanding shows each individual call.
- * ===================================================================== */
 #app .conv-thread__tools {
     display: flex;
     flex-direction: column;
@@ -1194,7 +1054,6 @@
 }
 #app .tool-group__empty { color: #8cafb7; padding: 6px 4px; margin: 0; }
 
-/* Wire-up for cross-view sync helper button next to the conversation header. */
 #app .conv-thread__sync {
     display: flex;
     flex-wrap: wrap;
@@ -1225,7 +1084,6 @@
 }
 #app .work-center__empty .hint { color: #8cafb7; }
 
-/* Contextual right-column panel (P1 contextual task details) */
 #app .work-context {
     min-width: 0;
     display: flex;
@@ -1250,8 +1108,6 @@
 #app .ctx-card .kv { padding: 2px 0; font-size: 11.5px; }
 #app .ctx-card .kv strong { color: #a8e7d5; }
 #app .ctx-card .ctx-card__hint { color: #7f9aa0; font-size: 11px; }
-/* Spec §10: the five operational questions — uniform labeled lines shared by
-   every selection card (see five-questions.ts). */
 #app .fq-line { margin: 3px 0; font-size: 11.5px; color: #dcefe9; overflow-wrap: anywhere; }
 #app .fq-line strong { color: #8fb8b5; font-weight: 600; }
 #app .town-card .fq-line, #app #ctx-inspector-body .fq-line { font-size: 12px; }
@@ -1271,7 +1127,6 @@
     word-break: break-word;
 }
 
-/* Inline approval card (P1 approval workflow integration) */
 #app .approval-card {
     border: 1px solid #2b5262;
     border-radius: 10px;
@@ -1335,9 +1190,6 @@
 #app .approval-card__btn--changes:hover { background: #3a3520; }
 #app .approval-card__btn[disabled] { opacity: 0.55; cursor: not-allowed; }
 
-/* Composer state machine variants (P1 unified composer adapts). The
-   data-mode is set by work-workspace.ts so the same composer shifts
-   variant per task state. */
 #app .task-composer[data-mode="new"]      { border-color: #2b5262; }
 #app .task-composer[data-mode="followup"]  { border-color: #2f6f57; }
 #app .task-composer[data-mode="approval"]  { border-color: #6a5e22; background: #1a1814; }
@@ -1454,7 +1306,6 @@
     font-size: 12px;
 }
 
-/* ----- Persistent composer ----- */
 #app .task-composer-host { padding: 8px 4px 12px; }
 #app .task-composer {
     border: 1px solid #2b4856;
@@ -1510,8 +1361,6 @@
     justify-content: space-between;
     gap: 8px;
 }
-/* convo-redesign.md §6: the composer's secondary "Open in Chat →" escape hatch
-   sits beside Send, so the full panel (files, workspace) stays reachable. */
 #app .task-composer__actions {
     display: flex;
     align-items: center;
@@ -1536,7 +1385,6 @@
 #app .task-composer__submit:hover:not([disabled]) { background: #245458; border-color: #4dac82; }
 #app .task-composer__submit[disabled] { opacity: 0.55; cursor: not-allowed; }
 
-/* ----- Actionable next-action panel ----- */
 #app .task-actions {
     display: flex;
     flex-wrap: wrap;
@@ -1578,11 +1426,6 @@
 }
 #app .task-action--secondary:hover { background: #172a32; }
 
-
-/* Scroll containment for the Work shell lives in the single §2/§3 shell
-   block near the top of this file (the outlet owns the page scroll). */
-
-/* ===== HL-AUTO-001 Phase 6: Projects portfolio ===== */
 .portfolio-card { border: 1px solid var(--border, #333); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
 .portfolio-card__title { margin: 0 0 .2rem; font-size: 1rem; }
 .portfolio-controls { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .4rem; }
@@ -1593,7 +1436,6 @@
 .portfolio-proposal { border: 1px dashed var(--border, #555); border-radius: 6px; padding: .5rem .7rem; margin: .4rem 0; }
 #portfolio-detail { margin-top: .6rem; }
 
-/* ===== §4 Overview dashboard (redesign) ===== */
 #app .overview-metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(120px, 1fr));
@@ -1617,7 +1459,6 @@
 #app .ov-metric span { font-size: 11px; color: #758B95; }
 #app #workview-overview .outcome-link { cursor: pointer; }
 #app #workview-overview .outcome-link:hover { color: #CFF3F7; }
-/* Compact refresh control (§15: no full-width refresh slabs). */
 #app #workview-overview #portfolio-refresh {
     width: auto;
     align-self: flex-start;
@@ -1635,7 +1476,6 @@
 @media (max-width: 1100px) {
     #app .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* ===== HL-WORK-001 M2: registered projects ===== */
 #registered-projects { margin-bottom: 1rem; }
 #registered-projects h3 { margin: .2rem 0 .3rem; }
 #registered-list .registered-card .portfolio-controls { align-items: center; }
@@ -1651,27 +1491,13 @@
 #registered-form label { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
 #registered-error { color: #f66; margin: 0; font-size: .85rem; }
 
-/* ===== P1 IDE workspace: the primary application layout ===== */
-/* Chat audit §8: the floating assistant is RETIRED. #hermes-chat-root mounts
-   into #chat-focus-host at module load and never moves, so these rules describe
-   the only presentation there is. No launcher, no Close, no Expand, no
-   reparenting — the workspace's own hidden state governs visibility, which is
-   what makes the dead-end failure mode (panel closed, launcher gone, page
-   blank) structurally impossible. */
 #workspace-conversations { display: flex; flex-direction: column; overflow: hidden; }
 #app #workspace-conversations {
-    /* Chat scroll fix: a content-sized view makes #main-workspace the scroll
-       container, so the conversation scrolls the page instead of itself.
-       height:100% (the main row is minmax(0,1fr), so it is definite) pins this
-       view to the row and lets #hc-messages own the overflow again. */
-    height: 100%;
+        height: 100%;
     max-height: 100%;
     overflow: hidden;
     padding: 0;
 }
-/* Chat and Projects are two EQUAL top-level workspaces (user brief
-   hermashauigoalexplained.md §2/§3): separate workspace sections, neither nested
-   inside the other. Chat fills its own workspace entirely. */
 #workspace-conversations > #chat-focus-host {
     position: relative;
     flex: 1 1 auto;
@@ -1681,11 +1507,7 @@
     align-items: stretch;
     justify-content: center;
 }
-/* [hidden] loses to ANY author display rule, so a toggled region needs its own
-   guard — the chat host carries display:flex above. */
 #workspace-conversations > #chat-focus-host[hidden] { display: none !important; }
-/* Projects: the IDE fills the whole main stage beneath the shared navigation —
-   no enclosing Conversations container, no heading, no outer padding (§4/§6/§10). */
 #app #workspace-projects {
     display: flex;
     flex-direction: column;
@@ -1701,37 +1523,22 @@
     display: flex;
 }
 #workspace-projects > #project-focus-host[hidden] { display: none !important; }
-/* The root is an ordinary flow child of the flex host now, not a fixed-position
-   widget: `flex: 1 1 auto` + `min-height: 0` gives the panel a definite height
-   in both engines. The old percentage-height-against-a-stretched-flex-item bug
-   that forced absolute positioning is gone with the floating presentation. */
 #hermes-chat-root.in-focus-host {
     position: relative;
     inset: auto;
     margin: 0;
     transform: none;
     width: 100%;
-    /* the root must be a flex COLUMN for the panel's flex:1 1 auto to fill it;
-       as a plain block the panel would fall back to content height */
-    display: flex;
+        display: flex;
     flex-direction: column;
-    /* Chat audit §1: the Conversations page IS the workspace — do not cap the
-       whole surface to a floating-window width. Prose keeps a reading measure
-       via .hc-body (chat-clarity.css); code, diffs and tables may exceed it. */
-    max-width: none;
+        max-width: none;
     height: auto;
     z-index: auto;
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
 }
-/* Chat audit §37: the working-context bar repeated what the composer now names
-   ("Workspace: General chat" twice). In the full-page workspace the composer
-   owns that information, so the bar is not shown — its controls stay live for
-   the composer chips to delegate to. */
 #hermes-chat-root.in-focus-host #hc-project-workspace { display: none; }
-/* Chat audit §2/§4: one compact bar naming the thread, the assistant and the
-   model — not four stacked headers. */
 #hermes-chat-root.in-focus-host .hc-head { padding: 7px 16px; gap: 10px; }
 #hermes-chat-root.in-focus-host .hc-logo { width: 28px; height: 28px; font-size: 18px; border-radius: 8px; }
 #hermes-chat-root.in-focus-host .hc-brand { gap: 8px; }
@@ -1750,14 +1557,9 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
-    /* Chat audit §6: three regions side by side — history | conversation |
-       (optional) file inspector. The panel is a flex ROW; the main column and
-       any open side panel are its items. */
-    display: flex;
+        display: flex;
     flex-direction: row;
-    /* explicit: `normal` resolves to stretch for flex, but the column heights
-       are load-bearing here (a short history column reads as a clipped one). */
-    align-items: stretch;
+        align-items: stretch;
 }
 #hermes-chat-root.in-focus-host .hc-main {
     flex: 1 1 auto;
@@ -1766,9 +1568,8 @@
     display: flex;
     flex-direction: column;
 }
-/* ===== Chat audit §6: conversation history as a real column ===== */
 #hc-thread-sidebar {
-    flex: 0 0 280px; /* V2 audit #10: a real 280px rail, fixed */
+    flex: 0 0 280px;
     min-width: 0;
     min-height: 0;
     display: flex;
@@ -1799,10 +1600,6 @@
 }
 #hc-thread-filter:focus { border-color: #9ce5c7; box-shadow: 0 0 0 2px #9ce5c722; }
 #hc-thread-filter::placeholder { color: #8fb0b8; }
-/* Scoped as a descendant so it outranks hermes-chat.css's bare `#hc-threads`
-   rule: that file is injected by the TS module at RUNTIME, i.e. AFTER the
-   <link> tags in index.html, so at equal specificity it always wins and its
-   `max-height:195px` would clip the list mid-item. */
 #hc-thread-sidebar #hc-threads {
     flex: 1 1 auto;
     max-height: none;
@@ -1820,7 +1617,6 @@
     margin: 10px 4px 4px;
     font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #7f9aa0;
 }
-/* V2 audit #10: two-line rows — the title, then a date·time meta line. */
 .hc-thread-item {
     width: 100%; display: flex; flex-direction: column; gap: 2px;
     text-align: left; padding: 8px 10px; border: 0; border-radius: 8px;
@@ -1828,18 +1624,8 @@
 }
 .hc-thread-item:hover { background: #1b3b46; }
 .hc-thread-item[aria-current="true"] { background: #1d4a52; color: #eafff6; box-shadow: inset 2px 0 0 #9ce5c7; }
-/* Audit #13: ✦ marks the OPEN thread — the only star in the rail, no badges. */
 .hc-thread-item[aria-current="true"] .hc-thread-name::before { content: '✦ '; color: #9ce5c7; }
-/* Delete lives on the row that is being pointed at or tabbed into — never on
-   every row at once. A destructive control should not be the thing a glance
-   lands on, and it must still be reachable by keyboard. */
-/* The `#hc-threads` prefix is load-bearing: hermes-chat.css ships
-   `#hc-threads button { width: 100% }`, and an ID selector beats these classes,
-   so an unprefixed `.hc-thread-del` was stretched to the full row and pushed
-   out of the rail (the sidebar grew a horizontal scrollbar). */
 #hc-threads .hc-thread-row { display: flex; align-items: stretch; gap: 2px; border-radius: 8px; }
-/* The label yields space instead of claiming it: the row keeps its two-line
-   layout, the title still ellipsises, and the delete control stays inside. */
 #hc-threads .hc-thread-row .hc-thread-item { flex: 1 1 auto; width: auto; min-width: 0; }
 #hc-threads .hc-thread-del {
     flex: 0 0 auto; width: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent;
@@ -1854,13 +1640,10 @@
 .hc-thread-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hc-thread-when { font-size: 10.5px; color: #86a6ac; font-variant-numeric: tabular-nums; }
 .hc-thread-empty { margin: 12px 6px; color: #86a6ac; font-size: 12px; line-height: 1.6; }
-/* File inspector (HL-CHAT-006) is the right-hand column of the same row. */
 @media (max-width: 1100px) {
     #hc-thread-sidebar { flex-basis: 240px; }
     #hc415-file-sidebar { flex-basis: 260px; }
 }
-/* Below this width the columns stack: history becomes a scrolling strip above
-   the conversation, so history stays reachable without a toggle to discover. */
 @media (max-width: 820px) {
     #hermes-chat-root.in-focus-host #hc-panel { flex-direction: column; }
     #hc-thread-sidebar { flex: 0 0 auto; border-right: 0; border-bottom: 1px solid #315d63; }
@@ -1868,13 +1651,9 @@
     .hc-thread-group, .hc-thread-empty { display: none; }
     #hc-threads .hc-thread-item { width: auto; }
     #hc-threads .hc-thread-row { flex: 0 0 auto; }
-    /* No hover to reveal it on touch — the control stays visible in the strip. */
-    #hc-threads .hc-thread-del { opacity: 1; }
+        #hc-threads .hc-thread-del { opacity: 1; }
 }
-/* The file inspector is the right-hand column of the panel's flex row; its
-   visibility is just its own `hidden` attribute (workspace-panels.css). */
 
-/* ===== P1: status bar (bottom, spec §13 — one compact flat 24px bar) ===== */
 #app #status-strip {
     display: flex;
     align-items: center;
@@ -1910,12 +1689,8 @@
 #app #status-strip #global-status #connection-status[data-state="live"] { color: var(--hlp-accent); }
 #app #status-strip #global-status #connection-status[data-state="connecting"] { color: var(--hlp-muted); }
 #app #status-strip #global-status #connection-status[data-state="offline"] { color: var(--hlp-del); }
-/* The World's operational status folds into the overflow menu (spec §13 —
-   diagnostics and operational controls do not clutter the 24px bar). */
 #app #status-strip #status-world { display: block; min-width: 0; }
 #app #status-strip #status-world:empty { display: none; }
-/* The IDE workspace row is reparented into this single bar (spec phase 2 §9);
-   it flexes across the middle so its right group reaches the bar's right edge. */
 #app #status-strip #status-ide-slot { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; }
 #app #status-strip #status-ide-slot:empty { display: none; }
 #app #status-running-count[data-state="none"] { color: var(--hlp-text-2); }
@@ -1935,8 +1710,6 @@
     border-radius: var(--hlp-radius);
 }
 #app #status-strip .status-icon-btn:hover { background: var(--hlp-hover); color: var(--hlp-text); }
-/* Overflow menu: fixed above the bar's right edge; contains the town HUD and
-   the status actions as flat rows. */
 #app .status-overflow-menu {
     position: fixed;
     bottom: 28px;
@@ -1973,7 +1746,6 @@
     white-space: nowrap;
 }
 #app .status-overflow-menu button:hover { background: var(--hlp-hover); }
-/* The town HUD (Roles/Bubbles/Motion + readouts) renders as menu rows here. */
 #app .status-overflow-menu .town-hud {
     display: flex;
     flex-direction: column;
@@ -2008,10 +1780,6 @@
 #app #status-open-activity:hover,
 #app #status-overflow-menu #hc-sync:hover { background: var(--hlp-hover); }
 
-/* ===== P1: resizable + collapsible inspector ===== */
-/* The drag grip and the collapse tab are fixed to the viewport so they stay
-   reachable while the inspector content scrolls. The panel column width is
-   driven by --inspector-w (set and clamped by main.v2). */
 #app #inspector-grip {
     position: fixed;
     top: 40px;
@@ -2055,7 +1823,6 @@
 }
 #app #ctx-collapse:hover { background: var(--hlp-hover); color: var(--hlp-text); }
 #app.layout-focus #ctx-collapse { display: none; }
-/* Collapsed: the panel column is 0 — the tab becomes the reopen control. */
 #app.inspector-collapsed #ctx-collapse {
     right: 4px;
     top: 44px;
@@ -2063,7 +1830,6 @@
     color: var(--hlp-accent);
 }
 
-/* ===== P1: inspector overlays content at 1024–1439px (hermesha-unified-ui-spec.md §2) ===== */
 @media (max-width: 1439px) {
     #app.layout-home,
     #app.layout-workspace {
@@ -2079,13 +1845,10 @@
         box-shadow: -14px 0 34px #000a;
         z-index: 60;
     }
-    /* Overlaid panel has no drag grip (fixed grip position is meaningless
-       once the panel floats); collapse/expand still works. */
-    #app #inspector-grip { display: none; }
+        #app #inspector-grip { display: none; }
     #app.inspector-collapsed #contextual-panel { display: none; }
 }
 
-/* ===== P3: Attention Center ===== */
 #app #attention-badge {
     min-width: 18px;
     height: 18px;
@@ -2129,7 +1892,6 @@
 #app .attention-empty, #app .attention-error { color: #8cafb7; font-size: 12px; }
 #app .attention-error { color: #f2a6a0; }
 
-/* ===== P4: vault memory block (Knowledge Deck) ===== */
 #app .knowledge-vault { margin-top: 18px; border-top: 1px solid #1c3a47; padding-top: 12px; }
 #app .knowledge-vault-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 #app .knowledge-vault-head h3 { font-size: 14px; margin: 0; }
@@ -2141,7 +1903,6 @@
 #app #vault-results { margin-top: 8px; max-height: 420px; overflow-y: auto; }
 #app .vault-note-title { margin: 8px 0 4px; font-size: 14px; }
 
-/* ===== P5: Research workspace ===== */
 #app .research-session {
     display: flex;
     gap: 8px;
@@ -2253,7 +2014,6 @@
 }
 #app .research-empty { color: #8cafb7; font-size: 12px; }
 
-/* ===== P4: note graph ===== */
 #app .vault-graph-btn {
     margin-top: 10px;
     padding: 5px 12px;
@@ -2285,10 +2045,6 @@
     font-size: 10.5px;
 }
 
-/* ===== Conversation: the in-workspace presentation =====
-   The floating presentation's positioning rules lived in a stylesheet that is
-   now deleted (chat audit §8); the in-host presentation resets hermes-chat.css's
-   fixed right/bottom offsets below. */
 #hermes-chat-root.in-focus-host {
     right: auto;
     bottom: auto;
@@ -2297,7 +2053,6 @@
 }
 #hermes-chat-root.in-focus-host #hc-panel { right: auto; bottom: auto; left: auto; transform: none; }
 
-/* ===== Global search (HERMESHA §2/§3/§5): one aggregate field in the top bar ===== */
 #app .hc-search { position: relative; flex: 0 1 320px; min-width: 160px; max-width: 380px; }
 #app #global-search-input {
     width: 100%; box-sizing: border-box; padding: 7px 12px; border-radius: 8px;
@@ -2327,7 +2082,6 @@
 .global-search-empty, .global-search-degraded { margin: 8px; font-size: 12px; color: #8aa2a8; }
 .global-search-degraded { color: #d8a657; }
 
-/* ===== Director identity (HERMESHA §7) ===== */
 .director-identity { margin-top: 12px; }
 .director-identity .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
 .director-identity .kv strong { text-align: right; color: #dceceb; }
@@ -2338,14 +2092,12 @@
 }
 .director-actions button:hover { border-color: #7ab0a3; background: #153033; }
 
-/* Inspector room card: the room's own workspace action (hermesha-unified-ui-spec.md §3). */
 #ctx-inspector-body .ctx-open-workspace {
     margin-top: 8px; padding: 7px 10px; border-radius: 8px; cursor: pointer;
     border: 1px solid #7ab0a3; background: #17302c; color: #dceceb; font: inherit; font-size: 12.5px;
 }
 #ctx-inspector-body .ctx-open-workspace:hover { background: #1d3d38; }
 
-/* ===== World composer (HERMESHA §5/§6): conversation inside the World ===== */
 .world-composer {
     display: flex; align-items: center; gap: 8px; margin-top: 10px;
     padding: 8px 10px; border: 1px solid #1c3a47; border-radius: 10px; background: #0E1E20;
@@ -2368,8 +2120,6 @@
     .world-composer input { flex-basis: 100%; }
 }
 
-/* §2 responsive: below 1100px the Work sidebar becomes a horizontal wrap
-   row above the main column, so Tasks' stacked columns keep their width. */
 @media (max-width: 1100px) {
     #app #workspace-work {
         grid-template-columns: 1fr;

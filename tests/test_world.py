@@ -1,3 +1,4 @@
+# Tests the persistent world projection: persistence and event-to-world syncing.
 from hermes_life.store import Store
 from hermes_life.schema import migrate, recover_interrupted
 from hermes_life.world import sync_world
@@ -12,7 +13,7 @@ def test_world_is_persistent(tmp_path):
     assert sync_world(store)['room']=='workshop'
     fresh=Store(location)
     recover_interrupted(fresh.connection)
-    assert sync_world(fresh)['room']=='rest'  # recovered idle agent
+    assert sync_world(fresh)['room']=='rest'
     assert fresh.world()['last_sequence']==2
 
 def test_event_to_world_projection(tmp_path):

@@ -25,7 +25,6 @@ class Reflection:
         self.store = store
 
     def record(self, prompt, outcome, kinds=(), error=None):
-        # Store short task terms, tool type counts and verified execution outcome; never tool outputs.
         category = categorize(prompt, kinds)
         status = 'failed' if error or (isinstance(outcome, dict) and outcome.get('error')) else 'completed'
         observations = Counter(kinds)
@@ -33,7 +32,6 @@ class Reflection:
         evidence = {'category':category, 'status':status, 'terms':term_set,
                     'event_counts':dict(observations.most_common(12)),
                     'error_kind':type(error).__name__ if error else None}
-        # The lessons are cautious process recommendations, not conjectures about root causes.
         lesson = (f'For {category} work, confirm the observed failure and check the evidence before retrying.'
                   if status == 'failed' else
                   f'For {category} work, retain verification of the outcome and compare changes against the task requirements.')

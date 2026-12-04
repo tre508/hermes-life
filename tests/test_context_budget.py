@@ -18,7 +18,6 @@ import pytest
 from hermes_life.context_budget import ContextBudget, estimate_tokens
 from hermes_life.personality import compose_prompt
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -27,26 +26,22 @@ def _store():
     migrate(store.connection)
     return store
 
-
 def test_estimate_tokens_scales_with_length():
     assert estimate_tokens('') == 0
     short = estimate_tokens('hello')
     long = estimate_tokens('hello' * 100)
     assert 0 < short < long
-    # roughly four characters per token
     assert estimate_tokens('x' * 400) == 100
-
 
 def test_budget_reserves_response_and_conversation_room():
     budget = ContextBudget(total_tokens=1000, response_reserve=300, conversation_reserve=200)
     assert budget.available_tokens == 500
 
-
 def test_fit_trims_least_valuable_section_first():
     budget = ContextBudget(total_tokens=1000, response_reserve=400, conversation_reserve=100)
-    library = 'L' * 4000          # low priority — trimmed first
-    identity = 'I' * 100          # high priority — kept
-    prompt = 'P' * 100            # highest priority — kept
+    library = 'L' * 4000
+    identity = 'I' * 100
+    prompt = 'P' * 100
     text, report = budget.fit([
         ('library', library, 10),
         ('identity', identity, 90),
@@ -58,7 +53,6 @@ def test_fit_trims_least_valuable_section_first():
     assert report['used_tokens'] <= budget.available_tokens
     assert any(d['section'] == 'library' for d in report['dropped'])
 
-
 def test_fit_never_truncates_the_user_prompt():
     budget = ContextBudget(total_tokens=200, response_reserve=50, conversation_reserve=50)
     text, _report = budget.fit([
@@ -66,7 +60,6 @@ def test_fit_never_truncates_the_user_prompt():
         ('prompt', 'THE USER PROMPT', 100),
     ])
     assert 'THE USER PROMPT' in text
-
 
 def test_compose_prompt_respects_the_budget():
     budget = ContextBudget(total_tokens=800, response_reserve=200, conversation_reserve=100)
@@ -89,7 +82,6 @@ def test_compose_prompt_respects_the_budget():
     assert report['used_tokens'] <= budget.available_tokens
     assert report['dropped']
 
-
 def test_recall_history_is_bounded_by_tokens():
     store = _store()
     from hermes_life.conversation_recall import Recall
@@ -101,7 +93,6 @@ def test_recall_history_is_bounded_by_tokens():
     assert len(entries) <= 4
     used = sum(estimate_tokens(e['text']) for e in entries)
     assert used <= 40
-
 
 def test_retrieval_pipeline_honours_token_budget():
     store = _store()
@@ -116,7 +107,6 @@ def test_retrieval_pipeline_honours_token_budget():
     text = result.context_block
     assert text
     assert len(text) <= 60 * 4 + 400
-
 
 def test_run_records_context_tokens():
     from hermes_life.schema import migrate

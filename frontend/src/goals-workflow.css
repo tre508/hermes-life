@@ -1,3 +1,4 @@
+/* Styles for the goals and planning workflow view: tabs, group counts and action buttons. */
 .hl413-flow{display:grid;gap:12px;margin:10px 0 20px;color:inherit}
 .hl413-flow-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .hl413-flow-head h2{margin:0;font-size:var(--hl-h1)}
@@ -22,7 +23,6 @@
 .hl413-create{border:1px solid var(--hl-border);border-radius:8px;padding:7px 10px;margin:10px 0}
 .hl413-create #goal-form{margin:10px 0}
 .hl413-hide-legacy{display:none!important}
-/* §6 Goals — compact goal-management list over the shared Work record kit */
 .hl413-goals{display:grid;gap:8px;margin:10px 0 20px;color:inherit}
 .hl413-goals-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .hl413-goals-head h2{margin:0;font-size:var(--hl-h1)}
@@ -34,13 +34,11 @@
 .hl413-goals-status[data-state=error]{color:var(--hl-error)}
 .hl413-goals-list{display:grid;gap:0;max-height:62vh;overflow:auto;padding-right:5px}
 .hl413-goals-list .wr-section-head{margin:12px 0 2px}
-/* §6 wireframe: real columns — Goal | Project | Priority | Status (+ actions) */
 #app #hl413-goals .hl413-goals-row{display:grid;grid-template-columns:minmax(0,1fr) 150px 90px 170px auto;align-items:center;gap:10px;min-height:44px;padding:4px 6px;border-bottom:1px solid var(--hl-border);box-sizing:border-box}
 #app #hl413-goals .hl413-goals-row-clickable{cursor:pointer}
 #app #hl413-goals .hl413-goals-row:hover{background:var(--hl-hover)}
 #app #hl413-goals .hl413-goals-row-selected{background:var(--hl-selected);box-shadow:inset 2px 0 0 var(--hl-accent)}
 #app #hl413-goals .hl413-goals-row-dim{opacity:.62}
-/* §13 per-row lifecycle strip spans every column on its own grid row. */
 #app #hl413-goals .hl413-goals-strip{grid-column:1/-1;margin:2px 0 -2px}
 #app #hl413-goals .lc-strip{padding:3px 8px;margin:0}
 .hl413-goals-goal{display:flex;align-items:center;gap:8px;min-width:0}

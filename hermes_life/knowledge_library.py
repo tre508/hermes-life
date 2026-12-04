@@ -33,7 +33,6 @@ def _normalized(text):
 def _chunks(text, size=MAX_CHUNK_CHARS):
     text = str(text).replace('\x00','').strip()
     if not text: return []
-    # Split preferably at paragraph boundaries; hard-split oversized paragraphs.
     paragraphs = re.split(r'\n\s*\n', text)
     output=[]; cur=''
     for para in paragraphs:
@@ -109,12 +108,8 @@ class KnowledgeLibrary:
             db=self.store.connection
             if not db.execute('SELECT 1 FROM library_sources WHERE id=?',(source_id,)).fetchone():
                 raise ValueError('unknown source')
-            # Replace a page as a transaction; never leave stale chunks from a revised page.
             for number in {p['page'] for p in pages}:
                 db.execute('DELETE FROM library_chunks WHERE source_id=? AND page=?',(source_id,number))
-            # HL-LIB-001 §4.3: embed at ingest. A chunk whose embedding fails still
-            # lands keyword-searchable with embedding=NULL (degraded mode is fine —
-            # backfill() picks it up later).
             embedder=_embedding.get_embedder()
             vectors=None
             if embedder is not None and embedder.available():
@@ -162,7 +157,7 @@ class KnowledgeLibrary:
             window=rows[i:i+batch]
             vectors=embedder.embed([r['content'] for r in window])
             if vectors is None:
-                break  # model call failed mid-run; leave the rest for the next attempt
+                break
             with self.store.lock:
                 db=self.store.connection
                 db.executemany('UPDATE library_chunks SET embedding=?,embed_model=? WHERE id=?',

@@ -1,11 +1,6 @@
-/**
- * Chat audit §15 — tool activity must read like the Hermes CLI, not like the
- * event wire format. These are the pure helpers the transcript renders through.
- *
- * Typography contract (user-approved): the tool NAME is a pill (`a.name`),
- * the statement is machine mono (`a.text`) — the verb lives in the pill, the
- * locator/command in the statement. Reasoning prose is a different voice.
- */
+// Tests trace formatting: terminal calls as commands, string-argument parsing, tool pills and statements, English degradation, bounded lines, result summaries, and duration wording.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toolAction, resultSummary, hasMoreDetail, formatDuration, parseArgs, humanise } from '../src/trace-format.ts';
@@ -82,7 +77,7 @@ test('resultSummary leads with the informative line and flags failures', () => {
 });
 
 test('a result that merely MENTIONS an error is not a failure', () => {
-    // Search results discussing errors must read as results, not as failures.
+
     const web = '1. SQLite no such table — Stack Overflow\n2. sqlite3.OperationalError docs';
     assert.equal(resultSummary(web), '1. SQLite no such table — Stack Overflow · 2 lines');
 });

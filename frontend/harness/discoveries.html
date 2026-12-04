@@ -1,20 +1,6 @@
 <!doctype html>
-<!--
-  Discoveries inbox harness — redesign §5.
+<!-- Discoveries inbox harness (redesign section 5): renders populated, empty, error and project states via ?mode=, logging every POST to an on-page wire log. -->
 
-  Mounts the REAL discoveries.ts against a stubbed fetch, one state per
-  URL mode, so the redesigned inbox is inspectable without the gate or the
-  live backend:
-
-      http://127.0.0.1:5173/harness/discoveries.html?mode=populated
-      http://127.0.0.1:5173/harness/discoveries.html?mode=empty
-      http://127.0.0.1:5173/harness/discoveries.html?mode=error   (502 + HTML body)
-      http://127.0.0.1:5173/harness/discoveries.html?mode=project (project filter populated)
-
-  The module self-wires by finding the legacy ids below; the stubbed fetch
-  feeds /api/discoveries, /api/curiosity/workflow and /api/health/detail.
-  Buttons that POST show the request in the #wire log instead of mutating.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -43,7 +29,7 @@
   <div id="wire"></div>
 </div>
 <script>
-  // Window.__errs collector: harness scripts parse as plain JS — surface errors.
+
   window.__errs = [];
   window.addEventListener('error', (e) => window.__errs.push(String(e.message)));
   const mode = new URLSearchParams(location.search).get('mode') || 'populated';
@@ -68,7 +54,7 @@
     const respond = (body, status = 200) => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
     log.textContent += `${method} ${url}\n`;
     if (url.includes('/api/discoveries/scan') || url.includes('/api/decisions/scan')) return respond({ scanned: 3, findings: 1 });
-    if (url.includes('/api/discoveries/')) return respond({});           // mutate POSTs
+    if (url.includes('/api/discoveries/')) return respond({});           
     if (url.includes('/api/curiosity/')) return respond({ goal_id: 'g1aaaaaa-1111-2222-3333-444444444444' });
     if (url.includes('/api/health/detail')) return respond({ worker: { target: 'glenn@192.168.178.37', guest_home: '/home/glenn', transport: 'ssh' } });
     if (url.includes('/api/discoveries')) {

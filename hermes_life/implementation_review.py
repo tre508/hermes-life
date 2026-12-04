@@ -17,8 +17,6 @@ from .store import now
 if TYPE_CHECKING:
     from .verification import VerificationEngine
 
-# Guest computes a bounded, stable snapshot of the *existing* experiment copies.
-# Excluding .venv prevents the candidate's Python environment from polluting the diff.
 SNAPSHOT_GUEST = for_worker(r'''
 import difflib,hashlib,json,pathlib,re,sys
 x=json.load(sys.stdin)
@@ -67,8 +65,6 @@ print(json.dumps({'snapshot_sha256':h.hexdigest(),'files':entries[:300],
 ''')
 
 class ImplementationReview:
-    #: HL-VERIFY-001: injected by create_app. When present, an 'accepted' decision
-    #: requires an independently verified candidate.
     verifier: 'VerificationEngine | None' = None
 
     def __init__(self, runtime, implementer):
@@ -131,7 +127,6 @@ class ImplementationReview:
         if not isinstance(criteria,list) or len(criteria)>100 or any(type(v) is not bool for v in criteria):
             raise ValueError('Criteria must be a list of booleans')
         with self._lock:
-            # Never re-decide: every decision is an immutable record.
             if self.get_decision(ident): raise ValueError('Run has already been adjudicated')
             view = self.view(ident)
             actual = view['snapshot']
@@ -141,8 +136,6 @@ class ImplementationReview:
             if len(criteria)!=len(expected): raise ValueError('Review all acceptance criteria')
             if decision=='accepted' and not expected: raise ValueError('Cannot accept a plan with no acceptance criteria')
             if decision=='accepted' and self.verifier is not None:
-                # HL-VERIFY-001: the human authorizes; the verifier establishes. Acceptance
-                # cannot outlive the verification it rests on.
                 blockers = self.verifier.acceptance_gate(ident)
                 if blockers:
                     raise ValueError('Cannot accept: ' + '; '.join(blockers))
@@ -164,7 +157,6 @@ class ImplementationReview:
                                   'Candidate rejected; no application performed'}
 
     def _mirror(self, ident, decision, view, criteria, feedback):
-        # Durable SQLite decision is authoritative; Obsidian receives a mirror.
         vault = getattr(getattr(self.runtime,'vault_memory',None),'vault',None)
         if not vault or not Path(vault).is_dir(): return False
         folder = Path(vault)/'Hermes-Life'/'Memory'/'Development-Reviews'

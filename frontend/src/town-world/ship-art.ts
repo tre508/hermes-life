@@ -1,10 +1,6 @@
-/**
- * Hermesha Command Centre — Phase 3 environment art.
- *
- * Purely visual detail for the eight Phase-2 physical rooms. There are no
- * backend calls, agent state updates, invented task events or extra roles.
- * Build once; all meshes are static and may be merged by town-renderer-3d.
- */
+// Canvas exterior texture and interior art builders (windows, shelves, lounges, monitor clusters) for ship rooms and corridors.
+
+
 import * as THREE from 'three';
 import type { Builders } from './props';
 import type { Track } from './palette';
@@ -23,7 +19,7 @@ export interface ShipArtKit {
   screen: THREE.MeshBasicMaterial;
 }
 
-/** Deterministic, shared exterior texture. No network image requests. */
+
 export function exteriorTexture(track: Track): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -97,7 +93,7 @@ function column(b: Builders, host: THREE.Object3D, kit: ShipArtKit,
 
 function windowPanel(b: Builders, host: THREE.Object3D, kit: ShipArtKit,
                      width: number, z: number): void {
-  // Rear wall in Phase 2 is at -depth/2. Face the camera into the room.
+
   const y = 1.25;
   const height = 0.92;
   box(b, host, kit.hull, width + 0.3, height + 0.24, 0.07, 0, y, z - 0.035);
@@ -153,8 +149,8 @@ function equipment(b: Builders, host: THREE.Object3D, kit: ShipArtKit,
 }
 
 function roomDetails(b: Builders, host: THREE.Object3D, room: PhysicalRoom, kit: ShipArtKit): void {
-  // All extra furniture stays against peripheral walls; existing, backend-
-  // driven workstations and residents retain their own central footprints.
+
+
   const w = room.width / 2, d = room.depth / 2;
   const rearZ = -d + 0.84;
   const leftX = -w + 0.95, rightX = w - 0.95;
@@ -180,7 +176,7 @@ function roomDetails(b: Builders, host: THREE.Object3D, room: PhysicalRoom, kit:
         equipment(b, host, kit, sign * (w - 0.8), rearZ + 0.2);
         box(b, host, kit.cyan, 0.4, 0.04, 0.4, sign * 1.0, 0.12, d - 0.8);
       }
-      // Low luminous ring around the central dais, not another podium.
+
       const ring = new THREE.Mesh(b.g.torus(2.75, 0.035), kit.cyan);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.065;
@@ -204,12 +200,12 @@ function roomDetails(b: Builders, host: THREE.Object3D, room: PhysicalRoom, kit:
   }
 }
 
-/** Add decorative architectural material and room-appropriate static props. */
+
 export function buildRoomArt(b: Builders, room: PhysicalRoom, kit: ShipArtKit): THREE.Group {
   const node = new THREE.Group();
   node.name = `art-${room.id}`;
   const w = room.width / 2, d = room.depth / 2;
-  // Dark deck inset and metallic surface bands reinforce room identity.
+
   box(b, node, kit.inset, room.width - 0.48, 0.012, 0.12, 0, 0.032, -d + 0.18);
   box(b, node, kit.hull, room.width - 0.4, 0.085, 0.32, 0, 0.045, d - 0.22);
   for (const sign of [-1, 1]) {
@@ -219,13 +215,13 @@ export function buildRoomArt(b: Builders, room: PhysicalRoom, kit: ShipArtKit): 
     box(b, node, kit.steel, 0.14, 0.24, room.depth - 0.45,
       sign * (w - 0.13), 1.58, 0);
   }
-  // Facade: a real (texture-backed) window instead of a blank glowing strip.
+
   windowPanel(b, node, kit, Math.min(room.width - 2.1, room.id === 'control_room' ? 3.0 : 2.4), -d + 0.3);
   roomDetails(b, node, room, kit);
   return node;
 }
 
-/** Low-cost corridor surface detailing; does not obstruct openings. */
+
 export function decorateShipCorridor(b: Builders, node: THREE.Group, distance: number,
                                      kit: ShipArtKit): void {
   const n = Math.max(1, Math.floor(distance / 1.6));

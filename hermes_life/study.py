@@ -16,7 +16,6 @@ from typing import Optional, List
 from .guest_env import GUEST_HOME
 from .store import Store, now
 
-
 @dataclass
 class StudySource:
     id: int
@@ -28,7 +27,6 @@ class StudySource:
     kind: str
     registered_at: str
 
-
 @dataclass
 class StudyUnit:
     id: int
@@ -38,7 +36,7 @@ class StudyUnit:
     kind: str
     start_page: int
     end_page: int
-    state: str  # not_queued, queued, running, completed, failed, blocked
+    state: str
     goal_id: Optional[str]
     report_path: Optional[str]
     checks_path: Optional[str]
@@ -46,14 +44,11 @@ class StudyUnit:
     created_at: str
     updated_at: str
 
-
 class StudyService:
     def __init__(self, store: Store, runtime=None):
         self.store = store
         self.runtime = runtime
         self._lock = threading.Lock()
-
-    # --- Sources ---
 
     def register_source(self, uri: str, title: str, sha256: str, pages_total: int,
                         pages_indexed: int, kind: str = 'pdf') -> StudySource:
@@ -82,8 +77,6 @@ class StudyService:
                 "SELECT * FROM study_sources ORDER BY id"
             ).fetchall()
         return [StudySource(**dict(r)) for r in rows]
-
-    # --- Units ---
 
     def create_units(self, source_id: int, units_data: List[dict]) -> List[StudyUnit]:
         """Create study units for a source from structured data.
@@ -215,8 +208,6 @@ class StudyService:
             self.store.connection.commit()
         return self.get_unit(unit_id)
 
-    # --- Scheduler hook ---
-
     def tick(self, autonomy) -> Optional[dict]:
         """HL-STUDY-004: Scheduler hook called from Autonomy.tick.
 
@@ -232,16 +223,13 @@ class StudyService:
             if not next_unit:
                 continue
 
-            # Check if there's already a running/queued goal for this source
-            # (avoid double-enqueue if the previous goal is still active)
             if next_unit.state in ('queued', 'running') and next_unit.goal_id:
                 goal = self.store.connection.execute(
                     "SELECT state FROM goals WHERE id=?", (next_unit.goal_id,)
                 ).fetchone()
                 if goal and goal['state'] not in ('completed', 'failed', 'cancelled'):
-                    continue  # still active, don't enqueue another
+                    continue
 
-            # Enqueue a new goal for this unit
             source = self.get_source(source_id)
             if not source:
                 continue
@@ -249,7 +237,6 @@ class StudyService:
             prompt = self._build_unit_prompt(next_unit, source)
             title = f"Study {source.title or 'source'} {next_unit.ordinal}: {next_unit.title}"[:160]
 
-            # Use autonomy.add to create the goal (respects priority, single-scheduler)
             try:
                 goal = autonomy.add(title, prompt, 50)
                 if goal and goal.get('id'):
@@ -273,7 +260,6 @@ class StudyService:
                     'unit_id': next_unit.id,
                     'error': str(exc)[:300]
                 })
-                # Don't raise - let other sources continue
 
         return None
 
@@ -292,7 +278,6 @@ Run ONLY inside the isolated Hermes Life coding worker ({guest_home}).
 6. In your final answer report pages processed, actual sections read, tests executed/passed/failed, evidence locations, and any extraction gaps. Preserve all earlier study files and lessons.
 
 Do not install packages globally, change the transport, modify the host, or alter the fixed persona.'''
-
 
 def create_study_service(store: Store, runtime=None) -> StudyService:
     return StudyService(store, runtime)

@@ -13,20 +13,16 @@ import threading
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
 EMBED_BATCH = 64
 
-
 def model_name() -> str:
     """The configured embedding model (env override per HL-LIB-001 decision 8)."""
     return os.environ.get("HERMES_LIFE_EMBED_MODEL") or DEFAULT_MODEL
-
 
 def pack_vector(vec) -> bytes:
     """float32 little-endian bytes — the storage format of the `embedding` BLOB."""
     return struct.pack(f"<{len(vec)}f", *vec)
 
-
 def unpack_vector(blob: bytes) -> list[float]:
     return list(struct.unpack(f"<{len(blob) // 4}f", blob))
-
 
 def normalize(vec) -> list[float]:
     """Unit-length copy; dot product of two unit vectors is the cosine."""
@@ -34,7 +30,6 @@ def normalize(vec) -> list[float]:
     if norm == 0.0:
         return [0.0] * len(vec)
     return [float(v) / norm for v in vec]
-
 
 class Embedder:
     """Lazily-loaded local embedding model.
@@ -55,7 +50,6 @@ class Embedder:
         self._name = None
         self._dim = None
 
-    # -- introspection ----------------------------------------------------
     @property
     def model_name(self):
         if self._backend is not None:
@@ -87,11 +81,10 @@ class Embedder:
                 return False
 
     def _load(self):
-        # Imported lazily so a missing fastembed never breaks module import.
         from fastembed import TextEmbedding
 
         self._name = model_name()
-        self._model = TextEmbedding(model_name=self._name)  # CPU by default
+        self._model = TextEmbedding(model_name=self._name)
 
     def _vectors(self, texts):
         if self._backend is not None:
@@ -134,10 +127,8 @@ class Embedder:
                 results[start + offset] = pack_vector(normalize(vec))
         return results
 
-
 _shared: Embedder | None = None
 _shared_lock = threading.Lock()
-
 
 def get_embedder() -> Embedder:
     """Process-wide lazy singleton (HL-LIB-001 §4.2)."""

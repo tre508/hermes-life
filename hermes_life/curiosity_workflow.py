@@ -19,7 +19,6 @@ _COMMENT = {
     '.qml': re.compile(r'^(?://|/\*|\*)\s*(?:TODO|FIXME)\b', re.I),
 }
 
-
 def finding_quality(source):
     """Conservative gate for legacy scanner results; not a proof of relevance."""
     if source is None:
@@ -43,10 +42,8 @@ def finding_quality(source):
         return 'excluded', 'TODO/FIXME is not an identifiable source comment'
     return 'eligible', ''
 
-
 def _rowdict(row):
     return dict(row) if row is not None else None
-
 
 def list_workflow(runtime):
     """Join existing records without adding a second goal or workflow schema."""
@@ -86,7 +83,6 @@ def list_workflow(runtime):
         result.append(item)
     return result
 
-
 def investigate(runtime, discovery, ident):
     """Explicit user action; never pass curiosity question to Hermes as a prompt.
 
@@ -112,7 +108,6 @@ def investigate(runtime, discovery, ident):
             raise ValueError('Discovery approved without a linked goal; requires reconciliation')
         goal_id = source['goal_id']
     else:
-        # Do not hold store lock across this call; transition acquires its own lock.
         changed = discovery.transition(source['id'], 'approve')
         if not changed or not changed.get('goal_id'):
             raise RuntimeError('Approval did not create a linked investigation goal')
@@ -130,14 +125,11 @@ def investigate(runtime, discovery, ident):
     return {'curiosity': updated, 'goal_id': goal_id, 'discovery_id': source['id'],
             'message': 'Linked investigation goal is queued or already exists'}
 
-
 def register_routes(app, runtime, discovery, workflow=None):
     from fastapi import HTTPException
 
     @app.get('/api/curiosity/workflow')
     def curiosity_workflow_list():
-        # HL-UI-STATE-001: the Discover tab renders this route, so the chain-derived verdict
-        # (not the curiosity record's own stale state) has to travel with every question.
         questions = list_workflow(runtime)
         if workflow is not None:
             questions = workflow.annotate('curiosity', questions)

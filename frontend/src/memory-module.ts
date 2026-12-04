@@ -1,12 +1,6 @@
-/** HL-PERS-001 §5F / §7 #8, #9 — inspect, correct and invalidate the learned profile.
- *
- * The routes for this already existed; nothing in the product reached them. This surface lists what
- * Hermes has learned (with the evidence and origin behind each memory), what is awaiting review, the
- * technical lessons it has drawn, and why the profile last changed — and it can act on all of it.
- *
- * Two rules it must not break: a correction always carries a reason (the API refuses otherwise), and
- * the outcome is reported on the persona card, so the result is visible where the profile is shown.
- */
+// Memory panel: renders profile facts, pending review decisions, lessons and history, and submits explicit memory corrections.
+
+
 import './memory-module.css';
 import { makeRefresh } from './refresh-feedback.ts';
 
@@ -50,7 +44,7 @@ function line(label:string, value:string){
   node.append(box('span', label, 'memory-label'), document.createTextNode(value));
   return node;
 }
-/** Evidence and origin, or an explicit statement that neither exists. */
+
 function provenance(row:Obj){
   const origin = ORIGIN(row);
   const evidence = str(row.evidence_excerpt);
@@ -136,7 +130,7 @@ function renderHistory(){
   for (const correction of history) host.append(correctionRow(correction));
 }
 
-/** The form is the single place a correction happens, so it always states its target. */
+
 function openForm(memory:Obj, action:string){
   target = memory;
   const form = el('memory-correct-form') as HTMLFormElement | null; if (!form) return;
@@ -160,7 +154,7 @@ function closeForm(){
   const form = el('memory-correct-form') as HTMLFormElement | null;
   if (form) form.hidden = true;
 }
-/** Only the fields the chosen action actually uses are shown. */
+
 function syncForm(){
   const action = (el('memory-correct-action') as HTMLSelectElement | null)?.value || 'supersede';
   const merge = el('memory-merge-label'), content = el('memory-content-label');
@@ -170,7 +164,7 @@ function syncForm(){
 function feedback(message:string, phase='ok'){
   const host = el('memory-feedback');
   if (host) { host.textContent = message; host.dataset.phase = phase }
-  // The persona card is where the profile is shown, so the outcome is reported there too.
+
   const persona = el('persona-feedback');
   if (persona) persona.textContent = message;
 }

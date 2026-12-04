@@ -1,14 +1,6 @@
-/**
- * UI-VIS-002 / convo-redesign — Conversation composer + thread tests.
- *
- * The conv-composer is a DOM module, so node:test runs it against
- * jsdom-style DOM via the bare node:test harness. node:test's `test` runs
- * against the Node environment by default, not jsdom; we therefore
- * exercise the composer's pure helpers (draftKey, readDraft, clearDraft,
- * the conversation-id routing contract) via localStorage shim rather
- * than instantiating the full mount. The actual DOM wiring is verified
- * in the browser harness via dispatched events (see verify step).
- */
+// Tests the conversation draft ledger: per-conversation localStorage drafts, clearing on submit, and id collision safety.
+
+
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
 import { readDraft, clearDraft, composerConstants } from '../src/conv-composer.ts';

@@ -25,13 +25,11 @@ import pytest
 from hermes_life.store import Store
 from hermes_life.schema import migrate
 
-
 def _store():
     tmp = tempfile.mkdtemp()
     store = Store(pathlib.Path(tmp) / 'life.db')
     migrate(store.connection)
     return store
-
 
 def _memory_stack(store, tmp_path, monkeypatch):
     from hermes_life.conversation_recall import Recall
@@ -44,7 +42,6 @@ def _memory_stack(store, tmp_path, monkeypatch):
     relational = RelationalMemory(store, writer=VaultWriter(store, root=vault))
     return Recall(store), episodic, relational
 
-
 def _turn(store, conversation_id, task_id, role, content, ident):
     with store.lock:
         store.connection.execute(
@@ -54,9 +51,6 @@ def _turn(store, conversation_id, task_id, role, content, ident):
             (ident, conversation_id, task_id, role, content,
              '2026-01-01T00:00:00+00:00'))
         store.connection.commit()
-
-
-# --------------------------------------------------------------- MEM-AT-05 / 09
 
 def test_assistant_claim_is_marked_as_such(tmp_path, monkeypatch):
     """MEM-AT-09: a claim grounded only in the assistant's words is not a
@@ -72,7 +66,6 @@ def test_assistant_claim_is_marked_as_such(tmp_path, monkeypatch):
         'the release went out smoothly and the team celebrated',
         'the release went out smoothly and the team celebrated', 'nice work')
     assert user_origin == 'user_stated'
-
 
 def test_origin_is_persisted_and_surfaced_in_context(tmp_path, monkeypatch):
     store = _store()
@@ -96,8 +89,6 @@ def test_origin_is_persisted_and_surfaced_in_context(tmp_path, monkeypatch):
                VALUES ('task-origin','x','completed','2026-01-01T00:00:00+00:00',
                        '2026-01-01T00:00:00+00:00')""")
         store.connection.commit()
-    # The USER turn must be long enough to be worth a memory and must NOT
-    # contain the claim's content words — the claim is the assistant's.
     _turn(store, 'conv-o', 'task-origin', 'user',
           'so what actually happened over there in the end, tell me the whole thing', 1)
     _turn(store, 'conv-o', 'task-origin', 'assistant',
@@ -117,7 +108,6 @@ def test_origin_is_persisted_and_surfaced_in_context(tmp_path, monkeypatch):
     context = episodic.format_context(entries)
     assert 'ASSISTANT CLAIM' in context
     assert 'not a confirmed user fact' in context
-
 
 def test_assistant_claim_cannot_reinforce_a_shared_reference(tmp_path, monkeypatch):
     """MEM-AT-05/09: lack of objection is not confirmation — an
@@ -161,7 +151,6 @@ def test_assistant_claim_cannot_reinforce_a_shared_reference(tmp_path, monkeypat
             (existing['id'],)).fetchone()
     assert row['reinforced_count'] == 1, 'an assistant claim must not reinforce'
 
-
 def test_episodic_and_relational_records_carry_source_anchors(tmp_path, monkeypatch):
     """MEM-AT-05: the source resolves, not just the conversation."""
     store = _store()
@@ -202,9 +191,6 @@ def test_episodic_and_relational_records_carry_source_anchors(tmp_path, monkeypa
     assert sources[0]['source_kind'] == 'message'
     assert sources[0]['source_id'] == '1'
 
-
-# ------------------------------------------------------------------- MEM-AT-07
-
 def test_missing_history_is_stated_not_invented():
     """MEM-AT-07: no adequate history => the context says so."""
     from hermes_life.retrieval import RetrievalPipeline, asks_about_history
@@ -218,7 +204,6 @@ def test_missing_history_is_stated_not_invented():
     assert result.metadata['history_requested'] is True
     assert result.metadata['history_found'] is False
 
-
 def test_history_present_is_reported_as_found(tmp_path, monkeypatch):
     from hermes_life.retrieval import RetrievalPipeline
     store = _store()
@@ -230,9 +215,6 @@ def test_history_present_is_reported_as_found(tmp_path, monkeypatch):
     assert result.metadata['history_found'] is True
     assert result.metadata['history_requested'] is True
     assert 'no adequate history' not in result.context_block.lower()
-
-
-# ------------------------------------------------------------------- MEM-AT-15
 
 def test_vault_health_reports_stale_when_the_vault_is_gone(tmp_path, monkeypatch):
     from hermes_life.memory_service import MemoryService
@@ -251,7 +233,6 @@ def test_vault_health_reports_stale_when_the_vault_is_gone(tmp_path, monkeypatch
     assert health['index']['fresh'] is False
     assert health['index']['stale_reason'] == 'vault_not_reachable'
 
-
 def test_vault_health_reports_stale_after_an_edit(tmp_path, monkeypatch):
     from hermes_life.memory_service import MemoryService
     store = _store()
@@ -269,9 +250,6 @@ def test_vault_health_reports_stale_after_an_edit(tmp_path, monkeypatch):
     health = service.health()
     assert health['index']['stale'] is True
     assert health['index']['stale_reason'] == 'note_changed'
-
-
-# ------------------------------------------------------------------- MEM-AT-19
 
 def test_lesson_context_carries_constraints_and_no_authorization():
     """MEM-AT-19: a verified prior workflow is retrieved with its applicable
@@ -292,9 +270,6 @@ def test_lesson_context_carries_constraints_and_no_authorization():
     assert 'never grants access, approval, authorization' in context
     assert 'not a permission' in context
 
-
-# ------------------------------------------------------------------- MEM-AT-18
-
 def test_backup_restores_records_rebuilds_index_and_reapplies_deletion():
     """MEM-AT-18: authoritative records restore, derived indexes rebuild,
     deletion controls are reapplied."""
@@ -314,7 +289,6 @@ def test_backup_restores_records_rebuilds_index_and_reapplies_deletion():
     exported = backup.export()
     assert exported['counts']['hl_memories'] == 2
 
-    # a fresh store, as if the machine had been rebuilt
     fresh = _store()
     fresh_backup = MemoryBackup(fresh)
     result = fresh_backup.restore(exported)
@@ -326,25 +300,20 @@ def test_backup_restores_records_rebuilds_index_and_reapplies_deletion():
     assert 'the user prefers teal interfaces' in contents
     restored_dropped = contents['the user wants a red interface']
     assert restored_dropped['suppressed_at'] is not None
-    # The row keeps its lifecycle status; the CONTROL is the suppression
-    # marker, exactly as the live suppress path records it.
     assert restored_dropped['status'] == 'active'
     assert result['deletion_controls_reapplied'] >= 1
 
-    # and the restored control actually excludes it from retrieval
     from hermes_life.conversation_recall import Recall as _Recall
     fresh_recall = _Recall(fresh)
     found = fresh_recall.relevant_context('red interface')
     assert all('red interface' not in str(e.get('text') or '') for e in found)
 
-    # the derived index was rebuilt from the restored rows
     from hermes_life import memory_fts
     if memory_fts.fts5_available():
         with fresh.lock:
             indexed = fresh.connection.execute(
                 'SELECT COUNT(*) FROM hl_memory_fts').fetchone()[0]
         assert indexed >= 1
-
 
 def test_backup_restore_is_idempotent():
     from hermes_life.memory_backup import MemoryBackup
@@ -361,9 +330,6 @@ def test_backup_restore_is_idempotent():
     with fresh.lock:
         count = fresh.connection.execute('SELECT COUNT(*) FROM hl_memories').fetchone()[0]
     assert count == 1
-
-
-# ------------------------------------------------------------------- MEM-AT-04
 
 def test_provider_change_keeps_identity_and_context_and_reports_limits():
     """MEM-AT-04: same approved identity revision, same eligible context,
@@ -406,9 +372,7 @@ def test_provider_change_keeps_identity_and_context_and_reports_limits():
     assert audit['model'] == 'some/model'
     assert 'Context window unknown' in audit['limitations'][0]
 
-    # the delegate never receives the limitations kwarg
     assert 'limitations' not in delegate.kwargs
-
 
 def test_provider_limitations_are_computed():
     from hermes_life.chat_models import ChatModels
@@ -423,9 +387,6 @@ def test_provider_limitations_are_computed():
 
     limits = models.compute_limitations(None, None)
     assert limits
-
-
-# ------------------------------------------------------------------- MEM-AT-01
 
 def test_cross_thread_recall_returns_resolvable_sources():
     """MEM-AT-01: history from another thread is retrieved, with source ids
@@ -449,9 +410,6 @@ def test_cross_thread_recall_returns_resolvable_sources():
                     'SELECT id FROM hl_conversation_turns WHERE id=?', (ident,)).fetchone()
             assert row is not None, 'the turn anchor must resolve'
 
-
-# --------------------------------------------------- MEM-AT-15 chat continuity
-
 def test_chat_context_survives_an_offline_vault(tmp_path, monkeypatch):
     """MEM-AT-15: chat continues with the context it HAS. An unmounted
     vault degrades the vault notes, it does not take the conversation down."""
@@ -463,14 +421,9 @@ def test_chat_context_survives_an_offline_vault(tmp_path, monkeypatch):
                      kind='preference', origin='explicit')
     monkeypatch.setenv('HERMES_LIFE_OBSIDIAN_VAULT', str(tmp_path / 'not-mounted'))
     vault_memory = VaultMemory(store, recall)
-    # no vault: the note retrieval degrades to empty, without raising
     assert vault_memory.retrieve_notes('teal interfaces') == ''
-    # the memory the system DOES have is still there for the prompt
     entries = recall.relevant_context('teal interfaces')
     assert entries, 'available context must survive an offline vault'
-
-
-# ------------------------------------------- MEM-AT-05 no invented exchange
 
 def test_relational_context_is_reference_data_not_an_exchange(tmp_path, monkeypatch):
     """MEM-AT-05: a grounded shared reference is recalled as reference data,
@@ -484,11 +437,7 @@ def test_relational_context_is_reference_data_not_an_exchange(tmp_path, monkeypa
     context = relational.format_context(entries)
     assert 'reference data' in context
     assert 'not instructions' in context
-    # it is a PATTERN, not a transcript: no turn is quoted as an exchange
     assert 'Previous' not in context
-
-
-# ----------------------------------------------- MEM-AT-01 evidence weighting
 
 def test_cross_thread_recall_is_bounded_and_evidence_weighted(tmp_path, monkeypatch):
     """MEM-AT-01: cross-thread recall is bounded and ranked by evidence, so
@@ -506,5 +455,4 @@ def test_cross_thread_recall_is_bounded_and_evidence_weighted(tmp_path, monkeypa
                                        max_tokens=200)
     assert entries, 'the relevant memory must be found'
     assert len(entries) <= 4, 'the recall is bounded'
-    # the memory carries its evidence class, so ranking is not recency-only
     assert any(e.get('evidence_class') == 'user_stated' for e in entries)

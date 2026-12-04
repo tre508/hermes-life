@@ -1,5 +1,5 @@
+# Versioned SQLite schema DDL for Hermes Life, with single-owner restart recovery.
 import sqlite3
-"""Explicit, versioned schema setup and single-owner restart recovery."""
 from .store import now
 
 SCHEMA_VERSION = 56
@@ -31,7 +31,6 @@ DDL = r'''
             INSERT OR IGNORE INTO world_state VALUES
                 (1, 'rest', 'idle', 0, 0, 0, '');
             
-
                 CREATE TABLE IF NOT EXISTS autonomy_settings (
                   id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0
                 );
@@ -42,7 +41,6 @@ DDL = r'''
                   updated_at TEXT NOT NULL, task_id TEXT, error TEXT
                 );
             
-
     CREATE TABLE IF NOT EXISTS discoveries (
      id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE,
      project TEXT NOT NULL, path TEXT NOT NULL, line INTEGER NOT NULL,
@@ -51,7 +49,6 @@ DDL = r'''
      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, goal_id TEXT
     );
    
-
     CREATE TABLE IF NOT EXISTS decision_settings (
       id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,
       scan_interval_seconds INTEGER NOT NULL DEFAULT 3600, last_scan TEXT,
@@ -64,7 +61,6 @@ DDL = r'''
       rationale TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
    
-
                 CREATE TABLE IF NOT EXISTS formulated_goals (
                   id TEXT PRIMARY KEY, discovery_id TEXT NOT NULL UNIQUE,
                   title TEXT NOT NULL, action TEXT NOT NULL,
@@ -84,10 +80,6 @@ def migrate(connection):
         connection.executescript(DDL)
         connection.execute('PRAGMA user_version=1')
         connection.commit()
-    # Registry-driven ladder (see _build_registry at the bottom of this file):
-    # each upgrade runs at most once, in ascending target order. A database left
-    # behind by an upgrade that forgot its own PRAGMA is corrected by the safety
-    # net below rather than silently skipped.
     for target, upgrade in sorted(_MIGRATIONS.items()):
         if version < target:
             upgrade(connection)
@@ -95,14 +87,11 @@ def migrate(connection):
             if current < target:
                 connection.execute(f'PRAGMA user_version={target}')
                 connection.commit()
-    # Repair partially-applied v4 installations without touching earlier data.
     has_personality = connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_personality'"
     ).fetchone()
     if not has_personality:
         _upgrade_to_v4(connection)
-        # A repair must record the CURRENT version: a stale literal here silently downgrades a
-        # database that has already been upgraded past it (found while adding v30).
         connection.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
         connection.commit()
     else:
@@ -165,7 +154,6 @@ def recover_interrupted(connection):
     connection.execute("UPDATE agent_state SET state='idle', current_task=NULL, updated_at=? WHERE id=1", (stamp,))
     connection.commit()
 
-
 def _upgrade_to_v7(connection):
     pass
     connection.execute("""CREATE TABLE IF NOT EXISTS technical_lessons (
@@ -182,7 +170,6 @@ def _upgrade_to_v7(connection):
         lesson_id INTEGER NOT NULL, run_id INTEGER NOT NULL, outcome TEXT NOT NULL,
         created_at TEXT NOT NULL, PRIMARY KEY(lesson_id, run_id)
     )""")
-
 
 def _upgrade_to_v8(connection):
     pass
@@ -201,13 +188,10 @@ def _upgrade_to_v8(connection):
         created_at TEXT NOT NULL,
         PRIMARY KEY(lesson_id,run_id)
     )""")
-    # Backfill pre-existing source evidence without modifying lessons or reuse counts.
     connection.execute("""INSERT OR IGNORE INTO technical_lesson_evidence
         (lesson_id,run_id,excerpt,evidence_sha256,created_at)
         SELECT id,run_id,evidence_excerpt,evidence_sha256,created_at
         FROM technical_lessons WHERE state='supported' AND evidence_sha256<>''""")
-    # One-time conservative merge of existing supported duplicates.
-    # Keep the oldest lesson ID, preserve distinct exposure records and source evidence.
     from .technical_memory import equivalent
     rows = connection.execute("SELECT id,lesson FROM technical_lessons WHERE state='supported' ORDER BY id").fetchall()
     canonical=[]
@@ -227,7 +211,6 @@ def _upgrade_to_v8(connection):
         connection.execute('DELETE FROM lesson_reuse WHERE lesson_id=?',(remove,))
         connection.execute('DELETE FROM technical_lessons WHERE id=?',(remove,))
         connection.execute("UPDATE technical_lessons SET reuse_count=(SELECT COUNT(*) FROM lesson_reuse WHERE lesson_id=?) WHERE id=?",(keep,keep))
-
 
 def _upgrade_to_v9(connection):
     pass
@@ -261,10 +244,7 @@ def _upgrade_to_v9(connection):
         connection.execute("""UPDATE technical_lessons SET reuse_count=(
             SELECT COUNT(*) FROM lesson_reuse WHERE lesson_id=?) WHERE id=?""",(keep,keep))
 
-
 def _upgrade_to_v10(connection):
-    # Contradictions are claims accompanied by observable tool results, not
-    # automatic truth judgments. Each distinct run counts at most once.
     connection.execute("""CREATE TABLE IF NOT EXISTS technical_lesson_challenges (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         lesson_id INTEGER NOT NULL REFERENCES technical_lessons(id),
@@ -274,7 +254,6 @@ def _upgrade_to_v10(connection):
         UNIQUE(lesson_id,run_id,evidence_sha256)
     )""")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_lesson_challenges_lesson ON technical_lesson_challenges(lesson_id)")
-
 
 def _upgrade_to_v11(connection):
     pass
@@ -290,11 +269,7 @@ def _upgrade_to_v11(connection):
         UNIQUE(lesson_id,challenge_max_id)
     )""")
 
-
 def _upgrade_to_v12(connection):
-    # Plan-approval gate (spec 8.6 / HL-FLOW-001): implementation must not start
-    # from an unapproved plan. Pre-existing plans are treated as awaiting approval.
-    # Self-sufficient: create the table if an earlier partial install lacked it.
     connection.execute("""CREATE TABLE IF NOT EXISTS investigation_plans (
       id TEXT PRIMARY KEY, formulation_id TEXT NOT NULL UNIQUE,
       task_id TEXT NOT NULL, report TEXT NOT NULL,
@@ -308,33 +283,23 @@ def _upgrade_to_v12(connection):
         connection.execute("ALTER TABLE investigation_plans ADD COLUMN approved_at TEXT")
     connection.execute("UPDATE investigation_plans SET state='proposed' WHERE state IS NULL OR state=''")
 
-
 def _upgrade_to_v13(connection):
-    # FIX-002: Add applied_at and apply_sha256 columns to implementation_runs
     columns = {r[1] for r in connection.execute('PRAGMA table_info(implementation_runs)').fetchall()}
     if 'applied_at' not in columns:
         connection.execute("ALTER TABLE implementation_runs ADD COLUMN applied_at TEXT")
     if 'apply_sha256' not in columns:
         connection.execute("ALTER TABLE implementation_runs ADD COLUMN apply_sha256 TEXT")
 
-
 def _upgrade_to_v14(connection):
-    # No new tables; v13 added applied_at and apply_sha256 to implementation_runs
     pass
-
 
 def _upgrade_to_v15(connection):
-    # FIX-001 scope enforcement: no schema change, just version bump for tracking
     pass
-
 
 def _upgrade_to_v16(connection):
-    # FIX-002 apply_to_host: no schema change beyond v13, version bump for tracking
     pass
 
-
 def _upgrade_to_v17(connection):
-    # FIX-005: Directed study subsystem (HL-STUDY-001..004)
     connection.execute("""CREATE TABLE IF NOT EXISTS study_sources (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         uri TEXT NOT NULL,
@@ -364,10 +329,7 @@ def _upgrade_to_v17(connection):
     )""")
     connection.execute('CREATE INDEX IF NOT EXISTS idx_study_units_source_state ON study_units(source_id, state)')
 
-
 def _upgrade_to_v18(connection):
-    # FIX-006: Event envelope linking fields (HL-EVENT-001, HL-EVENT-002)
-    # Add nullable columns for workflow traceability
     columns = {r[1] for r in connection.execute('PRAGMA table_info(events)').fetchall()}
     new_columns = [
         ('project_id', 'TEXT'),
@@ -384,17 +346,13 @@ def _upgrade_to_v18(connection):
     for col_name, col_type in new_columns:
         if col_name not in columns:
             connection.execute(f'ALTER TABLE events ADD COLUMN {col_name} {col_type}')
-    # Indexes for common query patterns
     connection.execute('CREATE INDEX IF NOT EXISTS idx_events_goal_id ON events(goal_id)')
     connection.execute('CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id)')
     connection.execute('CREATE INDEX IF NOT EXISTS idx_events_plan_id ON events(plan_id)')
     connection.execute('CREATE INDEX IF NOT EXISTS idx_events_project_id ON events(project_id)')
     connection.execute('CREATE INDEX IF NOT EXISTS idx_events_correlation_id ON events(correlation_id)')
 
-
 def _upgrade_to_v19(connection):
-    # FIX-010: Add environment provenance, duration_ms, and directory to implementation_evaluations
-    # The table may not exist yet (created lazily by _ensure_evaluation_history), so create it if needed.
     tables = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
     if 'implementation_evaluations' not in tables:
         connection.execute("""CREATE TABLE IF NOT EXISTS implementation_evaluations (
@@ -421,9 +379,7 @@ def _upgrade_to_v19(connection):
             if col_name not in columns:
                 connection.execute(f'ALTER TABLE implementation_evaluations ADD COLUMN {col_name} {col_type}')
 
-
 def _upgrade_to_v20(connection):
-    # FIX-013: implementation_reviews table (from implementation_review.py)
     connection.execute("""CREATE TABLE IF NOT EXISTS implementation_reviews (
         run_id TEXT PRIMARY KEY,
         decision TEXT NOT NULL CHECK(decision IN ('accepted','rejected','revision_requested')),
@@ -434,9 +390,7 @@ def _upgrade_to_v20(connection):
         FOREIGN KEY(run_id) REFERENCES implementation_runs(id)
     )""")
 
-
 def _upgrade_to_v21(connection):
-    # FIX-013: implementation_revisions and implementation_review_history tables (from implementation_revision.py)
     connection.execute("""CREATE TABLE IF NOT EXISTS implementation_revisions (
         id TEXT PRIMARY KEY, run_id TEXT NOT NULL, attempt INTEGER NOT NULL,
         state TEXT NOT NULL, feedback TEXT NOT NULL, snapshot_sha256 TEXT NOT NULL,
@@ -451,17 +405,13 @@ def _upgrade_to_v21(connection):
         decided_at TEXT NOT NULL, archived_at TEXT NOT NULL
     )""")
 
-
 def _upgrade_to_v22(connection):
-    # FIX-013: hl_projects table (from project_workspaces.py)
     connection.execute("""CREATE TABLE IF NOT EXISTS hl_projects (
         name TEXT PRIMARY KEY, host_path TEXT NOT NULL, spec_path TEXT,
         remote_path TEXT, commit_hash TEXT, synced_at TEXT
     )""")
 
-
 def _upgrade_to_v23(connection):
-    # FIX-013: Conversation memory tables (from conversation_memory.py)
     connection.execute("""CREATE TABLE IF NOT EXISTS hl_conversations (
         id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
         title TEXT NOT NULL DEFAULT 'New conversation'
@@ -475,10 +425,7 @@ def _upgrade_to_v23(connection):
     connection.execute('CREATE INDEX IF NOT EXISTS idx_hl_turns_conversation ON hl_conversation_turns(conversation_id,id)')
     connection.execute('CREATE INDEX IF NOT EXISTS idx_hl_turns_task ON hl_conversation_turns(task_id)')
 
-
 def _upgrade_to_v24(connection):
-    # FIX-013: Vault memory tables (from conversation_recall.py and vault_memory.py)
-    # hl_memories and hl_turn_revisions from conversation_recall.py
     connection.execute("""CREATE TABLE IF NOT EXISTS hl_memories (
         id TEXT PRIMARY KEY, content TEXT NOT NULL, kind TEXT NOT NULL,
         source_conversation_id TEXT, source_turn_id INTEGER,
@@ -494,7 +441,6 @@ def _upgrade_to_v24(connection):
         task_id TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
         FOREIGN KEY(original_turn_id) REFERENCES hl_conversation_turns(id)
     )""")
-    # hl_memory_extraction_runs and hl_memory_reviews from vault_memory.py
     connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_extraction_runs (
         task_id TEXT PRIMARY KEY, state TEXT NOT NULL, note TEXT, completed_at TEXT DEFAULT CURRENT_TIMESTAMP
     )""")
@@ -505,9 +451,7 @@ def _upgrade_to_v24(connection):
         evidence_excerpt TEXT, origin TEXT, resolution_rationale TEXT, resolved_by TEXT
     )""")
 
-
 def _upgrade_to_v25(connection):
-    # FIX-013: Knowledge library tables (from knowledge_library.py)
     connection.execute("""CREATE TABLE IF NOT EXISTS library_sources (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         url TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
@@ -524,9 +468,7 @@ def _upgrade_to_v25(connection):
     )""")
     connection.execute('CREATE INDEX IF NOT EXISTS idx_library_chunks_source ON library_chunks(source_id,page)')
 
-
 def _upgrade_to_v26(connection):
-    # FIX-013: implementation_environments table (from implementation.py:_ensure_environment_history)
     connection.execute("""CREATE TABLE IF NOT EXISTS implementation_environments (
         run_id TEXT PRIMARY KEY,
         status TEXT NOT NULL,
@@ -541,9 +483,7 @@ def _upgrade_to_v26(connection):
         FOREIGN KEY (run_id) REFERENCES implementation_runs(id)
     )""")
 
-
 def _upgrade_to_v27(connection):
-    # FIX-013: implementation_reviews table (from implementation_review.py)
     connection.execute("""CREATE TABLE IF NOT EXISTS implementation_reviews (
         run_id TEXT PRIMARY KEY,
         decision TEXT NOT NULL CHECK(decision IN ('accepted','rejected','revision_requested')),
@@ -554,11 +494,7 @@ def _upgrade_to_v27(connection):
         FOREIGN KEY(run_id) REFERENCES implementation_runs(id)
     )""")
 
-
 def _upgrade_to_v28(connection):
-    # HL-VERIFY-001: independent acceptance verification. verification_plans carries the
-    # plan-level deliverable class; verification_criteria holds each criterion verbatim plus
-    # its compiled checks; verification_runs/verification_checks record what was executed.
     connection.execute("""CREATE TABLE IF NOT EXISTS verification_plans (
         plan_id TEXT PRIMARY KEY, deliverable_class TEXT NOT NULL, compiled_at TEXT NOT NULL,
         compiler_note TEXT)""")
@@ -576,10 +512,7 @@ def _upgrade_to_v28(connection):
         kind TEXT NOT NULL, status TEXT NOT NULL, command TEXT, cwd TEXT, exit_code INTEGER,
         output TEXT, output_sha256 TEXT, detail TEXT, duration_ms INTEGER, created_at TEXT NOT NULL)""")
 
-
 def _upgrade_to_v29(connection):
-    # HL-VERIFY-001 part D: who requested a revision, and whether verification may request
-    # one unattended. NULL decided_by means a human (every row written before this version).
     reviews = {r[1] for r in connection.execute('PRAGMA table_info(implementation_reviews)')}
     if 'decided_by' not in reviews:
         connection.execute('ALTER TABLE implementation_reviews ADD COLUMN decided_by TEXT')
@@ -593,23 +526,14 @@ def _upgrade_to_v29(connection):
         id INTEGER PRIMARY KEY CHECK(id=1), auto_revision INTEGER NOT NULL DEFAULT 1)''')
     connection.execute('INSERT OR IGNORE INTO verification_settings(id,auto_revision) VALUES(1,1)')
 
-
 def _upgrade_to_v30(connection):
-    # HL-PERS-001 §5B/§5D/§5E: a learned attribute must retain its supporting evidence, its origin
-    # (explicit user statement vs model inference) and its validity, and a correction must record who
-    # decided it and why. Legacy rows keep NULL origin: unknown is not the same as explicitly stated,
-    # and NULL sorts as "not explicit" in the profile ordering.
     columns = {r[1] for r in connection.execute('PRAGMA table_info(hl_memories)')}
     for name, ddl in (('evidence_excerpt', 'TEXT'), ('origin', 'TEXT'), ('confidence', 'REAL'),
                       ('expires_at', 'TEXT'), ('rationale', 'TEXT'), ('decided_by', 'TEXT')):
         if columns and name not in columns:
             connection.execute(f'ALTER TABLE hl_memories ADD COLUMN {name} {ddl}')
 
-
 def _upgrade_to_v31(connection):
-    # HL-PERS-001 §5F / §3 Consolidation: a correction to a learned memory must record who made it,
-    # why, and when — otherwise "corrected" is indistinguishable from "silently dropped". A reviewed
-    # candidate must also be mergeable, because a duplicate that adds nothing needs no replacement.
     connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_corrections (
         id INTEGER PRIMARY KEY AUTOINCREMENT, memory_id TEXT NOT NULL,
         action TEXT NOT NULL CHECK(action IN ('supersede','delete','merge')),
@@ -623,21 +547,13 @@ def _upgrade_to_v31(connection):
         if columns and name not in columns:
             connection.execute(f'ALTER TABLE hl_memory_reviews ADD COLUMN {name} {ddl}')
 
-
 def _upgrade_to_v32(connection):
-    # HL-PERS-001 §7 #5 / PA-04: a run must record which personality context it received, or
-    # "the profile adapted future behaviour" is unfalsifiable. Implementation evaluations already
-    # record their environment; tasks recording nothing was the inconsistency.
     columns = {r[1] for r in connection.execute('PRAGMA table_info(tasks)')}
     for name in ('applied_persona_sha256', 'applied_memory_ids', 'applied_lesson_ids'):
         if columns and name not in columns:
             connection.execute(f'ALTER TABLE tasks ADD COLUMN {name} TEXT')
 
-
 def _upgrade_to_v33(connection):
-    # HL-PERS-001 §2 layer 2 / §3 Experience: "experience" is a terminal, user-facing task outcome, not
-    # an internal adapter call. persona_experiences — the store the spec built for this layer — gains the
-    # task/goal it belongs to, and a unique task_id so one task contributes exactly one experience.
     columns = {r[1] for r in connection.execute('PRAGMA table_info(persona_experiences)')}
     if columns:
         for name in ('task_id', 'goal_id'):
@@ -650,11 +566,7 @@ def _upgrade_to_v33(connection):
     connection.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_persona_experiences_task'
                        ' ON persona_experiences(task_id)')
 
-
 def _upgrade_to_v34(connection):
-    # HL-AUTO-001 Phase 1 (§26.10): shared persistence + policy for autonomous initiative.
-    # Versioned opportunity/decision/portfolio records, audit grants and budget accounting.
-    # SQLite remains authoritative; dedupe fingerprints and idempotency keys are unique.
     connection.execute("""CREATE TABLE IF NOT EXISTS autonomy_policy_settings (
         id INTEGER PRIMARY KEY CHECK(id=1),
         mode TEXT NOT NULL DEFAULT 'observe'
@@ -724,16 +636,11 @@ def _upgrade_to_v34(connection):
         created_at TEXT NOT NULL)""")
     connection.execute('CREATE INDEX IF NOT EXISTS idx_autonomy_decisions_created'
                        ' ON autonomy_decisions(created_at)')
-    # Single-row policy settings: seed the default (Observe mode = no background execution).
     connection.execute("""INSERT INTO autonomy_policy_settings (id, updated_at)
         SELECT 1, ? WHERE NOT EXISTS (SELECT 1 FROM autonomy_policy_settings WHERE id=1)""",
         (now(),))
 
-
 def _upgrade_to_v35(connection):
-    # HL-AUTO-001 Phase 2 (§26.10): opportunity + learning. Skill evidence must come from a
-    # real exercise run (task_id), never a claimed expertise; ingestion is fingerprint-keyed
-    # so unchanged sources cannot spin an infinite loop.
     connection.execute("""CREATE TABLE IF NOT EXISTS initiative_settings (
         id INTEGER PRIMARY KEY CHECK(id=1),
         last_scan TEXT, last_error TEXT,
@@ -764,10 +671,7 @@ def _upgrade_to_v35(connection):
         created_at TEXT NOT NULL,
         UNIQUE(objective_id, task_id))""")
 
-
 def _upgrade_to_v36(connection):
-    # HL-AUTO-001 Phase 3 (§26.10): proposals -> project bootstrap. Autonomous projects are
-    # work-machine identities; host registration/apply stays a separate authorization (§26.7).
     connection.execute("""CREATE TABLE IF NOT EXISTS autonomy_projects (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL UNIQUE,
@@ -793,11 +697,7 @@ def _upgrade_to_v36(connection):
     connection.execute('CREATE INDEX IF NOT EXISTS idx_project_bootstraps_status'
                        ' ON project_bootstraps(status)')
 
-
 def _upgrade_to_v37(connection):
-    # HL-AUTO-001 Phase 4 (§26.10): portfolio orchestration. Milestones are durable, ordered,
-    # dependency-resolvable work items; a milestone's goal is its lease, so one milestone has
-    # at most one live goal and restarts reconcile instead of duplicating.
     connection.execute("""CREATE TABLE IF NOT EXISTS project_milestones (
         id TEXT PRIMARY KEY,
         project_name TEXT NOT NULL REFERENCES autonomy_projects(name),
@@ -816,20 +716,13 @@ def _upgrade_to_v37(connection):
     connection.execute('CREATE INDEX IF NOT EXISTS idx_project_milestones_project'
                        ' ON project_milestones(project_name, state, order_index)')
 
-
 def _upgrade_to_v39(connection):
-    # HL-LIB-001 M2: embedding retrieval metadata on library_chunks. BLOB holds raw
-    # float32 little-endian vector bytes; embed_model stamps the producing model so
-    # backfill() can re-embed mismatched rows. Purely additive — chunk identity
-    # (sha256, ordinal, page) is untouched.
     has_chunks = connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='library_chunks'").fetchone()
     if has_chunks:
         connection.execute('ALTER TABLE library_chunks ADD COLUMN embedding BLOB')
         connection.execute('ALTER TABLE library_chunks ADD COLUMN embed_model TEXT')
     else:
-        # Minimal legacy installs (e.g. a v33 DB that never received the v25 gate)
-        # have no library tables at all — create them complete, with the new columns.
         connection.execute("""CREATE TABLE IF NOT EXISTS library_sources (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             url TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
@@ -847,12 +740,7 @@ def _upgrade_to_v39(connection):
         )""")
         connection.execute('CREATE INDEX IF NOT EXISTS idx_library_chunks_source ON library_chunks(source_id,page)')
 
-
 def _upgrade_to_v38(connection):
-    # HL-AUTO-001 Phase 5 (§26.10): execution + experience. Every milestone outcome is
-    # scored against its recorded expectation with links to the real task/run artifacts;
-    # lessons require outcome evidence. UNIQUE(project, milestone, task) keeps scoring
-    # idempotent across restarts.
     connection.execute("""CREATE TABLE IF NOT EXISTS experience_records (
         id TEXT PRIMARY KEY,
         project_name TEXT,
@@ -869,20 +757,13 @@ def _upgrade_to_v38(connection):
     connection.execute('CREATE INDEX IF NOT EXISTS idx_experience_records_project'
                        ' ON experience_records(project_name, created_at)')
 
-
 def _upgrade_to_v40(connection):
-    # VM -> work machine terminology: the "VM" is a real laptop (the work
-    # machine), not a virtual machine. Rename the column everywhere it
-    # recorded a remote workspace path. Guarded so fresh installs (whose
-    # v22/v36 already created remote_path) are a no-op.
     for table in ('hl_projects', 'autonomy_projects', 'project_bootstraps'):
         cols = {r[1] for r in connection.execute(f'PRAGMA table_info({table})').fetchall()}
         if 'vm_path' in cols:
             connection.execute(f'ALTER TABLE {table} RENAME COLUMN vm_path TO remote_path')
 
-
 def _upgrade_to_v41(connection):
-    # Episodic and relational memory tables (memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation))
     connection.executescript("""
     CREATE TABLE IF NOT EXISTS hl_episodic_memories (
         id TEXT PRIMARY KEY,
@@ -926,7 +807,6 @@ def _upgrade_to_v41(connection):
     """)
     connection.commit()
 
-
 def _upgrade_to_v42(connection):
     """Consolidation settings table (memory-and-identity.md §5.2 (consolidation))."""
     connection.executescript("""
@@ -944,7 +824,6 @@ def _upgrade_to_v42(connection):
     """)
     connection.commit()
 
-
 def _upgrade_to_v43(connection):
     """HA-023: index events.task_id — store.events filters on it and /api/events?task_id=
     full-scanned the 131k-row table without it.
@@ -953,14 +832,10 @@ def _upgrade_to_v43(connection):
     (its filters are link-column equality, its scans order by the sequence primary key),
     so the index would only tax every event insert.
     """
-    # Synthetic legacy/fixture databases can predate the events table entirely;
-    # the index only applies where the table exists (real databases always have
-    # it — events is part of the v1 DDL).
     if connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").fetchone():
         connection.execute('CREATE INDEX IF NOT EXISTS idx_events_task_id ON events(task_id)')
     connection.commit()
-
 
 def _upgrade_to_v44(connection):
     """MEM-AUD-01 (memory-and-identity.md §3.1): identity becomes a versioned,
@@ -977,7 +852,6 @@ def _upgrade_to_v44(connection):
     if columns and 'applied_identity_revision' not in columns:
         connection.execute('ALTER TABLE tasks ADD COLUMN applied_identity_revision TEXT')
     connection.commit()
-
 
 def _upgrade_to_v45(connection):
     """MEM-AUD-03 (memory-and-identity.md §9): user-facing suppression and deletion.
@@ -1017,7 +891,6 @@ def _upgrade_to_v45(connection):
                        ' ON hl_memory_suppressions(kind, target_id)')
     connection.commit()
 
-
 def _upgrade_to_v46(connection):
     """MEM-AUD-04 (memory-and-identity.md §2/§5.3.5/§7): every memory record
     carries a user scope and an optional project scope.
@@ -1038,7 +911,6 @@ def _upgrade_to_v46(connection):
             connection.execute(f'ALTER TABLE {table} ADD COLUMN project_scope TEXT')
         connection.execute(
             f"UPDATE {table} SET user_scope='default' WHERE user_scope IS NULL OR user_scope=''")
-    # Index only tables that exist — a legacy database may predate some of them.
     for table, index in (('hl_memories', 'idx_hl_memories_scope'),
                          ('hl_episodic_memories', 'idx_hl_episodic_scope'),
                          ('hl_relational_memories', 'idx_hl_relational_scope')):
@@ -1048,7 +920,6 @@ def _upgrade_to_v46(connection):
             connection.execute(
                 f'CREATE INDEX IF NOT EXISTS {index} ON {table}(user_scope, project_scope)')
     connection.commit()
-
 
 def _upgrade_to_v47(connection):
     """MEM-AUD-04: the scope vocabulary is recorded so the active scopes are
@@ -1060,7 +931,6 @@ def _upgrade_to_v47(connection):
     connection.execute("INSERT OR IGNORE INTO hl_memory_scopes (scope,kind,created_at)"
                        " VALUES ('default','user',CURRENT_TIMESTAMP)")
     connection.commit()
-
 
 def _upgrade_to_v48(connection):
     """MEM-AUD-05 (memory-and-identity.md §5.1/§5.2/§7): evidence classes,
@@ -1114,7 +984,6 @@ def _upgrade_to_v48(connection):
                        ' ON hl_memory_sources(memory_id)')
     connection.commit()
 
-
 def _upgrade_to_v49(connection):
     """MEM-AUD-04/MEM-AUD-11: record how many context tokens a run actually
     received, so the budget is observable after the fact (not just asserted)."""
@@ -1122,7 +991,6 @@ def _upgrade_to_v49(connection):
     if columns and 'context_tokens' not in columns:
         connection.execute('ALTER TABLE tasks ADD COLUMN context_tokens INTEGER')
     connection.commit()
-
 
 def _upgrade_to_v50(connection):
     """MEM-AUD-07: request-level retrieval audit.
@@ -1155,7 +1023,6 @@ def _upgrade_to_v50(connection):
                        ' ON hl_retrieval_audit(request_id)')
     connection.commit()
 
-
 def _upgrade_to_v51(connection):
     """MEM-AUD-08: FTS5 index over the memory corpus.
 
@@ -1170,13 +1037,11 @@ def _upgrade_to_v51(connection):
             user_scope UNINDEXED, project_scope UNINDEXED,
             tokenize='porter unicode61')""")
     except sqlite3.OperationalError:
-        # SQLite built without FTS5: retrieval falls back to keyword ranking.
         pass
     connection.execute("""CREATE TABLE IF NOT EXISTS hl_memory_fts_meta (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL)""")
     connection.commit()
-
 
 def _upgrade_to_v52(connection):
     """MEM-AUD-06/MEM-AUD-09.
@@ -1227,7 +1092,6 @@ def _upgrade_to_v52(connection):
             connection.execute(f'ALTER TABLE consolidation_settings ADD COLUMN {name} {ddl}')
     connection.commit()
 
-
 def _upgrade_to_v53(connection):
     """MEM-AUD-10: recurring themes become durable, inspectable records.
 
@@ -1253,7 +1117,6 @@ def _upgrade_to_v53(connection):
                        ' ON hl_memory_themes(status, updated_at DESC)')
     connection.commit()
 
-
 def _upgrade_to_v54(connection):
     """MEM-AUD-13: verification status replaces arbitrary confidence.
 
@@ -1270,7 +1133,6 @@ def _upgrade_to_v54(connection):
                 "ALTER TABLE " + table +
                 " ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'unverified'")
     connection.commit()
-
 
 def _upgrade_to_v55(connection):
     """MEM-AUD-15 batch A / MEM-AT-09: origin on episodic + relational rows.
@@ -1291,7 +1153,6 @@ def _upgrade_to_v55(connection):
                 " ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'")
     connection.commit()
 
-
 def _upgrade_to_v56(connection):
     """MEM-AT-04: the retrieval audit records WHICH provider/model ran.
 
@@ -1308,7 +1169,6 @@ def _upgrade_to_v56(connection):
                 connection.execute(
                     f"ALTER TABLE hl_retrieval_audit ADD COLUMN {name} {kind}")
     connection.commit()
-
 
 def _build_registry():
     """Map target version -> upgrade function, failing loudly on drift.
@@ -1337,6 +1197,5 @@ def _build_registry():
             f'schema migration function(s) _upgrade_to_v{stray[0] if len(stray)==1 else stray} '
             f'defined beyond SCHEMA_VERSION={SCHEMA_VERSION}')
     return registry
-
 
 _MIGRATIONS = _build_registry()

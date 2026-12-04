@@ -15,7 +15,6 @@ import pathlib
 
 from hermes_life import memory_fts
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -23,7 +22,6 @@ def _store():
     store = Store(pathlib.Path(tmp) / 'life.db')
     migrate(store.connection)
     return store
-
 
 def _pipeline(store):
     from hermes_life.conversation_recall import Recall
@@ -35,11 +33,8 @@ def _pipeline(store):
     return recall, episodic, relational, RetrievalPipeline(
         store, recall, episodic, relational)
 
-
 def test_fts5_available_in_this_build():
-    # The feature is optional; the pipeline must work either way.
     assert isinstance(memory_fts.fts5_available(), bool)
-
 
 def test_fts_finds_a_match_the_keyword_floor_would_miss():
     store = _store()
@@ -50,7 +45,6 @@ def test_fts_finds_a_match_the_keyword_floor_would_miss():
     assert hits
     assert hits[0]['source'] == 'semantic'
     assert hits[0]['score'] > 0
-
 
 def test_fts_index_refreshes_after_new_memories():
     store = _store()
@@ -63,11 +57,9 @@ def test_fts_index_refreshes_after_new_memories():
     hits = memory_fts.search(store, 'quixotic receipts')
     assert len(hits) >= 2
 
-
 def test_evidence_quality_participates_in_the_ranking():
     store = _store()
     recall, _ep, _rel, pipeline = _pipeline(store)
-    # Same subject, different evidence class.
     inferred = recall.remember('The deployment window is probably around midnight.',
                                kind='workflow', origin='inferred')
     stated = recall.remember('The deployment window is around midnight.',
@@ -78,7 +70,6 @@ def test_evidence_quality_participates_in_the_ranking():
     scores = {entry['id']: entry['score'] for entry in result.entries}
     assert scores[stated['id']] > scores[inferred['id']]
 
-
 def test_entities_are_mined_from_real_memory_records():
     store = _store()
     recall, _ep, _rel, pipeline = _pipeline(store)
@@ -88,14 +79,11 @@ def test_entities_are_mined_from_real_memory_records():
                     kind='workflow', origin='explicit')
     mined = memory_fts.mine_entities(store)
     assert any('farewell' in phrase for phrase in mined)
-    # the phrase is not in the hardcoded product list, so it only exists
-    # because the memories exist
     assert 'farewell method' not in pipeline.extractor._known
     entities, _expansions = pipeline._extract('what does the farewell method need',
                                                pipeline._resolve_config(None))
     mined_hits = [e for e in entities if e[2] == 'mined']
     assert any('farewell' in e[0] for e in mined_hits)
-
 
 def test_pipeline_works_without_fts(monkeypatch):
     store = _store()

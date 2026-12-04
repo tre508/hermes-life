@@ -1,8 +1,6 @@
-/**
- * HL-UI-PLAN-001 §4.3.3 — contextual inspector selection types on Home.
- * One inspector ring (context-inspector.ts). A World bubble click selects the real
- * event; residents (incl. Hermes) and rooms keep their existing cards.
- */
+// Tests bubble inspection: typed bubble kind, click dispatch, recorded-fields-only card, and inspector-owned selection.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

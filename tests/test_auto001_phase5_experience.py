@@ -17,7 +17,6 @@ from hermes_life.portfolio import PortfolioEngine
 from hermes_life.schema import migrate
 from hermes_life.store import Store, now
 
-
 class StubAutonomy:
     def __init__(self):
         self.goals = {}
@@ -39,7 +38,6 @@ class StubAutonomy:
     def cancel(self, ident):
         raise ValueError('Only pending/interrupted goals can be cancelled')
 
-
 def _world(tmp_path, project='alpha'):
     store = Store(tmp_path / 'auto.db')
     migrate(store.connection)
@@ -59,7 +57,6 @@ def _world(tmp_path, project='alpha'):
         store.connection.commit()
     return store, registry, experience, portfolio
 
-
 def _seed_task(store, task_id, state, result=None, error=None):
     stamp = now()
     with store.lock:
@@ -68,7 +65,6 @@ def _seed_task(store, task_id, state, result=None, error=None):
             ' VALUES (?,?,?,?,?,?,?)', (task_id, 'milestone work', state, stamp, stamp,
                                         result, error))
         store.connection.commit()
-
 
 def test_success_outcome_scored_against_expectation_with_artifacts(tmp_path):
     store, registry, experience, portfolio = _world(tmp_path)
@@ -83,17 +79,14 @@ def test_success_outcome_scored_against_expectation_with_artifacts(tmp_path):
     assert 'CLI built; pytest 4 passed' in record['measured_result']
     assert 'task:t-ok' in record['evidence_refs'] and 'milestone:' + milestone['id'] in record['evidence_refs']
     assert record['lesson'] and 'task t-ok' in record['lesson']
-    # Idempotent: re-scoring the same artifacts does not duplicate.
     again = experience.record_outcome(milestone, store.task('t-ok'), goal={'id': 'goal-1'})
     assert again['duplicate'] is True
     assert len(experience.list()) == 1
-
 
 def test_failure_outcome_is_labelled_and_refines_ranking(tmp_path):
     store, registry, experience, portfolio = _world(tmp_path)
     policy = AutonomyPolicy(store)
     policy.configure(mode='suggest', allowlist=[])
-    # Chain the project to an opportunity so ranking refinement is observable.
     opportunity = registry.ingest('repeated_workflow', 'Automate exports',
                                   'Exports rebuilt by hand', evidence_refs=['task:e1'],
                                   dedupe_key='export-tool')
@@ -113,12 +106,10 @@ def test_failure_outcome_is_labelled_and_refines_ranking(tmp_path):
     assert record['lesson'].startswith('FAILURE LESSON')
     after = registry.get(opportunity['id'])['confidence']
     assert after < before, 'a measured failure must lower the opportunity ranking'
-    # A success on the same project raises it again, bounded.
     _seed_task(store, 't-good', 'completed', result='fixed')
     experience.record_outcome(milestone, store.task('t-good'))
     recovered = registry.get(opportunity['id'])['confidence']
     assert recovered == round(min(0.95, after + 0.05), 4)
-
 
 def test_bounded_retries_then_human_review(tmp_path):
     store, registry, experience, portfolio = _world(tmp_path)
@@ -131,7 +122,6 @@ def test_bounded_retries_then_human_review(tmp_path):
         retried = portfolio.retry_milestone(milestone['id'])
         assert retried['state'] == 'ready'
         assert retried['checkpoint']['attempts'] == attempt + 1
-        # simulate the retry failing again
         portfolio._set(milestone['id'], state='in_progress',
                        goal_id=f'g-retry-{attempt}')
         milestone = portfolio.on_goal_complete(f'g-retry-{attempt}', 'failed')
@@ -142,7 +132,6 @@ def test_bounded_retries_then_human_review(tmp_path):
     except ValueError as exc:
         raised = 'exhausted' in str(exc)
     assert raised, 'after MAX_RETRIES the blocker must require human review'
-    # A still-live goal must not be retried underneath itself.
     m2 = portfolio.add_milestone('alpha', 'Other', 'Other work')
     portfolio._set(m2['id'], state='blocked', blocker='waiting', goal_id='g-live')
     portfolio.autonomy.goals['g-live'] = {'id': 'g-live', 'state': 'running'}
@@ -152,7 +141,6 @@ def test_bounded_retries_then_human_review(tmp_path):
     except ValueError as exc:
         raised = 'still live' in str(exc)
     assert raised
-
 
 def test_phase5_end_to_end_and_restart(tmp_path):
     db = tmp_path / 'api.db'
@@ -182,7 +170,6 @@ def test_phase5_end_to_end_and_restart(tmp_path):
         assert record['classification'] == 'success'
         assert record['task_id'] and record['goal_id'] and record['milestone_id']
         assert record['expected_result'] == 'export tool works'
-        # The task artifact is real and fetchable.
         task = client.get(f"/api/tasks/{record['task_id']}").json()
         assert task['state'] == 'completed'
     with TestClient(create_app(database=db, adapter=FakeAdapter())) as restored:
@@ -190,7 +177,6 @@ def test_phase5_end_to_end_and_restart(tmp_path):
         assert len(experiences) == 1, 'experience records survive restart without duplicates'
         milestones = restored.get('/api/autonomy/projects/gamma/milestones').json()['milestones']
         assert milestones[0]['state'] == 'completed'
-
 
 class FakeAdapter:
     def available(self):return True

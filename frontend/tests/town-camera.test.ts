@@ -1,9 +1,6 @@
-/**
- * HERMESHA §2/§11 — perspective "operations-centre" camera framing.
- *
- * The framing math is pure (town-camera.ts) so it is unit-tested here; the
- * renderer/world wiring is asserted structurally.
- */
+// Tests town camera math: bounds centering and radius, framing within the frustum, margin and aspect effects, and renderer focus/overview driving.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -41,7 +38,7 @@ test('frameBounds places the camera above the target along the eye direction', (
     const c = boundsCenter(box);
     assert.ok(pose.position.y > c.y, 'camera is above the facility');
     assert.equal(pose.fov, DEFAULT_FOV);
-    // position = target + unitDir * distance
+
     const d = cameraDirection(OVERVIEW_ELEVATION, -22);
     const dist = Math.hypot(pose.position.x - c.x, pose.position.y - c.y, pose.position.z - c.z);
     assert.ok(dist > 0);
@@ -134,8 +131,6 @@ test('ease and lerpPose are well-behaved', () => {
         assert.ok(close(at1.target[axis], b.target[axis]), `t=1 target.${axis}`);
     }
 });
-
-// --------------------------------------------------------------------------- wiring
 
 test('the renderer uses a perspective camera and exposes focus/overview', () => {
     assert.match(v2, /new THREE\.PerspectiveCamera\(/);

@@ -1,45 +1,36 @@
-/** Project editor lib: Monaco Editor mounted into the file-editor slot.
- *
- * Phase 4.15's editor was a bare <textarea>; this module isolated every editor
- * import behind a small facade so the engine could be swapped without touching
- * project-tab. It now hosts MONACO EDITOR (Projects spec §9 — the editing engine
- * associated with VS Code). Monaco is lazy-loaded: the base bundle never grows,
- * the ~editor chunk only arrives when the first file opens.
- *
- * The caller supplies a prefs getter; changing prefs takes effect via refresh()
- * (no editor rebuild, no cursor/history loss). Programmatic set() never fires
- * the caller's onChange — only real user edits mark a document dirty.
- */
+// Shared Monaco-based project editor wrapper with persisted preferences and theme handling.
+
+
 export type EditorPrefs={fontSize:number;wrap:boolean;dark:boolean};
 
 export type EditorPos={line:number;column:number};
 
 export type ProjectEditor={
-  /** Full document text (what the save path sends via PUT). */
+
   get():string;
-  /** Replace the document; a path re-picks the highlighter by extension. */
+
   set(value:string, path?:string):void;
   hasFocus():boolean;
   focus():void;
-  /** Re-apply the caller's current prefs in place. */
+
   refresh():void;
-  /** Called once per USER edit (programmatic set() never fires it). */
+
   onChange(cb:()=>void):void;
-  /** The current selection text (editor-side "Send selection"). */
+
   selection():string;
-  /** The scroll surface (engine-agnostic). */
+
   scrollTop():number;
   setScrollTop(px:number):void;
-  /** Cursor position (1-based line/column); {1,1} before Monaco mounts. */
+
   getCursor():EditorPos;
-  /** Subscribe to cursor moves (VS Code status-bar behaviour). */
+
   onCursor(cb:(pos:EditorPos)=>void):void;
-  /** Run a Monaco editor action by name ('undo','redo','selectAll','find');
-   *  no-op before Monaco mounts or for unknown actions. */
+  
+
   exec(action:string):void;
 };
 
-/** Monaco language id for a path's extension; unknown reads as plain text. */
+
 function languageId(path:string){
   const ext=(path||'').split('.').pop()?.toLowerCase()||'';
   if(ext==='ts'||ext==='mts'||ext==='cts'||ext==='tsx'||ext==='jsx')return 'typescript';
@@ -53,7 +44,7 @@ function languageId(path:string){
   return 'plaintext';
 }
 
-/** Register the VS Code Dark Modern editor theme once (Projects spec §2). */
+
 async function ensureTheme(monacoEditor:any):Promise<void>{
   monacoEditor.defineTheme('hermes-ide',{
     base:'vs-dark',inherit:true,colors:{
@@ -68,9 +59,6 @@ async function ensureTheme(monacoEditor:any):Promise<void>{
     },rules:[]});
 }
 
-/** Mount a Monaco editor into `host` and hand back the value facade. The real
- *  editor is built lazily (Monaco is a ~MB chunk); until it resolves the facade
- *  buffers set() payloads and applies them once ready, so no caller changes. */
 export function attachProjectEditor(host:HTMLElement,getPrefs:()=>EditorPrefs):ProjectEditor{
   let ed:any=null;let model:any=null;let editorApi:any=null;
   let pending='';let lastPath='';
@@ -81,10 +69,7 @@ export function attachProjectEditor(host:HTMLElement,getPrefs:()=>EditorPrefs):P
   async function ensure(){
     if(ed||initing)return;initing=true;
     try{
-      // DEV-only worker shim: Vite's dev server cannot resolve Monaco's
-      // `new URL(...?esm, import.meta.url)` worker reference (editorWebWorkerMain
-      // 404). Point MonacoEnvironment at the ESM worker through a module-type
-      // blob worker; in production Vite bundles the worker and Monaco finds it.
+
       if((import.meta as any).env?.DEV&&!(self as any).MonacoEnvironment){
         (self as any).MonacoEnvironment={
           getWorker():Worker{
@@ -107,7 +92,7 @@ export function attachProjectEditor(host:HTMLElement,getPrefs:()=>EditorPrefs):P
         scrollbar:{verticalScrollbarSize:10,horizontalScrollbarSize:10},
       });
       model.onDidChangeContent(()=>{if(!squelch)userChange?.()});
-      // VS Code status-bar behaviour: push cursor moves out to the bar.
+
       ed.onDidChangeCursorPosition((e:any)=>{
         cursorPos={line:e.position.lineNumber,column:e.position.column};
         if(cursorCb)cursorCb(cursorPos);

@@ -1,17 +1,6 @@
 <!doctype html>
-<!--
-  State harness — tool activity rendering (chat audit §15).
+<!-- State harness for tool-activity rendering in chat traces: multiple tool-step cards exercising the shipped #hc-panel-scoped rules. -->
 
-  Open:  http://127.0.0.1:5173/harness/trace-display.html
-
-  Why this exists: the chat transcript is behind the evaluation gate in a headless
-  load, so a live tool trace cannot be inspected. This page drives the REAL
-  toolAction() / resultSummary() / formatDuration() from /src/trace-format.ts with
-  synthetic payloads and renders them with the REAL stylesheet, one card per kind.
-
-  The DOM shape mirrors renderTraceInto() in src/hermes-chat.ts — keep the two in
-  sync when the markup changes.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -85,8 +74,8 @@
     const panel = panelEl();
     const row = h('div', 'hc-tool');
     const line = h('div', 'hc-tool-line');
-    // mirrors renderTraceInto(): status glyph (● live / ✓ done), step number,
-    // tool-name pill, monospace command.
+
+
     const status = h('span', 'hc-tool-status' + (c.ms === undefined ? ' hc-tool-live' : ''), c.ms === undefined ? '●' : '✓');
     const num = h('span', 'hc-tool-num', String(idx + 1) + '.');
     const pill = h('span', 'hc-tool-name', act.name);
@@ -96,8 +85,8 @@
     row.append(line);
     if (c.result !== undefined) {
       const summary = resultSummary(String(c.result));
-      // mirrors renderTraceInto(): failures (summary starts with "failed · ")
-      // get the hc-tool-failed class so the red styling is exercised here too.
+
+
       row.append(h('div', 'hc-tool-out' + (summary.startsWith('failed · ') ? ' hc-tool-failed' : ''), '→ ' + summary));
       if (hasMoreDetail(String(c.result))) {
         const more = h('details', 'hc-tool-more');
@@ -110,7 +99,7 @@
     grid.append(box);
   });
 
-  // The trace headline shown while a task is running.
+
   const steps = CASES.slice(0, 3).map(c => ({ label: c.tool, args: c.args }));
   const last = steps[steps.length - 1];
   const head = document.createElement('section');

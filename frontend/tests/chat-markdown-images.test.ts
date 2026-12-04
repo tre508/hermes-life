@@ -1,10 +1,6 @@
-/**
- * Phase 3 — chat markdown images (HA-014) + attachment provenance/persistence/
- * preview (HA-037/038/039) + Artifacts picker + mode control (HA-011 contract).
- *
- * safeImageSrc is a pure guard and gets real headless coverage; the DOM work is
- * pinned source-contract style (the repo's established pattern).
- */
+// Tests safe image sources in markdown, image and reference chip rendering, upload marking, chip persistence and preview, and the composer-owned attach mode.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,8 +14,6 @@ const src = join(here, '..', 'src');
 const md = readFileSync(join(src, 'chat-markdown.ts'), 'utf8');
 const attach = readFileSync(join(src, 'chat-attach.ts'), 'utf8');
 
-// ── HA-014: image source guard (pure) ─────────────────────────────────────
-
 test('safeImageSrc admits only inert image sources', () => {
     assert.equal(safeImageSrc('https://example.com/a.png'), 'https://example.com/a.png');
     assert.equal(safeImageSrc('http://example.com/a.png'), 'http://example.com/a.png');
@@ -32,8 +26,8 @@ test('safeImageSrc admits only inert image sources', () => {
 });
 
 test('HA-014: markdown renders images and host-path reference chips', () => {
-    // Behavioral proof (escape-proof): extract the real pattern from the
-    // source and match actual markdown against it.
+
+
     const patLine = md.split('\n').find(l => l.includes('const pattern')) ?? '';
     const extracted = /const pattern = \/(.*)\/g;/.exec(patLine)?.[1] ?? '';
     const re = new RegExp(extracted, 'g');
@@ -46,8 +40,6 @@ test('HA-014: markdown renders images and host-path reference chips', () => {
     assert.match(md, /safeImageSrc/, 'the guard is on the render path');
 });
 
-// ── HA-037: uploaded vs host-reference provenance ─────────────────────────
-
 test('HA-037: uploads are marked and distinguished in the send block', () => {
     assert.match(attach, /uploaded\?:boolean/, 'chip type carries provenance');
     assert.match(attach, /uploaded:true/, 'upload path marks its chips');
@@ -55,8 +47,6 @@ test('HA-037: uploads are marked and distinguished in the send block', () => {
     assert.match(attach, /\[Host references\]/, 'the send block names host references separately');
     assert.ok(attach.includes('dataset.uploaded'), 'the chip shows the provenance badge');
 });
-
-// ── HA-038: chips persist per conversation ────────────────────────────────
 
 test('HA-038: chips survive reloads and conversation switches', () => {
     assert.match(attach, /const CHIPS_KEY=/, 'a persistence key exists');
@@ -66,15 +56,11 @@ test('HA-038: chips survive reloads and conversation switches', () => {
         'switching conversations swaps the chips');
 });
 
-// ── HA-039: preview popover ───────────────────────────────────────────────
-
 test('HA-039: chips open a preview popover', () => {
     assert.match(attach, /showChipPreview/, 'preview entry point exists');
     assert.match(attach, /hc-chip-preview/, 'popover is rendered');
     assert.match(attach, /Preview unavailable here/, 'honest fallback when no reader applies');
 });
-
-// ── HA-014 artifacts source + HA-011 mode-control contract ────────────────
 
 test('Artifacts picker reads the durable file-change records', () => {
     assert.match(attach, /item\('Artifacts…'/, 'menu source exists');

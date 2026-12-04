@@ -1,10 +1,6 @@
-/**
- * convo-redesign.md §4/§6 — the task composer's state machine.
- *
- * The composer's behaviour is driven by ONE pure function so the mapping from
- * task/chain records to composer mode is testable without a DOM, and so the
- * five modes can never drift from the five the stylesheet styles.
- */
+// Tests the task composer: mode derivation from task and chain state, styled modes, a single send path, and the shared draft ledger.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -30,8 +26,8 @@ test('running / queued → follow-up, and it does NOT pretend to steer the run',
         const c = copy({ state, hasConversation: true });
         assert.equal(c.mode, 'followup');
         assert.match(c.label, /follow-up/i);
-        // The backend is single-flight and has no endpoint for input to a
-        // running task, so the copy must say the follow-up is linked, not live.
+
+
         assert.match(c.hint, /cannot steer/i);
     }
 });

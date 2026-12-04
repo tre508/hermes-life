@@ -15,9 +15,6 @@ from uuid import uuid4
 from .guest_env import ENV_RESOLVER, for_worker
 from .store import now
 
-# Fixed operations executed by the work machine's Python; model text never becomes shell source.
-# FLOW-007A: interpreter resolution comes from guest_env, so a revision tests with the
-# run's platform environment and never with a workspace the agent just created.
 REVISION_GUEST = for_worker(ENV_RESOLVER + r'''
 import json,pathlib,re,shutil,subprocess,sys
 x=json.load(sys.stdin)
@@ -114,8 +111,6 @@ class ImplementationRevision:
             cols={r[1] for r in self.store.connection.execute('PRAGMA table_info(implementation_revisions)')}
             if 'original_run_json' not in cols:
                 self.store.connection.execute('ALTER TABLE implementation_revisions ADD COLUMN original_run_json TEXT')
-            # HL-VERIFY-001 part D: who requested a revision (NULL means a human). This module
-            # owns both tables, so the column is guaranteed here as well as in the migration.
             for table in ('implementation_reviews', 'implementation_review_history'):
                 columns = {r[1] for r in self.store.connection.execute('PRAGMA table_info(' + table + ')')}
                 if columns and 'decided_by' not in columns:
@@ -132,7 +127,6 @@ class ImplementationRevision:
         return {'attempts':attempts,'review_history':history}
 
     def _archive_request(self, run_id, expected_decided_at=None):
-        # Atomically release immutable review so a human can adjudicate again.
         with self.store.lock:
             row=self.store.connection.execute(
                 "SELECT * FROM implementation_reviews WHERE run_id=? AND decision='revision_requested'",(run_id,)).fetchone()
@@ -159,7 +153,6 @@ class ImplementationRevision:
             self._archive_request(run_id,review['decided_at'])
 
     def queue(self, run_id):
-        # Queue an attempt, bounded per human review decision.
         run=self.implementer.get(run_id)
         if run is None:raise KeyError('Implementation not found')
         review=self.reviewer.get_decision(run_id)
@@ -176,7 +169,6 @@ class ImplementationRevision:
                 'SELECT COUNT(*) FROM implementation_revisions WHERE run_id=? AND created_at>=?',
                 (run_id,review['decided_at'])).fetchone()[0]
             if count>=self.MAX_ATTEMPTS:
-                # Historical installations can be exhausted without having closed the review.
                 exhausted=True
             else:
                 exhausted=False
@@ -197,7 +189,6 @@ class ImplementationRevision:
 
     def start(self):
         if self._thread and self._thread.is_alive():return
-        # Interrupted in-flight runs must not be executed twice after restart.
         with self.store.lock:
             self.store.connection.execute("UPDATE implementation_revisions SET state='interrupted',updated_at=? WHERE state='running'",(now(),))
             self.store.connection.execute("UPDATE implementation_revisions SET state='rollback_pending',updated_at=? WHERE state IN ('promoting','verifying')",(now(),))
@@ -208,13 +199,10 @@ class ImplementationRevision:
                 prior=self.store.connection.execute(
                     'SELECT 1 FROM implementation_revisions WHERE run_id=? LIMIT 1',
                     (r['run_id'],)).fetchone()
-            # Recover missing enqueue after a durable review, not a failed attempt.
-            # A failed attempt must be retried explicitly by the reviewer.
             if prior:continue
             try:self.queue(r['run_id'])
             except (ValueError,KeyError):pass
         self._stop.clear()
-        # Recover unfinished promotion before allowing retries or additional work.
         with self.store.lock:
             pending_recovery=[dict(r) for r in self.store.connection.execute(
                 "SELECT * FROM implementation_revisions WHERE state='rollback_pending'")]
@@ -271,7 +259,6 @@ class ImplementationRevision:
             self.store.connection.commit()
 
     def _recover(self, item, explanation):
-        # Restore work-machine candidate and pre-promotion run state on recoverable faults.
         ident=item['id']
         self._update(ident,'rollback_pending',error=explanation[:2000])
         try:
@@ -298,10 +285,6 @@ class ImplementationRevision:
             snap=self.reviewer._snapshot(run_id)
             if snap['snapshot_sha256']!=item['snapshot_sha256']:
                 raise ValueError('Candidate changed since revision was requested')
-            # FLOW-007B: a revision tests with the run's platform environment and never with a
-            # workspace the agent just created. A pre-FLOW-007 run keeps its recorded venv, and
-            # an environment that cannot be made usable is reported instead of silently
-            # switching evaluator; the original candidate is left untouched either way.
             self.implementer._ensure_environment(run_id)
             target=self._guest({'operation':'prepare','id':run_id,'attempt':ident})['path']
             self._update(ident,'running',staging_path=target)
@@ -324,22 +307,18 @@ class ImplementationRevision:
                 self.store.emit('implementation.revision_failed',{'run_id':run_id,'attempt_id':ident,'status':result['status']})
                 self._close_if_exhausted(run_id)
                 return
-            # Recheck unchanged source and review approval immediately before promotion.
             if self.reviewer._snapshot(run_id)['snapshot_sha256']!=item['snapshot_sha256']:
                 raise ValueError('Candidate changed while revision was running')
             current=self.reviewer.get_decision(run_id)
             if not current or current['decision']!='revision_requested':raise ValueError('Review state changed')
-            # Persist rollback metadata BEFORE the filesystem swap (restart-safe).
             original={k:run.get(k) for k in ('state','baseline_json','candidate_json','error')}
             self._update(ident,'promoting',original_run_json=json.dumps(original))
             self._guest({'operation':'promote','id':run_id,'attempt':ident})
             self._update(ident,'verifying')
-            # Re-evaluation may fail; the original candidate is still available in backup.
             self.implementer._evaluate(run_id,run['state'])
             new_state=self.implementer.get(run_id)['state']
             if new_state!='candidate_passed':
                 raise RuntimeError('Promoted revision did not pass independent reevaluation: '+new_state)
-            # Finalize review archival and attempt state in ONE SQLite transaction.
             with self.store.lock:
                 record=self.store.connection.execute(
                     "SELECT * FROM implementation_reviews WHERE run_id=? AND decision='revision_requested'",(run_id,)).fetchone()
@@ -358,7 +337,6 @@ class ImplementationRevision:
                     self.store.connection.rollback()
                     raise
             self.store.emit('implementation.revision_completed',{'run_id':run_id,'attempt_id':ident,'state':new_state})
-            # HL-VERIFY-001: a promoted revision is a new candidate; verify it again.
             self.implementer._auto_verify(run_id)
         except Exception as exc:
             with self.store.lock:

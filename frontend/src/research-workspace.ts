@@ -1,22 +1,6 @@
-/**
- * Research workspace (P5; hermesha-unified-ui-spec.md §5 — Work, Activity,
- * Knowledge and Research).
- *
- * One session surface over REAL endpoints only — this module invents no
- * records and no progress:
- *   - Sources & matched facts ... /api/library/sources + /api/library/search
- *     (each fact carries its source id / URL / page as its citation anchor)
- *   - Findings ................. /api/discoveries (the work graph's discovery
- *     records; displayed status comes from the workflow chain annotation)
- *   - Open questions ........... /api/curiosity
- *   - Vault note links ......... /api/memory/search (Obsidian, read-only here)
- *
- * Promotion to durable knowledge is an EXPLICIT user action via
- * POST /api/memory/notes (memory write contract: memory-and-identity.md;
- * authorization policy,
- * atomic write, vault verification) — never an automatic side effect, and
- * it preserves the evidence links in the note body.
- */
+// Research workspace: runs retrieval sessions over library sources and vault notes, renders findings and curiosities, and promotes discoveries.
+
+
 import { onNavigationChange } from './navigation-state.ts';
 
 type Rec = Record<string, unknown>;
@@ -75,9 +59,6 @@ function sourceTitle(src: SourceRec | undefined, matchSourceId: unknown): string
     return `Source ${s(matchSourceId) || '—'}`;
 }
 
-/** One matched fact with its citation anchor (hermesha-unified-ui-spec.md §5:
- * every fact traceable
- *  to a document/URL). The anchor is the registered source's own URL. */
 function factCard(match: LibraryMatch, openUrl: (url: string) => void): HTMLElement {
     const card = make('article', '', 'research-fact');
     const src = sources.find(x => s(x.id) === s(match.source_id));
@@ -96,9 +77,6 @@ function factCard(match: LibraryMatch, openUrl: (url: string) => void): HTMLElem
     return card;
 }
 
-/** A discovery record rendered as a finding, with an explicit promotion
- *  action. The note body keeps the provenance trail (project, path, line,
- *  discovery id) so the vault note never loses its evidence links. */
 function findingCard(item: Discovery, promote: (d: Discovery) => void): HTMLElement {
     const card = make('article', '', 'research-finding');
     card.append(make('strong', s(item.note).slice(0, 160) || 'Discovery'));
@@ -191,10 +169,6 @@ function render(openUrl: (url: string) => void, openNote: (id: string) => void, 
     }
 }
 
-/** Explicit promotion (memory write contract: memory-and-identity.md): the user
- * presses the button,
- *  the service validates and atomically writes, and the response confirms the
- *  real revision. Queued intent is never displayed as success. */
 async function promoteFinding(d: Discovery): Promise<void> {
     const title = s(d.note).slice(0, 80).trim() || `Discovery ${s(d.id).slice(0, 8)}`;
     const body = [
@@ -215,7 +189,7 @@ async function promoteFinding(d: Discovery): Promise<void> {
     }
 }
 
-/** Run a session query across sources, findings, questions and vault notes. */
+
 async function runSession(query: string): Promise<void> {
     if (inFlight) return inFlight;
     inFlight = (async () => {
@@ -231,9 +205,7 @@ async function runSession(query: string): Promise<void> {
             const q = lastQuery.toLowerCase();
             const allDisc = list<Discovery>(disc);
             const allCur = list<Curiosity>(cur);
-            // Findings/questions are the work graph's own records: the session
-            // view filters them by the topic, showing everything when no
-            // record matches rather than pretending the topic has no work.
+
             findings = allDisc.filter(d => `${s(d.note)} ${s(d.rationale)} ${s(d.project)}`.toLowerCase().includes(q));
             questions = allCur.filter(c => `${s(c.question)} ${s(c.rationale)} ${s(c.category)}`.toLowerCase().includes(q));
             if (!findings.length && allDisc.length) findings = allDisc;
@@ -252,14 +224,11 @@ function openExternal(url: string): void {
     window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-/** Opening a vault note stays in ONE memory store: the Knowledge surface owns
- *  note detail, so Research hands over the note id to it
- *  (hermesha-unified-ui-spec.md §5 — cross-surface handoff). */
 function openVaultNote(noteId: string): void {
     if (!noteId) return;
     const input = $<HTMLInputElement>('vault-query');
     if (input) input.value = '';
-    // Route through the Knowledge workspace and ask it to show the note.
+
     window.dispatchEvent(new CustomEvent('hermes:open-note', { detail: { note_id: noteId } }));
 }
 
@@ -271,12 +240,12 @@ function boot(): void {
         const input = $('research-query') as HTMLInputElement | null;
         void runSession(input?.value ?? '');
     });
-    // Refresh the work-graph slices whenever the workspace becomes visible —
-    // findings and questions are live states, not cached promises.
+
+
     onNavigationChange(nav => {
         if (nav.workspace !== 'research') return;
         if (!lastQuery) {
-            // First visit: show the real work-graph records without a filter.
+
             void runSession('');
             return;
         }

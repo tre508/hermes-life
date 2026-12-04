@@ -1,17 +1,6 @@
 <!doctype html>
-<!--
-  Plans master-detail harness — redesign §7.
+<!-- Plans harness (redesign section 7): reproduces the legacy plans card to prove de-nested master-detail layout, with POSTs logged to a wire log. -->
 
-  Mounts the REAL work-reviews-ui.ts against a stubbed fetch:
-
-      http://127.0.0.1:5173/harness/plans.html
-
-  Fixtures cover every plan state: proposed (awaiting approval, with steps,
-  criteria, evidence), approved-not-started (Start implementation), approved
-  with a run in progress, superseded duplicate. The legacy index.html markup
-  the module retires (formulation + investigation-plans card) is reproduced
-  verbatim so the de-nesting is exercised too. POSTs land in #wire.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -81,9 +70,9 @@
     const respond = (body, status = 200) => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
     log.textContent += `${method} ${url}\n`;
     if (url.includes('/api/investigation-plans/') && url.endsWith('/criteria')) return respond({ deliverable_class: 'code_change', compiler_note: 'ok', criteria: [{ ordinal: 1, criterion_text: 'Regression tests pass', checks: [{ kind: 'pytest' }] }] });
-    if (url.includes('/api/investigation-plans/')) return respond({});                    // approve POSTs
+    if (url.includes('/api/investigation-plans/')) return respond({});                    
     if (url.includes('/api/investigation-plans')) return respond(PLANS);
-    if (url.includes('/api/implementations/')) return respond({});                        // review-state etc
+    if (url.includes('/api/implementations/')) return respond({});                        
     if (url.includes('/api/implementations')) return respond([]);
     if (url.includes('/api/verification/settings')) return respond({ auto_revision: false, max_auto_revisions: 1 });
     log.textContent += '  (unstubbed)\n';

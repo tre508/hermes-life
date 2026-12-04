@@ -21,7 +21,6 @@ from hermes_life.conversation_memory import ConversationMemory
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
-
 @pytest.fixture()
 def memory(tmp_path, monkeypatch):
     """A store, a conversation memory, and a vault we are allowed to write in."""
@@ -31,7 +30,6 @@ def memory(tmp_path, monkeypatch):
     store = Store(str(tmp_path / 'hl.sqlite3'))
     migrate(store.connection)
     return store, ConversationMemory(store), vault / 'Hermes-Life' / 'Conversations'
-
 
 def _seed(store, memory, prompt='hello there'):
     """One conversation with a user turn, an assistant turn and a revision."""
@@ -45,9 +43,6 @@ def _seed(store, memory, prompt='hello there'):
         (str(uuid.uuid4()), cid, turn['id'], 'revised', 'rev-' + uuid.uuid4().hex[:8], '2026-01-01T00:00:00'))
     store.connection.commit()
     return cid
-
-
-# ---------------------------------------------------------------- the store
 
 def test_delete_removes_the_conversation_and_everything_that_points_at_it(memory):
     store, mem, _ = memory
@@ -63,7 +58,6 @@ def test_delete_removes_the_conversation_and_everything_that_points_at_it(memory
     assert count('hl_turn_revisions', 'conversation_id') == 0
     assert mem.turns(cid) == []
 
-
 def test_delete_leaves_the_other_conversations_alone(memory):
     store, mem, _ = memory
     keep = _seed(store, mem, 'keep me')
@@ -73,7 +67,6 @@ def test_delete_leaves_the_other_conversations_alone(memory):
 
     assert [c['id'] for c in mem.list()] == [keep]
     assert len(mem.turns(keep)) == 2
-
 
 def test_delete_keeps_the_task_records(memory):
     """A task is the worker's audit trail, not chat content."""
@@ -89,25 +82,20 @@ def test_delete_keeps_the_task_records(memory):
     left = store.connection.execute('SELECT COUNT(*) FROM tasks WHERE id=?', ('task-audit',)).fetchone()[0]
     assert left == 1
 
-
 def test_deleting_an_unknown_conversation_reports_false(memory):
     _, mem, _ = memory
     assert mem.delete(str(uuid.uuid4())) is False
     assert mem.delete('') is False
     assert mem.delete('not-a-uuid') is False
 
-
-# ---------------------------------------------------------------- the mirror
-
 def test_delete_removes_this_conversations_mirror_note(memory):
     store, mem, notes = memory
     cid = _seed(store, mem)
-    assert (notes / f'{cid}.md').is_file()          # the mirror is really there first
+    assert (notes / f'{cid}.md').is_file()
 
     mem.delete(cid)
 
     assert not (notes / f'{cid}.md').exists()
-
 
 def test_a_foreign_note_is_never_touched(memory):
     """Only `<uuid>.md` inside our own Conversations folder is a deletion target."""
@@ -121,16 +109,12 @@ def test_a_foreign_note_is_never_touched(memory):
     assert mem._unmirror('not-a-uuid') == 'refused'
     assert foreign.is_file()
 
-
-# ---------------------------------------------------------------- the route
-
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.delenv('HERMES_LIFE_GATE_PASSWORD_HASH', raising=False)
     monkeypatch.delenv('HERMES_LIFE_GATE_PASSKEY_STORE', raising=False)
     app = create_app(database=str(tmp_path / 'route.sqlite3'))
     return TestClient(app), app
-
 
 def test_route_deletes_and_then_reports_it_gone(client):
     http, app = client
@@ -144,6 +128,5 @@ def test_route_deletes_and_then_reports_it_gone(client):
     assert first.json() == {'deleted': cid}
     assert cid not in [c['id'] for c in http.get('/api/conversations').json()['conversations']]
 
-    # Gone is not the same as never existed, and the second answer says so.
     assert http.delete(f'/api/conversations/{cid}').status_code == 404
     assert http.delete(f'/api/conversations/{uuid.uuid4()}').status_code == 404

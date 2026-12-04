@@ -13,11 +13,8 @@ from .experience import MAX_RETRIES
 
 MILESTONE_STATES = ('pending', 'ready', 'in_progress', 'completed', 'blocked', 'failed',
                     'cancelled')
-#: Background portfolio goals run at a priority below ordinary user goals (default 50+),
-#: so a direct user request is always selected first by Autonomy.tick.
 BACKGROUND_PRIORITY = 30
 DEFAULT_ESTIMATE_SECONDS = 1800.0
-
 
 class PortfolioEngine:
     def __init__(self, store, policy, bootstrapper):
@@ -25,12 +22,9 @@ class PortfolioEngine:
         self.policy = policy
         self.bootstrapper = bootstrapper
         self.lock = store.lock
-        # Injected by create_app: the existing Autonomy instance, for goal enqueue/cancel.
         self.autonomy = None
-        # Injected by create_app: ExperienceEngine for outcome scoring (Phase 5).
-        self.experience = None  # injected by create_app: the existing Autonomy instance
+        self.experience = None
 
-    # -- milestone records --------------------------------------------------------
     def add_milestone(self, project_name, title, prompt, order_index=0, dependency_ids=None,
                       acceptance_criteria=None, estimated_seconds=DEFAULT_ESTIMATE_SECONDS):
         project = self.bootstrapper.project(project_name)
@@ -121,7 +115,6 @@ class PortfolioEngine:
             self.store.connection.commit()
         return self.get_milestone(ident)
 
-    # -- selection ----------------------------------------------------------------
     def _dependencies_satisfied(self, milestone):
         for dep in milestone['dependency_ids']:
             dep_row = self._row(dep)
@@ -144,14 +137,12 @@ class PortfolioEngine:
                 continue
             for milestone in self.milestones(project['name']):
                 if milestone['state'] not in ('pending', 'ready'):
-                    # A dependency-blocked milestone becomes eligible as soon as its
-                    # dependencies are actually completed (covers restart cases too).
                     if not (milestone['state'] == 'blocked'
                             and str(milestone['blocker'] or '').startswith('Waiting on milestone')
                             and self._dependencies_satisfied(milestone)[0]):
                         continue
                 if milestone['goal_id']:
-                    continue  # leased: one live goal per milestone
+                    continue
                 satisfied, dep = self._dependencies_satisfied(milestone)
                 if not satisfied:
                     self._set(milestone['id'], state='blocked',
@@ -184,7 +175,6 @@ class PortfolioEngine:
             return None
         if status == 'completed':
             milestone = self._set(row['id'], state='completed', checkpoint={'result': 'passed'})
-            # Unblock dependents whose dependencies are now all completed.
             for candidate in self.milestones():
                 if candidate['state'] != 'blocked' or not candidate['blocker']:
                     continue
@@ -197,8 +187,6 @@ class PortfolioEngine:
         else:
             milestone = self._set(row['id'], state='blocked',
                                   blocker=f'Goal finished as {status}; review and retry')
-        # A project whose last open milestone is done may be marked completed later; the
-        # portfolio state stays explicit rather than inferred.
         if self.experience is not None and goal_id:
             try:
                 goal = self.autonomy.get(goal_id) if self.autonomy else None
@@ -232,7 +220,6 @@ class PortfolioEngine:
         self.store.emit('milestone.retried', {'milestone_id': ident, 'attempts': attempts + 1})
         return updated
 
-    # -- restart reconciliation ---------------------------------------------------
     def reconcile(self):
         """Resolve every in_progress milestone against the ACTUAL goal state. Never
         enqueues a duplicate: a leased milestone with a live goal stays untouched; a
@@ -252,12 +239,10 @@ class PortfolioEngine:
             elif goal['state'] in ('failed', 'cancelled'):
                 self._set(milestone['id'], state='blocked', blocker=f'Goal {goal["state"]}')
                 reconciled['blocked'] += 1
-            # 'pending'/'running' goals are still live: leave the lease alone.
         if any(reconciled.values()):
             self.store.emit('portfolio.reconciled', reconciled)
         return reconciled
 
-    # -- user controls ------------------------------------------------------------
     def pause(self, project_name):
         project = self.bootstrapper.set_project_state(project_name, 'paused')
         if project is None:
@@ -282,7 +267,7 @@ class PortfolioEngine:
                 try:
                     self.autonomy.cancel(milestone['goal_id'])
                 except ValueError:
-                    pass  # goal already terminal
+                    pass
                 self._set(milestone['id'], state='cancelled', blocker='Project cancelled')
         self.store.emit('project.cancelled', {'project_name': project_name})
         return self.bootstrapper.project(project_name)

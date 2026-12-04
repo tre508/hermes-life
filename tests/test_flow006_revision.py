@@ -97,7 +97,6 @@ def test_post_promotion_evaluation_failure_restores_original_and_reopens_retry(e
     assert store.connection.execute("SELECT state FROM implementation_runs WHERE id='run'").fetchone()['state']=='candidate_failed'
     assert worker.queue('run')['attempt']==2
 
-
 def test_three_failures_reopen_review_for_new_decision(env):
     worker,store,engine,_=env
     worker._guest=lambda x:({'path':'/vm/revision'} if x['operation']=='prepare' else
@@ -108,11 +107,9 @@ def test_three_failures_reopen_review_for_new_decision(env):
         worker._execute(row)
     assert store.connection.execute('SELECT * FROM implementation_reviews WHERE run_id="run"').fetchone() is None
     assert len(worker.list('run')['review_history'])==1
-    # The reviewer may now reject the candidate or explicitly request a NEW three-attempt cycle.
     store.connection.execute("INSERT INTO implementation_reviews(run_id,decision,evidence_sha256,criteria_json,feedback,decided_at) VALUES ('run','rejected','abc','[false]','No further work','2030-01-01T00:00:00+00:00')")
     store.connection.commit()
     assert store.connection.execute('SELECT decision FROM implementation_reviews').fetchone()['decision']=='rejected'
-
 
 def test_review_archive_error_rolls_back_promotion(env):
     worker,store,engine,_=env

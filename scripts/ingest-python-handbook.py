@@ -10,7 +10,6 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-
 def request_json(base, method, route, payload=None):
     data = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
     req = urllib.request.Request(base + route, data=data, method=method,
@@ -21,12 +20,9 @@ def request_json(base, method, route, payload=None):
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f'Library API {method} {route}: HTTP {exc.code}: {exc.read(600).decode(errors="replace")}') from exc
 
-
 def main():
     parser=argparse.ArgumentParser(description='Ingest the Python Handbook from an isolated Hermes Life VM')
     parser.add_argument('--api', default='http://127.0.0.1:8766')
-    # No worker default: source config/hermes-life-lenovo.env (or pass --vm/--user/--key) so this
-    # can never drive a machine that is no longer the coding worker.
     parser.add_argument('--vm', default=os.environ.get('HERMES_LIFE_VM_HOST'))
     parser.add_argument('--user', default=os.environ.get('HERMES_LIFE_VM_USER'))
     parser.add_argument('--key', default=os.environ.get('HERMES_LIFE_VM_KEY'))
@@ -34,7 +30,6 @@ def main():
     if not (args.vm and args.user and args.key):
         parser.error('coding worker not configured: source config/hermes-life-lenovo.env, or pass --vm/--user/--key')
     base=args.api.rstrip('/')
-    # Fail before remote work if library isn't installed or backend is down.
     status=request_json(base,'GET','/api/library/sources')
     if 'sources' not in status: raise RuntimeError('Unexpected Knowledge Library API response')
     remote_script=Path(__file__).with_name('_vm_extract_handbook.py').read_bytes()
@@ -101,7 +96,6 @@ def main():
             stderr.seek(0)
             err=stderr.read()
             if err and (process.returncode or not ended): print(err[-4000:],file=sys.stderr)
-
 
 if __name__ == '__main__':
     try: main()

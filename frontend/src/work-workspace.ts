@@ -1,23 +1,6 @@
-/**
- * Unified Work workspace. The backing is:
- *  - /api/tasks (every task)                  — task list / metadata
- *  - /api/workflow/status                     — task → discovery/plan/run/verify/review
- *  - /api/conversations/{cid}/turns           — chronological turns for the
- *                                                 active task's conversation
- *  - /api/investigation-plans/{plan_id}/approve (POST)
- *  - /api/implementations/{run_id}/review     via hermes:open-task event
- *
- * Selecting a task renders:
- *   1. an actionable panel whose buttons come from the workflow `next_action`
- *      field (review_investigation / approve_plan / open_review / history…)
- *   2. the execution timeline (the conversation thread, auto-refreshing on
- *      hermes:event); communication itself lives in Chat (§8)
- *
- * Work subviews (Tasks / Discover / Goals / Planning / Build) are exclusive
- * panels under #workview-outlet. Only one is visible at a time. Switching is
- * driven by navigation-state.ts openWorkView() → onNavigationChange → setWorkView().
- * No scrollIntoView for navigation.
- */
+// Work task workspace: filtered task list, per-task detail with stage views, action panel for approvals and task timeline.
+
+
 import { type LifeStage, type Chain, type TaskRec } from './task-lifecycle.ts';
 import { lifecycleStrip } from './work-lifecycle.ts';
 import { openWorkView, openTask, openActivityForTask, onNavigationChange, getCurrentWorkView, registerTaskValidator, setSelection, type WorkView } from './navigation-state.ts';
@@ -38,15 +21,13 @@ let chainByTask: ChainMap = {};
 let selectedId: string | null = null;
 let currentStages: LifeStage[] = [];
 
-// The conversation bound to the currently rendered task — used by the
-// "Open in Chat" hand-off so the floating chat continues THIS thread.
 let selectedConversationId: string | null = null;
 
-// Track the currently rendered task's identity to avoid unnecessary rebuilds
+
 let renderedTaskId: string | null = null;
 let renderedConversationId: string | null = null;
 
-// Per-workview scroll position restoration
+
 const scrollPositions: Record<string, number> = {};
 let currentWorkView = 'tasks';
 
@@ -57,9 +38,6 @@ async function api(path: string): Promise<{ [k: string]: unknown } | unknown[]> 
     return text ? JSON.parse(text) : {};
 }
 
-/** Controlled empty state for a deep-linked task that does not exist
- *  (deleted, or the id was mistyped). Never a silent disappearance: the
- *  user sees what happened and a way back. */
 function showTaskNotFound(id: string) {
     renderedTaskId = null;
     renderedConversationId = null;
@@ -98,8 +76,8 @@ async function loadData() {
     renderList();
     if (currentWorkView === 'results') renderResultsLibrary();
     if (selectedId) {
-        // A selected task that vanished between refreshes gets the
-        // controlled empty state — never a silent disappearance.
+
+
         if (tasks.length && !tasks.some(t => str(t.id) === selectedId)) {
             showTaskNotFound(selectedId);
             return;
@@ -108,7 +86,7 @@ async function loadData() {
     }
 }
 
-// §8 execution-management state: filter tab + search + project/origin/sort.
+
 type TaskFilter = 'all' | 'running' | 'queued' | 'completed' | 'cancelled' | 'failed';
 let taskFilter: TaskFilter = 'all';
 let taskQuery = '';
@@ -116,19 +94,19 @@ let taskProjectFilter = '';
 let taskOriginFilter = '';
 let taskSortOrder: 'new' | 'old' = 'new';
 const taskOriginOf = (t: TaskRec): string => (t.conversation_id ? 'Chat' : 'Autonomous');
-const taskProjectOf = taskProject; // §8: project from the prompt's @name marker (user-typed truth).
+const taskProjectOf = taskProject; 
 
 function stateClass(s: string): string {
     const st = s.toLowerCase();
     if (['queued', 'pending'].includes(st)) return 'queued';
     if (['running'].includes(st)) return 'running';
     if (st === 'completed') return 'completed';
-    // §8: Cancelled and Failed are distinct states — never one colour.
+
     if (st === 'cancelled') return 'cancelled';
     return 'failed';
 }
 
-/** §8: compact execution records — tabs by state, search, one row per task. */
+
 function renderList() {
     const host = $('task-list'); if (!host) return;
     const count = $('work-task-count'); if (count) count.textContent = `${tasks.length} total`;
@@ -145,9 +123,9 @@ function renderList() {
         taskFilter,
         id => { taskFilter = id as TaskFilter; renderList(); }));
 
-    // The search input survives re-render: typing only redraws the rows.
+
     host.append(searchInput('Search tasks…', q => { taskQuery = q; renderTaskRows(); }, taskQuery));
-    // §8 wireframe: Project ▾ and Origin ▾ over real fields, Sort over the real timestamp.
+
     const projects = [...new Set(tasks.map(taskProjectOf).filter(Boolean))].sort();
     const projectSelect = document.createElement('select');
     projectSelect.className = 'task-filter-select'; projectSelect.setAttribute('aria-label', 'Filter by project');
@@ -191,7 +169,7 @@ function renderTaskRowsInto(rows: HTMLElement) {
             tasks.length ? 'Try another status tab or clear the search.' : 'Submit one from Home or Chat — every execution appears here as a record.'));
         return;
     }
-    // §8 wireframe: a compact execution-records table — Task | Project | Origin | State | Updated.
+
     rows.append(tableHead(['Task', 'Project', 'Origin', 'State', 'Updated']));
     for (const t of filtered) {
         const row = node('div', '', 'task-record-row');
@@ -216,7 +194,7 @@ function renderTaskRowsInto(rows: HTMLElement) {
 function selectTask(id: string) {
     const changed = selectedId !== id;
     selectedId = id;
-    renderedTaskId = null; // Force fresh render on selection change
+    renderedTaskId = null; 
     renderedConversationId = null;
     renderList();
     renderDetail(id);
@@ -228,9 +206,7 @@ function selectTask(id: string) {
     if (detail) detail.hidden = false;
     if (center) center.classList.add('work-detail-open');
     if (empty) empty.style.display = 'none';
-    // A real selection change is a navigation gesture: it updates the
-    // canonical state (and pushes a history entry). Same-task re-selection
-    // (background refresh) replaces the URL instead.
+
     if (changed) openTask(id, { destination: 'work' });
 }
 
@@ -258,7 +234,7 @@ function lifecycleStages(stages: LifeStage[]): string {
     for (const s of stages) {
         const li = document.createElement('li');
         li.textContent = s.label;
-        li.className = s.state; // pending / current / complete / blocked / failed map to CSS classes
+        li.className = s.state; 
         ol.append(li);
     }
     return ol.outerHTML;
@@ -274,20 +250,15 @@ function openResults(id: string) {
     openTask(id, { destination: 'results' });
 }
 
-/** §5: land on the implementation run's card in Builds, which shows the
- *  candidate/baseline test outcome plus the verification verdicts. */
 function openBuildRun(runId: string) {
     openWorkView('builds');
     setSelection('builds', { kind: 'build', id: runId });
-    // The card mounts on the next render tick; scroll once it exists.
+
     window.setTimeout(() => {
         document.getElementById(`hl415-run-${runId}`)?.scrollIntoView({ block: 'nearest' });
     }, 0);
 }
 
-/** §5: the candidate review owns the revision decision. Deep-link to it rather
- *  than firing the mutation from here — the review holds the snapshot hash,
- *  criteria verdicts and feedback field the request requires. */
 function openCandidateReview(runId: string) {
     openWorkView('builds');
     window.dispatchEvent(new CustomEvent('hermes:open-review', { detail: { run_id: runId } }));
@@ -301,8 +272,6 @@ function jumpTo(stageKey: string) {
     openWorkView(view as WorkView);
 }
 
-// Legacy per-stage renderer kept so the Work subnav (Discover / Planning /
-// Build) still has a usable card. Not the primary view anymore.
 function renderStage(key: string, t: TaskRec, c: Chain | null) {
     const body: HTMLElement[] = [];
     const card = (title: string, bodyHTML: string) => {
@@ -351,33 +320,33 @@ function renderStage(key: string, t: TaskRec, c: Chain | null) {
     return body;
 }
 
-/** Reconcile the task detail in place — only rebuild if task/conversation identity changed. */
+
 function reconcileDetail(id: string) {
     const t = tasks.find(x => x.id === id); if (!t) return;
     const c = chainByTask[id] ?? null;
     const convId = t.conversation_id ? String(t.conversation_id) : '';
 
-    // If same task and same conversation, just update dynamic parts
+
     if (renderedTaskId === id && renderedConversationId === convId) {
         updateDynamicParts(t, c);
         return;
     }
 
-    // Otherwise full rebuild (task or conversation changed)
+
     renderDetail(id);
     renderedTaskId = id;
     renderedConversationId = convId;
 }
 
-/** Update only dynamic parts of the detail view (action panel, context) without rebuilding the thread. */
+
 function updateDynamicParts(t: TaskRec, c: Chain | null) {
-    // Update action panel
+
     const actionPanelHost = $('task-detail-container')?.querySelector('.task-actions');
     if (actionPanelHost) {
         actionPanelHost.replaceChildren(renderActionPanel(t, c));
     }
 
-    // Update context panel
+
     renderContext(str(t.id));
 }
 
@@ -386,9 +355,6 @@ function renderDetail(id: string) {
     const t = tasks.find(x => x.id === id); if (!t) return;
     const c = chainByTask[id] ?? null;
     updateSelection(t);
-
-    // Tear down the previous selection's thread (each gets its
-    // own DOM and listener set; we want a clean slate on task switch).
 
     host.replaceChildren();
     const shell = node('div', '', 'task-detail-shell');
@@ -405,8 +371,8 @@ function renderDetail(id: string) {
         'task-detail-meta');
     headMain.append(h, meta);
     head.append(headMain);
-    // §8: Chat is where you communicate — the task surface only hands off to
-    // the canonical conversation (same event the composer used to dispatch).
+
+
     if (cId) {
         const openConv = node('button', 'Open conversation →') as HTMLButtonElement;
         openConv.type = 'button';
@@ -419,13 +385,11 @@ function renderDetail(id: string) {
         head.append(openConv);
     }
     shell.append(head);
-    // §13: the task's connected lifecycle, from the chain the list already loaded.
+
     if (c) shell.append(lifecycleStrip(c as Parameters<typeof lifecycleStrip>[0]));
 
     shell.append(renderActionPanel(t, c));
 
-    // §8: Tasks manages and inspects execution — the conversation itself stays
-    // in Chat (reachable via the Open conversation hand-off above).
     const st = str(t.state).toLowerCase();
     const resultText = st === 'cancelled'
         ? (str(t.error) || 'Cancelled — no final response was recorded.')
@@ -468,8 +432,6 @@ function renderDetail(id: string) {
     renderedConversationId = cId;
 }
 
-/** §8 execution timeline: the task's own events, oldest first, one mark per
- *  state transition. Data is the same event log the Activity view reads. */
 async function loadTaskTimeline(taskId: string, host: HTMLElement) {
     try {
         const res = await fetch(`/api/events?tail=500&correlation_id=${encodeURIComponent(taskId)}`, { headers: { Accept: 'application/json' } });
@@ -483,7 +445,7 @@ async function loadTaskTimeline(taskId: string, host: HTMLElement) {
             'task.failed': 'Failed',
             'task.cancelled': 'Cancelled by user',
         };
-        // One entry per transition type: the FIRST of each, in chronological order.
+
         const seen = new Set<string>();
         const marks: Array<{ label: string; at: string; kind: string }> = [];
         for (const e of own) {
@@ -506,10 +468,6 @@ async function loadTaskTimeline(taskId: string, host: HTMLElement) {
     }
 }
 
-/** Compose the actionable next-action panel from the task's chain.
- *  Each button maps to an existing backend endpoint or to the authoritative
- *  event the rest of the app already emits. We never fabricate an "Apply
- *  Changes" button without an authorized backend route. */
 function renderActionPanel(t: TaskRec, c: Chain | null): HTMLElement {
     const panel = node('div', '', 'task-actions');
     const next = c ? String(c.next_action || '') : '';
@@ -521,9 +479,6 @@ function renderActionPanel(t: TaskRec, c: Chain | null): HTMLElement {
 
     const buttons: Array<{ label: string; action: () => void; kind: string }> = [];
 
-    // Approval workflow integration — fetch the plan content once and
-    // surface Approve / Request changes inline (P1). The magic constant is
-    // hand-rolled because we can't yet add a follow-on workflow call.
     if (next === 'review_investigation') {
         buttons.push({ label: 'Review plan →', kind: 'primary',
             action: () => openWorkView('plans') });
@@ -533,10 +488,6 @@ function renderActionPanel(t: TaskRec, c: Chain | null): HTMLElement {
         }
     }
 
-    // Cross-view sync — every Work task has three macros: Activity for
-    // raw events, Results for the durable answer, and the conversation
-    // (already mounted center). Stage them as buttons so the user never
-    // has to guess which view holds what.
     buttons.push({ label: 'Follow activity for this task →', kind: 'secondary',
         action: () => openActivityForTask(String(t.id)) });
     buttons.push({ label: 'Open in Results →', kind: 'secondary',
@@ -550,9 +501,7 @@ function renderActionPanel(t: TaskRec, c: Chain | null): HTMLElement {
             action: () => openResults(String(t.id)) });
     }
     if (isTerminal) {
-        // Spec §4 + §5: actionable investigation results — buttons
-        // generated from task type and lifecycle state, never fabricated
-        // "Apply Changes" without an authorized backend endpoint.
+
         buttons.push({ label: 'Open evidence →', kind: 'primary',
             action: () => openResults(String(t.id)) });
         buttons.push({ label: 'Request additional investigation', kind: 'primary',
@@ -573,15 +522,6 @@ function renderActionPanel(t: TaskRec, c: Chain | null): HTMLElement {
             action: () => openWorkView(stage === 'review' ? 'builds' : stage === 'in_progress' ? 'discoveries' : stage as WorkView) });
     }
 
-    // convo-redesign.md §5 — completed implementation. Three of the doc's four
-    // actions already live in the Builds subview: the run card shows the
-    // candidate/baseline test outcome and the candidate review owns the
-    // revision decision (it needs the snapshot hash, per-criterion verdicts and
-    // reviewer feedback, which this panel does not hold). So these DEEP-LINK
-    // rather than duplicating a mutation — one owner per backend operation.
-    // A submit-for-approval action is deliberately absent: no
-    // implementation-approval route exists (the only approve endpoint is
-    // plan-scoped).
     if (runId) {
         buttons.push({ label: 'View test results →', kind: 'primary',
             action: () => openBuildRun(runId) });
@@ -605,8 +545,6 @@ function renderActionPanel(t: TaskRec, c: Chain | null): HTMLElement {
     return panel;
 }
 
-
-
 async function postPlanApproval(planId: string) {
     try {
         const res = await fetch(`/api/investigation-plans/${encodeURIComponent(planId)}/approve`, { method: 'POST' });
@@ -617,14 +555,11 @@ async function postPlanApproval(planId: string) {
     }
 }
 
-/** Open Activity workspace filtered to this task's events. */
+
 function openActivityFiltered(taskId: string) {
     openActivityForTask(taskId);
 }
 
-/** Pre-fill a pre-canned follow-up prompt in Hermes Chat instead of a
- *  local composer (HL-CONV-001): Chat is the single place the user
- *  writes. Opens Chat on this task's conversation with the draft. */
 function prefillComposer(prompt: string) {
     const detail: { conversation_id?: string; task_id: string; prefill: string } = {
         task_id: String(selectedId || ''),
@@ -634,9 +569,6 @@ function prefillComposer(prompt: string) {
     window.dispatchEvent(new CustomEvent('hermes:open-in-chat', { detail }));
 }
 
-/** Actionable-investigation-results CTA: build a specific follow-up
- *  instruction derived from the plan's fingerprint and reason, then
- *  submit it as a linked task on the same conversation. */
 function prefillInvestigateCta(taskId: string, c: Chain | null) {
     const fingerprint = c?.fingerprint ? String(c.fingerprint).slice(0, 160) : '';
     const reason = c?.reason ? String(c.reason).slice(0, 200) : '';
@@ -650,14 +582,10 @@ function prefillInvestigateCta(taskId: string, c: Chain | null) {
 }
 
 function updateSelection(t: TaskRec | null) {
-    // HL-WORK-001 M1: the panel is owned by context-inspector; this view
-    // only declares its (typed) selection. A task selection therefore
-    // cannot leak into other workviews.
+
     setSelection('tasks', t ? { kind: 'task', id: str(t.id) } : null);
 }
 
-// Tasks-view inspector card (registered once; reads live module state so
-// refreshes keep the card current without re-registering).
 registerKindRenderer('task', (sel, body) => {
     const t = tasks.find(x => str(x.id) === sel.id);
     if (!t) {
@@ -666,9 +594,7 @@ registerKindRenderer('task', (sel, body) => {
     }
     const c = chainByTask[sel.id];
     body.append(node('strong', str(t.prompt) || 'Task'));
-    // Spec §10: the inspector card answers the SAME questions with the SAME
-    // records the task's center context card (buildFactsCard) renders — one
-    // selection, one set of answers, no contradiction between surfaces.
+
     body.append(fqLine(FQ.status, `${str(t.state)} · ${c ? str(c.status) : 'manual task'}`));
     body.append(fqLine(FQ.why, c?.project
         ? `project ${str(c.project)}${c.reason ? ` — ${str(c.reason)}` : ''}`
@@ -695,15 +621,6 @@ registerSummaryProvider('tasks', () => ({
     chips: tasks.length ? [{ label: 'tasks', count: tasks.length }] : undefined,
 }));
 
-/* =====================================================================
- * Contextual right-column panel (P1: actionable investigation results
- * + approval workflow integration + task-centered context cards).
- *
- * Cards stacked top-to-bottom, additive. The first card is always the
- * chain facts; subsequent cards add (in this order): plan, criteria,
- * recent activity, actionable buttons that don't fit in the center column.
- * ===================================================================== */
-
 function renderContext(id: string | null) {
     const host = $('task-context');
     if (!host) return;
@@ -721,20 +638,16 @@ function renderContext(id: string | null) {
 
     host.append(buildFactsCard(t, c));
 
-    // Inline approval card on approve_plan / review_investigation (and a
-    // graceful degradation when no plan_id is available).
     if (c && (c.next_action === 'approve_plan' || c.next_action === 'review_investigation')) {
         const planId = String(c.plan_id || '');
         if (planId) host.append(buildApprovalCard(planId, t, c));
     }
 
-    // If a live, recently finished implementation has run_id + criteria,
-    // surface the criteria card under "Accept / Reject" context.
     if (c && (c.run_id || c.verification)) {
         host.append(buildRunCard(t, c));
     }
 
-    // Recent activity for this specific task — last 5 events.
+
     void loadRecentActivity(String(t.id || ''), host);
 }
 
@@ -781,7 +694,7 @@ async function loadRecentActivity(taskId: string, host: HTMLElement) {
         const url = `/api/events?tail=500&correlation_id=${encodeURIComponent(taskId)}`;
         const res = await fetch(url, { headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        // Server doesn't filter by task_id — fall back to client filter.
+
         const all = await res.json() as Array<{ task_id?: string; type?: string; timestamp?: string; sequence?: number }>;
         const own = all.filter(e => String(e.task_id || '') === taskId).slice(0, 5);
         if (!own.length) return;
@@ -805,7 +718,7 @@ async function loadRecentActivity(taskId: string, host: HTMLElement) {
         card.append(list);
         host.append(card);
     } catch (err) {
-        // Empty card placeholder — the activity feed is optional context.
+
         console.warn('Could not load recent activity', err);
     }
 }
@@ -842,7 +755,7 @@ async function loadPlanApprovalCard(
         const report = typeof plan.report === 'string' ? plan.report : '';
         body.textContent = report.length > 1200 ? `${report.slice(0, 1200)}…` : report || '(no report body)';
         approveBtn.disabled = false; changesBtn.disabled = false;
-        // Best-effort criteria fetch — non-fatal if absent.
+
         try {
             const cRes = await fetch(`/api/investigation-plans/${encodeURIComponent(planId)}/criteria`);
             if (cRes.ok) {
@@ -912,13 +825,13 @@ window.addEventListener('hermes:event', ((ev: Event) => {
     }
 }) as EventListener);
 
-/** Save current scroll position for the active workview. */
+
 function saveScrollPosition(view: string) {
     const outlet = $('workview-outlet');
     if (outlet) scrollPositions[view] = outlet.scrollTop;
 }
 
-/** Restore scroll position for a workview. */
+
 function restoreScrollPosition(view: string) {
     const outlet = $('workview-outlet');
     if (outlet && scrollPositions[view] !== undefined) {
@@ -926,7 +839,7 @@ function restoreScrollPosition(view: string) {
     }
 }
 
-/** Update heading/breadcrumb for the active workview. */
+
 function updateWorkHeading(view: string) {
     const heading = $('work-heading');
     const subheading = $('work-subheading');
@@ -948,30 +861,23 @@ function updateWorkHeading(view: string) {
     subheading.textContent = desc;
 }
 
-/** Switch the active Work subview.
- *  - Shows only the target panel, hides others
- *  - Updates subnav button active/aria-pressed state
- *  - Updates heading/breadcrumb
- *  - Saves current panel's scroll position, restores target's
- *  - Does NOT use scrollIntoView for navigation
- *  - Preserves the task thread when leaving Tasks (DOM persists) */
 function setWorkView(view: string) {
     const validViews = ['overview', 'portfolio', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results'];
     if (!validViews.includes(view)) view = 'tasks';
 
-    // Save scroll position of current view before switching
+
     saveScrollPosition(currentWorkView);
 
-    // Hide all workview panels
+
     document.querySelectorAll<HTMLElement>('#workview-outlet > .workview-panel').forEach(panel => {
         panel.hidden = true;
     });
 
-    // Show target panel
+
     const targetPanel = $(`workview-${view}`);
     if (targetPanel) targetPanel.hidden = false;
 
-    // Update subnav buttons
+
     const nav = $('work-subnav');
     if (nav) {
         nav.querySelectorAll<HTMLButtonElement>('button[data-workview]').forEach(btn => {
@@ -981,10 +887,10 @@ function setWorkView(view: string) {
         });
     }
 
-    // Update heading/breadcrumb
+
     updateWorkHeading(view);
 
-    // Restore scroll position for target view
+
     restoreScrollPosition(view);
 
     if (view === 'results') renderResultsLibrary();
@@ -992,20 +898,11 @@ function setWorkView(view: string) {
     currentWorkView = view;
 }
 
-/* =====================================================================
- * §11 Results — searchable library of durable outcomes with TYPE tabs.
- * The type (investigation / implementation / report) is the backend
- * resolver's outcome_class, derived from the linked chain — Research and
- * Artifact classes stay a deferred gap until the backend classifies them.
- * The list is built from the SAME /api/tasks records the Tasks view reads;
- * opening a record hands the selection to navigation-state (destination
- * results), which the existing response/evidence document renderer follows.
- * ===================================================================== */
 type ResultFilter = 'all' | 'investigation' | 'implementation' | 'report' | 'research' | 'artifact';
 let resultFilter: ResultFilter = 'all';
 let resultQuery = '';
 
-//: §11 presentable outcome-type names (the backend emits lowercase outcome_class ids).
+
 function resultTypeLabel(oc: string): string {
     switch (oc) {
         case 'investigation': return 'Investigation';
@@ -1017,7 +914,7 @@ function resultTypeLabel(oc: string): string {
     }
 }
 
-/** Project from the task prompt's leading "@<name>" marker (user-typed data). */
+
 function taskProject(t: { prompt?: unknown }): string {
     const m = /^\s*@([a-zA-Z0-9_-]+)/.exec(str(t.prompt || ''));
     return m ? m[1] : '';
@@ -1038,7 +935,7 @@ function renderResultsLibrary() {
     if (selectedResultId) {
         const t = tasks.find(x => str(x.id) === selectedResultId);
         if (t) { renderResultDetail(host, t); return; }
-        selectedResultId = null; // the record vanished — fall back to the library
+        selectedResultId = null; 
     }
     const FILTERS: Array<[ResultFilter, string]> = [
         ['all', 'All'], ['investigation', 'Investigations'],
@@ -1054,7 +951,7 @@ function renderResultsLibrary() {
         resultFilter,
         id => { resultFilter = id as ResultFilter; selectedResultId = null; renderResultsLibrary(); }));
     host.append(searchInput('Search outcomes…', q => { resultQuery = q; renderResultRows(); }, resultQuery));
-    // §11: Project ▾ over the prompt's @name marker; Date ▾ over real timestamps.
+
     const projects = [...new Set(tasks.map(taskProject).filter(Boolean))].sort();
     const projectSelect = document.createElement('select');
     projectSelect.className = 'task-filter-select'; projectSelect.setAttribute('aria-label', 'Filter by project');
@@ -1094,7 +991,7 @@ function renderResultRowsInto(rows: HTMLElement) {
             'Outcomes appear when executions finish — completed reports, failed records with their error, and cancelled runs with their termination status.'));
         return;
     }
-    // §11 wireframe: compact outcomes table — Outcome | Type | Project | Date.
+
     rows.append(tableHead(['Outcome', 'Type', 'Project', 'Date']));
     for (const t of filtered) {
         const id = str(t.id);
@@ -1117,9 +1014,6 @@ function renderResultRowsInto(rows: HTMLElement) {
     }
 }
 
-/** §11: document-style outcome view — the durable record, readable as a
- *  document. Cancelled/failed executions expose their termination status and
- *  evidence here, never a perpetual "working" indicator. */
 function renderResultDetail(host: HTMLElement, t: TaskRec) {
     const id = str(t.id);
     const chain = chainByTask[id] ?? null;
@@ -1134,7 +1028,7 @@ function renderResultDetail(host: HTMLElement, t: TaskRec) {
     if (outcomeClass) head.append(node('span', resultTypeLabel(outcomeClass), 'hl415-chip'));
     host.append(head);
     host.append(node('p', `${taskProject(t) ? taskProject(t) + ' · ' : ''}${new Date(str(stamp)).toLocaleString()}${t.conversation_id ? ' · from chat conversation ' + str(t.conversation_id).slice(0, 8) : ' · autonomous run'}`, 'hl415-caption'));
-    // §13: the outcome's connected lifecycle, from the chain the library loaded.
+
     if (chain) host.append(lifecycleStrip(chain as Parameters<typeof lifecycleStrip>[0]));
     host.append(tabStrip(RESULT_TABS.map(([tid, label]) => ({ id: tid, label })), resultDetailTab, (tid) => { resultDetailTab = tid as ResultDetailTab; renderResultsLibrary(); }));
     const body = node('div', '', 'hl415-plan-body');
@@ -1215,26 +1109,19 @@ function wireSubnav() {
     });
 }
 
-// Deep-link validation: the Work workspace owns the loaded task list.
-// Returning null (list not yet loaded) lets the deep link through
-// optimistically; a nonexistent id is caught after loadData lands.
 registerTaskValidator(() => (tasks.length ? tasks.map(t => str(t.id)) : null));
 
-// React to canonical workspace/workview/task changes from navigation-state.
-// Covers deep links, Back/Forward restores, and cross-module openTask calls.
 onNavigationChange((nav) => {
     if (nav.workspace !== 'work') return;
     setWorkView(nav.workView);
-    // §11: a deep link into Results (openResults / "Open evidence →") selects that
-    // outcome in the library — the document-style detail replaces the retired
-    // legacy response workspace as the destination.
+
     if (nav.workView === 'results') {
         if (nav.selectedTaskId) { selectedResultId = nav.selectedTaskId; resultDetailTab = 'summary'; renderResultsLibrary(); }
         return;
     }
     if (nav.selectedTaskId && nav.selectedTaskId !== selectedId) {
-        // Deep link / Back-Forward restore: select the task. A missing id
-        // gets the controlled empty state instead of silence.
+
+
         if (tasks.length && !tasks.some(t => str(t.id) === nav.selectedTaskId)) {
             showTaskNotFound(nav.selectedTaskId);
             return;
@@ -1245,20 +1132,16 @@ onNavigationChange((nav) => {
     }
 });
 
-// Initialize workView from navigation-state (in case it was set before this module loaded)
+
 setWorkView(getCurrentWorkView());
 
-// P2 cross-view sync: a 3D resident click dispatches `hermes:task:focus`
-// with the resident's task_id. We open the task in Work (thread/composer)
-// via the canonical navigation intent. One event gets every workspace
-// onto the same authoritative execution context.
 window.addEventListener('hermes:task:focus', ((ev: Event) => {
     const id = (ev as CustomEvent<{ id?: string }>).detail?.id;
     if (!id) return;
-    // Canonical intent: open task in Work workspace (Tasks subview)
+
     openTask(id, { destination: 'work' });
-    // The list may not have rendered yet (loadData is async); retry up
-    // to a few hundred ms before giving up.
+
+
     let attempts = 0;
     const trySelect = () => {
         const entry = document.querySelector<HTMLElement>(`#task-list .task-entry[data-task-id="${CSS.escape(String(id))}"]`);
@@ -1272,8 +1155,6 @@ window.addEventListener('hermes:task:focus', ((ev: Event) => {
     trySelect();
 }) as EventListener);
 
-// hermes:workview is now handled by navigation-state's onNavigationChange
-// listener above. Kept as no-op for any legacy dispatchers.
 window.addEventListener('hermes:workview', ((ev: Event) => {
     // Handled by onNavigationChange → setWorkView
 }) as EventListener);
@@ -1282,10 +1163,10 @@ let started = false;
 function initialize() {
     if (started) return; started = true;
     wireSubnav();
-    // §2 sidebar foot: the autonomy scheduler lives in Goals — one control,
-    // one destination, no duplicated state in the sidebar.
+
+
     $('work-sidebar-foot')?.addEventListener('click', () => openWorkView('goals'));
-    // Initialize scroll position tracking for Tasks view
+
     scrollPositions.tasks = 0;
     void loadData();
     window.setInterval(() => { if (selectedId) void loadData(); }, 15000);

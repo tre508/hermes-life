@@ -22,7 +22,6 @@ leaves the same state.
 import json
 import time
 
-#: Tables whose rows ARE the memory. Restored verbatim.
 AUTHORITATIVE_TABLES = (
     'hl_memories',
     'hl_episodic_memories',
@@ -34,16 +33,13 @@ AUTHORITATIVE_TABLES = (
     'hl_conversation_turns',
 )
 
-#: Tables that can be rebuilt from the authoritative rows. Not exported.
 DERIVED_TABLES = (
     'hl_memory_fts',
     'hl_memory_fts_meta',
     'hl_memory_projections',
 )
 
-#: Columns that are identity-only bookkeeping and are not portable.
 _SKIP_COLUMNS = ('rowid',)
-
 
 def _rows(connection, table):
     """Every row of a table as plain dicts, or [] when the table is absent."""
@@ -61,14 +57,11 @@ def _rows(connection, table):
         out.append(dict(zip(selected, row)))
     return out
 
-
 class MemoryBackup:
     """Export and restore the authoritative memory records."""
 
     def __init__(self, store):
         self.store = store
-
-    # ---------------------------------------------------------------- export
 
     def export(self):
         """The whole authoritative memory state as one JSON-able dict."""
@@ -86,8 +79,6 @@ class MemoryBackup:
 
     def export_json(self, indent=2):
         return json.dumps(self.export(), indent=indent, default=str)
-
-    # --------------------------------------------------------------- restore
 
     def restore(self, backup, rebuild_index=True):
         """Restore an exported backup into this store.
@@ -111,7 +102,6 @@ class MemoryBackup:
         restored = {}
         with self.store.lock:
             db = self.store.connection
-            # Children before parents so foreign keys stay satisfied.
             for table in ('hl_memory_sources', 'hl_memory_relations',
                           'hl_memory_suppressions', 'hl_identity_revisions',
                           'hl_memories', 'hl_episodic_memories',
@@ -157,11 +147,6 @@ class MemoryBackup:
                 """SELECT kind, target_id, action, reason, actor, created_at
                    FROM hl_memory_suppressions
                    WHERE restored_at IS NULL AND target_id IS NOT NULL""").fetchall()
-            # The same shape the live control path uses: the row keeps its
-            # `status` value ('active'/'superseded') and the CONTROL is the
-            # suppressed_at marker — writing status='suppressed' would break
-            # the table's CHECK constraint and is not how deletion is
-            # represented here.
             tables = {'semantic': ('hl_memories', 'content'),
                       'episodic': ('hl_episodic_memories', 'summary'),
                       'relational': ('hl_relational_memories', 'context')}
@@ -171,7 +156,6 @@ class MemoryBackup:
                     continue
                 table, content_column = target
                 if row['action'] == 'delete':
-                    # A deletion redacts the content and leaves the tombstone.
                     db.execute(
                         f"""UPDATE {table}
                             SET {content_column}=?, suppressed_at=?, suppressed_by=?,
@@ -207,7 +191,6 @@ class MemoryBackup:
             return self.store.connection.execute(
                 'SELECT COUNT(*) FROM hl_memory_fts').fetchone()[0]
 
-
 def add_backup_routes(app, runtime):
     """Expose backup and restore over the API (MEM-AT-18).
 
@@ -220,10 +203,6 @@ def add_backup_routes(app, runtime):
     def memory_backup():
         return backup.export()
 
-    # NOTE: '/api/memory/restore' already belongs to memory_controls (it
-    # restores ONE suppressed memory). The backup restore is a whole-store
-    # operation, so it gets its own path — a duplicate path would shadow one
-    # of them, exactly like the '/api/memory/search' collision did.
     @app.post('/api/memory/backup/restore')
     def memory_backup_restore(payload: dict):
         if not payload.get('confirm'):

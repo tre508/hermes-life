@@ -14,14 +14,11 @@ import json
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
-
 def b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip('=')
 
-
 def b64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))
-
 
 class SoftAuthenticator:
     """One P-256 credential that can register and then assert."""
@@ -32,8 +29,6 @@ class SoftAuthenticator:
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.credential_id = credential_id
         self.sign_count = 0
-
-    # -- registration -------------------------------------------------------
 
     def _cose_key(self) -> bytes:
         pub = self.key.public_key().public_numbers()
@@ -69,9 +64,9 @@ class SoftAuthenticator:
         challenge = self._options_dict(creation_options)['challenge']
         client_data = self._client_data('webauthn.create', challenge)
         auth_data = (self._rp_id_hash()
-                     + bytes([0x45])  # UP | UV | AT
+                     + bytes([0x45])
                      + (0).to_bytes(4, 'big')
-                     + b'\x00' * 16  # aaguid
+                     + b'\x00' * 16
                      + len(self.credential_id).to_bytes(2, 'big')
                      + self.credential_id
                      + self._cose_key())
@@ -86,8 +81,6 @@ class SoftAuthenticator:
                 'attestationObject': b64url(attestation),
             },
         }
-
-    # -- authentication ------------------------------------------------------
 
     def assertion_response(self, request_options: dict,
                            *, challenge_override: str | None = None,

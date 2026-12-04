@@ -12,7 +12,6 @@ DEFAULT_VAULT = '/run/media/gayzer/black/obsidian/hermes'
 def utcnow():
     return datetime.now(timezone.utc).isoformat()
 
-
 def setup(db):
     db.executescript('''
     CREATE TABLE IF NOT EXISTS hl_conversations (
@@ -37,7 +36,6 @@ class ConversationMemory:
             setup(self.store.connection)
 
     def _mirror(self, conversation_id):
-        # Never create or replace a user's pre-existing vault. Only write our own directory.
         if not self.vault.is_dir():
             return 'vault_unavailable'
         base = self.root / 'Conversations'

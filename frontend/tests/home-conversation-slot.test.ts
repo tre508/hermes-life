@@ -1,9 +1,6 @@
-/**
- * uichange.md §3/§8 — Home's conversation slot (fix 3 of the 2026-11-28 diagnosis).
- *  - Chat honours new_conversation by clearing the stored conversation before send.
- *  - Chat announces the conversation id it created or used on each send.
- *  - Home remembers only its own sends, and starts a new conversation when it has none.
- */
+// Tests Home's conversation slot: clearing on new conversation, conversation id announcements, one conversation per Home send, and the explicit new-conversation control.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,16 +1,5 @@
-/**
- * HL-AUTO-001 Phase 6: Projects portfolio (§26.9).
- *
- * A Work subview (Projects) showing the autonomous portfolio: projects with
- * origin badges and real milestone progress, proposals awaiting approval,
- * ranked opportunities, decision/experience history and budgets. Every state
- * shown comes from backend records — no fabricated progress.
- *
- * Controls hit the real endpoints: proposal approve/reject, project
- * pause/resume/cancel, bounded milestone retry. Live updates arrive through
- * the standard `hermes:event` window event (project./milestone./experience./
- * opportunity./proposal. families).
- */
+// Portfolio work view: assembles project and run data into an overview dashboard plus per-project detail and registered project sync panels.
+
 
 import { registerKindRenderer, registerSummaryProvider } from './context-inspector.ts';
 import { setSelection, openWorkView, openWorkspace, openTask } from './navigation-state.ts';
@@ -20,12 +9,12 @@ type Project = {
     id: string; name: string; origin: string; remote_path: string; status: string;
     proposal_id?: string | null; spec_sha256?: string | null;
 };
-/** Row of the project registry (hl_projects via GET /api/projects). */
+
 export type RegisteredProject = {
     name: string; host_path: string; spec_path?: string | null;
     remote_path?: string | null; commit_hash?: string | null; synced_at?: string | null;
 };
-/** GET /api/projects/{name}/changes response (read-only work-machine workspace diff). */
+
 export type RegisteredChangeSet = {
     project: string; base_commit?: string | null; workspace?: string | null; output: string;
 };
@@ -42,7 +31,7 @@ type Experience = {
     id: string; project_name: string; classification: string; lesson?: string | null;
     measured_result: string; task_id?: string | null; created_at?: string | null;
 };
-/** Task row used by the Overview dashboard (GET /api/tasks is a plain array). */
+
 type TaskLite = { id: string; prompt?: string; state?: string; created_at?: string };
 type Opportunity = {
     id: string; title: string; status: string; confidence: number;
@@ -58,7 +47,7 @@ export type PortfolioState = {
     mode: string;
 };
 
-/** Pure state assembly — unit-tested. */
+
 export function assemblePortfolio(
     projects: Project[],
     milestonesByProject: Record<string, Milestone[]>,
@@ -78,7 +67,7 @@ export function assemblePortfolio(
     };
 }
 
-/** Human-readable project summary for a card. Pure — unit-tested. */
+
 export function projectSummary(project: Project, milestones: Milestone[]): string {
     const total = milestones.length;
     const done = milestones.filter(m => m.state === 'completed').length;
@@ -89,31 +78,22 @@ export function projectSummary(project: Project, milestones: Milestone[]): strin
     return parts.join(' · ');
 }
 
-/** Which single control the card should offer first, from backend state. Pure. */
+
 export function nextProjectAction(project: Project): 'pause' | 'resume' | null {
     if (project.status === 'active') return 'pause';
     if (project.status === 'paused') return 'resume';
     return null;
 }
 
-/** WebSocket event families this panel reacts to (live refresh trigger). Pure.
- * autonomy.* scheduler internals are deliberately excluded (no user-visible meaning). */
 export function portfolioEventRelevant(type: string): boolean {
     return /^(project\.|milestone\.|experience\.|opportunity\.|proposal\.)/.test(type);
 }
 
-/* =====================================================================
- * HL-WORK-001 M2: registered projects (the project registry, not the
- * autonomous portfolio). All display state derives from GET /api/projects
- * rows; actions POST to the real registry endpoints.
- * ===================================================================== */
-
-/** Sync state strictly from the registry row (never guessed client-side). Pure. */
 export function registeredSyncState(p: RegisteredProject): 'synced' | 'not-synchronized' {
     return p.remote_path ? 'synced' : 'not-synchronized';
 }
 
-/** One-line card summary: repository, workspace state, autonomous overlap. Pure. */
+
 export function registeredSummary(p: RegisteredProject, autonomousNames: ReadonlySet<string>): string {
     const parts = [p.host_path, registeredSyncState(p) === 'synced' ? 'synced to work machine' : 'not synchronized'];
     if (p.spec_path) parts.push(`spec: ${p.spec_path}`);
@@ -121,7 +101,7 @@ export function registeredSummary(p: RegisteredProject, autonomousNames: Readonl
     return parts.join(' · ');
 }
 
-/** Client-side mirror of the backend register rules (WorkspaceError causes). Pure. */
+
 export function validateRegisterInput(input: { name: string; hostPath: string; specPath?: string }):
     { ok: true; payload: { name: string; host_path: string; spec_path?: string } } | { ok: false; error: string } {
     const name = input.name.trim();
@@ -139,7 +119,7 @@ export function validateRegisterInput(input: { name: string; hostPath: string; s
     return { ok: true, payload: { name, host_path: hostPath, ...(specPath ? { spec_path: specPath } : {}) } };
 }
 
-/** Split the registry's marked `git status`/`git diff` output for display. Pure. */
+
 export function parseChangeOutput(output: string): { statusLines: string[]; diff: string } {
     const STATUS = '---GIT-STATUS---';
     const DIFF = '---GIT-DIFF---';
@@ -180,14 +160,14 @@ let state: PortfolioState = {
     opportunities: [], mode: 'observe',
 };
 let selectedProject: string | null = null;
-// HL-WORK-001 M2: project-registry state (independent of the autonomy fetch).
+
 let registered: RegisteredProject[] = [];
 let registeredError: string | null = null;
 let registeredChanges: Record<string, RegisteredChangeSet> = {};
 let openChangeSet: string | null = null;
 let statusEl: HTMLElement | null = null;
 let refreshing = false;
-// §4 Overview dashboard inputs (tasks + workflow counts), refreshed with the portfolio.
+
 let overviewTasks: TaskLite[] = [];
 let overviewCounts: Record<string, number> = {};
 let autonomyEnabled: boolean | null = null;
@@ -232,12 +212,12 @@ async function refresh(): Promise<void> {
     } finally {
         refreshing = false;
     }
-    // The registry has its own error surface: a failed registry call must
-    // never blank the autonomy portfolio below (or the other way around).
+
+
     await refreshRegistered();
 }
 
-/** Names in the autonomous portfolio, for the registered-card overlap badge. */
+
 function autonomousNames(): Set<string> {
     return new Set(state.projects.map(p => p.name));
 }
@@ -247,7 +227,7 @@ async function refreshRegistered(): Promise<void> {
         const res = await api<{ projects: RegisteredProject[] }>('/api/projects');
         registered = res.projects.filter(p => p && p.name);
         registeredError = null;
-        // Drop change sets for projects that disappeared from the registry.
+
         const known = new Set(registered.map(p => p.name));
         for (const name of Object.keys(registeredChanges)) {
             if (!known.has(name)) delete registeredChanges[name];
@@ -256,8 +236,8 @@ async function refreshRegistered(): Promise<void> {
         registeredError = e instanceof Error ? e.message : String(e);
     }
     renderRegistered();
-    // §12: the unified portfolio table includes registered rows — a late
-    // registry response must re-render it, not wait for the next interaction.
+
+
     renderPortfolioPanel();
 }
 
@@ -275,21 +255,21 @@ function renderRegistered(): void {
     }
     for (const project of registered) {
         host.append(registeredRow(project));
-        // §12: the change-set diff opens as the row's inline detail region.
+
         if (openChangeSet === project.name) {
             host.append(registeredChangePanel(project.name));
         }
     }
 }
 
-/** §12: one compact registry row (Project · workspace state · actions). */
+
 function registeredRow(project: RegisteredProject): HTMLElement {
     const controls: HTMLElement[] = [];
     const inspect = node('button', 'Inspect') as HTMLButtonElement;
     inspect.type = 'button';
     inspect.className = 'wr-btn wr-btn-small';
     inspect.addEventListener('click', () => {
-        // Typed selection: the Context Inspector renders this registry row.
+
         setSelection('overview', { kind: 'project', id: project.name });
     });
     controls.push(inspect);
@@ -340,7 +320,7 @@ function registeredRow(project: RegisteredProject): HTMLElement {
     });
 }
 
-/** The change-set diff for one registry row, as its inline detail region. */
+
 function registeredChangePanel(name: string): HTMLElement {
     const panel = node('div', '', 'wr-detail registered-changes');
     const changes = registeredChanges[name];
@@ -381,12 +361,6 @@ function render(): void {
     renderPortfolioPanel();
 }
 
-/* =====================================================================
- * §4 Overview — operational dashboard. Answers: what is happening, what
- * needs my attention, what has been accomplished. Every metric opens its
- * relevant filtered view; counts come from the same records the other
- * Work surfaces read (/api/tasks, /api/workflow/status counts).
- * ===================================================================== */
 function renderOverviewDashboard(): void {
     const metricsHost = $('overview-metrics');
     if (!metricsHost) return;
@@ -438,8 +412,6 @@ function renderOverviewDashboard(): void {
     paintOverviewAutonomy();
 }
 
-/** §4 NEEDS YOUR ATTENTION: decisions and blockers from the records already
- *  loaded — proposals awaiting approval first, then blocked milestones. */
 function renderOverviewAttention(): void {
     const host = $('overview-attention');
     if (!host) return;
@@ -478,7 +450,7 @@ function renderOverviewAttention(): void {
     }
 }
 
-/** §4 PROJECT PORTFOLIO: current commitments + View all → Portfolio. */
+
 function renderOverviewProjects(): void {
     const host = $('overview-projects');
     if (!host) return;
@@ -510,7 +482,7 @@ function renderOverviewProjects(): void {
     }
 }
 
-/** §4 RECENT OUTCOMES: the real outcome records (success/failure classified). */
+
 function renderOverviewOutcomes(): void {
     const host = $('overview-outcomes');
     if (!host) return;
@@ -542,7 +514,7 @@ function renderOverviewOutcomes(): void {
     }
 }
 
-/** §4 Autonomy control: read state + enabled toggle (PUT /api/autonomy). */
+
 function paintOverviewAutonomy(): void {
     const status = $('overview-autonomy-status');
     const toggle = $('overview-autonomy-toggle') as HTMLButtonElement | null;
@@ -562,8 +534,6 @@ function paintOverviewAutonomy(): void {
     };
 }
 
-/** §4: one compact project row — Project · Origin/State · next action — with
- *  the card's pause/resume/cancel controls preserved as row actions. */
 function projectRow(project: Project): HTMLElement {
     const milestones = state.milestonesByProject[project.name] ?? [];
     const controls: HTMLElement[] = [];
@@ -573,7 +543,7 @@ function projectRow(project: Project): HTMLElement {
     open.addEventListener('click', () => {
         selectedProject = project.name;
         renderDetail(project.name);
-        // Sidebar shows the project too (registry facts + portfolio summary).
+
         setSelection('overview', { kind: 'project', id: project.name });
     });
     controls.push(open);
@@ -745,7 +715,7 @@ function renderExperiences(): void {
     }
 }
 
-// Projects-view inspector card (registered once; reads live registry state).
+
 registerKindRenderer('project', (sel, body) => {
     const p = registered.find(r => r.name === sel.id);
     const auto = state.projects.find(a => a.name === sel.id);
@@ -764,8 +734,8 @@ registerKindRenderer('project', (sel, body) => {
     }
     if (auto) {
         body.append(node('p', projectSummary(auto, state.milestonesByProject[auto.name] ?? [])));
-        // Depth: current operations, outcomes and next actions from the same
-        // autonomy records the Projects view renders — not a second truth.
+
+
         const ms = state.milestonesByProject[auto.name] ?? [];
         const done = ms.filter(m => m.state === 'completed').length;
         const failed = ms.filter(m => m.state === 'failed').length;
@@ -843,18 +813,8 @@ export function installPortfolio(): void {
     void refresh();
 }
 
-// Self-wiring (redesign §4): this module is imported exactly once by the shell
-// and the Overview panel ships in the static markup — install on load. The
-// dataset flag keeps it idempotent if a later caller exists.
 installPortfolio();
 
-/* =====================================================================
- * §12 Project Portfolio — ONE strategic surface over every project record:
- * autonomous projects (origin autonomous), user-registered repositories
- * (origin user) and proposals awaiting approval (origin proposal). Tabs use
- * only backend states — Active / Proposed / Paused / Cancelled; no invented
- * Completed/Archived categories. Register form + all actions preserved.
- * ===================================================================== */
 type PfTab = 'all' | 'active' | 'proposed' | 'paused' | 'cancelled';
 let pfTab: PfTab = 'all';
 let pfQuery = '';
@@ -891,7 +851,7 @@ function portfolioRows(): PfRow[] {
         });
     }
     for (const r of registered) {
-        if (state.projects.some(p => p.name === r.name)) continue; // already shown as autonomous
+        if (state.projects.some(p => p.name === r.name)) continue; 
         rows.push({
             key: 'registered:' + r.name, kind: 'registered', id: r.name, name: r.name,
             origin: 'user', status: 'registered',
@@ -1019,7 +979,7 @@ function renderPortfolioDetail(host: HTMLElement): void {
                 registeredChanges[reg.name] = await api<RegisteredChangeSet>(`/api/projects/${encodeURIComponent(reg.name)}/changes`);
                 openChangeSet = reg.name;
                 renderRegistered();
-                renderPortfolioPanel(); // §12 detail re-renders with the diff inline
+                renderPortfolioPanel(); 
             } catch (e) { setStatus('Change review failed: ' + (e instanceof Error ? e.message : String(e))); reviewBtn.disabled = false; }
         });
         actions.append(reviewBtn);
@@ -1034,7 +994,7 @@ function renderPortfolioDetail(host: HTMLElement): void {
         host.append(detail);
         return;
     }
-    // Autonomous project detail — milestones, outcome records, controls.
+
     const project = state.projects.find(p => p.name === sel.id);
     if (!project) { selectedPortfolio = null; return; }
     detail.append(node('h3', project.name, 'hl415-detail-title'));

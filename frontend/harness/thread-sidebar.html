@@ -1,25 +1,6 @@
 <!doctype html>
-<!--
-  State harness — conversation-history column (chat audit §6).
+<!-- State harness for the conversation-history sidebar: several sidebar states shown side by side under the real chat stylesheets. -->
 
-  Open:  http://127.0.0.1:5173/harness/thread-sidebar.html
-
-  Why this exists: the evaluation gate blanks data-dependent UI in a headless
-  load (and the /api/conversations response is behind the gate), so the list
-  states cannot be inspected in a normal page load. This fixture drives the REAL
-  groupThreads() from /src/thread-groups.ts with synthetic threads and renders it
-  through the REAL stylesheets, one card per state.
-
-  One card per state, exhaustive:
-    populated + grouped + active thread
-    search hit / search miss / no conversations at all
-    narrow (stacked) presentation
-
-  Harness-only shortcut: the production CSS keys the column off
-  #hc-thread-sidebar / #hc-threads, so every card reuses those ids. Duplicate ids
-  are invalid HTML; they are harmless here because this page has no scripting
-  that resolves them by id. Do not copy this pattern into shipped markup.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -73,8 +54,8 @@
   const at = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
   const t = (id, title, updated_at) => ({ id, title, updated_at });
 
-  const NOW = new Date(2026, 10, 23, 12, 0);           // 23 Nov 2026, noon
-  const BOUNDARY = new Date(2026, 10, 23, 0, 10);      // 23 Nov 2026, 00:10
+  const NOW = new Date(2026, 10, 23, 12, 0);           
+  const BOUNDARY = new Date(2026, 10, 23, 0, 10);      
 
   const FULL = [
     t('t1', 'Implementation Status Audit', at(2026, 11, 23, 11, 40)),
@@ -141,7 +122,7 @@
     nav.id = 'hc-threads';
     nav.setAttribute('aria-label', 'Previous conversations');
 
-    // The REAL derivation — not a hand-written mock of the output.
+
     const groups = groupThreads(c.threads, c.query, c.now || NOW);
     if (!groups.length) {
       const p = document.createElement('p');

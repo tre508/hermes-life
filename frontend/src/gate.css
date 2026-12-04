@@ -1,7 +1,4 @@
-/* HL-AUTH-001 — Entrance gate overlay.
-   The app is hidden (visibility) until the gate resolves, so an unauthenticated
-   visitor never sees a flash of the command centre. When the gate is disabled or
-   the visitor is authenticated, gate.ts removes #hl-gate and restores the app. */
+/* Styles for the unlock gate overlay and the hidden-app state before authentication. */
 
 #app { visibility: hidden; }
 #app.hl-gate-open { visibility: visible; }
@@ -32,7 +29,7 @@
 #hl-gate .hl-gate-img {
   max-width: 96vw;
   max-height: 100%;
-  object-fit: contain;   /* aspect ratio preserved, never distorted */
+  object-fit: contain;
   border-radius: 10px;
   box-shadow: 0 0 60px rgba(201, 162, 39, 0.25), 0 0 18px rgba(0, 0, 0, 0.8);
 }

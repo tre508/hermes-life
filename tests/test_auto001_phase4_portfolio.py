@@ -15,7 +15,6 @@ from hermes_life.portfolio import PortfolioEngine, BACKGROUND_PRIORITY
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
-
 class StubAutonomy:
     """Goal-queue stand-in with Autonomy's contract, no worker thread."""
 
@@ -43,7 +42,6 @@ class StubAutonomy:
         goal['state'] = 'cancelled'
         return goal
 
-
 def _engine(tmp_path, projects=('alpha', 'beta')):
     store = Store(tmp_path / 'auto.db')
     migrate(store.connection)
@@ -63,7 +61,6 @@ def _engine(tmp_path, projects=('alpha', 'beta')):
             store.connection.commit()
     return store, policy, registry, bootstrapper, autonomy, portfolio
 
-
 def test_milestones_run_in_dependency_order(tmp_path):
     store, policy, registry, bootstrapper, autonomy, portfolio = _engine(tmp_path, ('alpha',))
     m1 = portfolio.add_milestone('alpha', 'Setup repo', 'Initialize the project skeleton')
@@ -73,33 +70,26 @@ def test_milestones_run_in_dependency_order(tmp_path):
     assert selected['id'] == m1['id'] and selected['state'] == 'in_progress'
     goal = autonomy.get(selected['goal_id'])
     assert goal['priority'] == BACKGROUND_PRIORITY
-    # The dependent milestone is blocked with an actionable reason until m1 completes.
     assert m2['state'] == 'blocked' and 'Waiting on milestone' in m2['blocker']
     portfolio.on_goal_complete(goal['id'], 'completed')
     assert portfolio.get_milestone(m1['id'])['state'] == 'completed'
-    # A second selection can now only pick m2 — one bounded action per call.
     selected2, _ = portfolio.select_next()
     assert selected2['id'] == m2['id']
-    # Both milestones leased: a further selection finds nothing, no duplicate goal.
     selected3, reason = portfolio.select_next()
     assert selected3 is None
     assert len(autonomy.goals) == 2
-
 
 def test_two_projects_survive_restart_without_duplicate_jobs(tmp_path):
     store, policy, registry, bootstrapper, autonomy, portfolio = _engine(tmp_path)
     for name in ('alpha', 'beta'):
         portfolio.add_milestone(name, 'First step', f'Advance {name} step one')
-    # Simulate a crash mid-flight: one milestone leased to a goal that never finished,
-    # one leased to a COMPLETED goal, one leased to a goal record that no longer exists.
-    first, _ = portfolio.select_next()    # alpha
-    second, _ = portfolio.select_next()   # beta
+    first, _ = portfolio.select_next()
+    second, _ = portfolio.select_next()
     autonomy.get(first['goal_id'])['state'] = 'completed'
     gone_id = second['goal_id']
     del autonomy.goals[gone_id]
     outcome = portfolio.reconcile()
     assert outcome['completed'] >= 1 and outcome['requeued'] >= 1
-    # After reconciliation, selection continues without creating duplicate leases.
     for _ in range(4):
         selected, _ = portfolio.select_next()
         if selected is None:
@@ -110,19 +100,15 @@ def test_two_projects_survive_restart_without_duplicate_jobs(tmp_path):
     assert leased == pending_goals, \
         'live milestone leases must map 1:1 onto pending goals (no duplicates)'
 
-
 def test_user_request_preempts_background_work(tmp_path):
     store, policy, registry, bootstrapper, autonomy, portfolio = _engine(tmp_path, ('alpha',))
     portfolio.add_milestone('alpha', 'Background step', 'Advance the background work')
-    # A direct user goal at normal priority sits in the same queue, ahead of background.
     user_goal = autonomy.add(title='User request', prompt='Fix my thing now', priority=90)
     background, _ = portfolio.select_next()
     assert background is not None
-    # The scheduler's ordering rule: priority DESC, created_at ASC.
     queue = sorted(autonomy.goals.values(), key=lambda g: (-g['priority'], g['id']))
     assert queue[0]['id'] == user_goal['id'], 'user request must be selected first'
     assert queue[1]['priority'] == BACKGROUND_PRIORITY
-
 
 def test_pause_resume_and_cancel_are_durable(tmp_path):
     store, policy, registry, bootstrapper, autonomy, portfolio = _engine(tmp_path)
@@ -133,17 +119,14 @@ def test_pause_resume_and_cancel_are_durable(tmp_path):
     selected, _ = portfolio.select_next()
     assert selected['project_name'] == 'beta', 'paused projects must not be scheduled'
     assert portfolio.resume('alpha')['status'] == 'active'
-    # Cancel beta: its pending goal is cancelled, its milestone is cancelled.
-    portfolio.select_next()  # leases beta's milestone
+    portfolio.select_next()
     beta_milestone = [m for m in portfolio.milestones('beta')][0]
     cancelled = portfolio.cancel('beta')
     assert cancelled['status'] == 'cancelled'
     assert portfolio.get_milestone(beta_milestone['id'])['state'] == 'cancelled'
     assert autonomy.get(beta_milestone['goal_id'])['state'] == 'cancelled'
-    # Cancelled projects are never selected again.
     selected, _ = portfolio.select_next()
     assert selected is None or selected['project_name'] == 'alpha'
-
 
 def test_budget_exhaustion_blocks_with_actionable_reason(tmp_path):
     store, policy, registry, bootstrapper, autonomy, portfolio = _engine(tmp_path, ('alpha',))
@@ -154,13 +137,11 @@ def test_budget_exhaustion_blocks_with_actionable_reason(tmp_path):
     milestone = portfolio.milestones('alpha')[0]
     assert milestone['state'] == 'blocked' and 'budget' in milestone['blocker']
 
-
 def test_phase4_api_full_restart_no_duplicate_jobs(tmp_path):
     db = tmp_path / 'api.db'
     with TestClient(create_app(database=db, adapter=FakeAdapter())) as client:
         runtime = client.app.state.runtime
         client.put('/api/autonomy', json={'enabled': True})
-        # Fixture: two active autonomous projects (bootstrap already verified in Phase 3).
         with runtime.store.lock:
             for name in ('alpha', 'beta'):
                 runtime.store.connection.execute(
@@ -174,7 +155,6 @@ def test_phase4_api_full_restart_no_duplicate_jobs(tmp_path):
                 'title': 'Step one', 'prompt': f'Advance {name}',
                 'acceptance_criteria': f'{name} step one done'})
             assert created.status_code == 201, created.text
-        # Let the single scheduler drain both milestones through the FakeAdapter.
         deadline = time.time() + 15
         while time.time() < deadline:
             states = [m['state'] for name in ('alpha', 'beta')
@@ -187,11 +167,9 @@ def test_phase4_api_full_restart_no_duplicate_jobs(tmp_path):
         assert len(goals_before) == 2
         paused = client.post('/api/autonomy/projects/alpha/pause')
         assert paused.json()['status'] == 'paused'
-    # Restart on the same database: completed milestones stay completed, reconcile
-    # enqueues nothing, and the goal count does not grow.
     with TestClient(create_app(database=db, adapter=FakeAdapter())) as restored:
         restored.put('/api/autonomy', json={'enabled': True})
-        time.sleep(2.5)  # several scheduler ticks on a fully-drained portfolio
+        time.sleep(2.5)
         for name in ('alpha', 'beta'):
             milestones = restored.get(f'/api/autonomy/projects/{name}/milestones').json()['milestones']
             assert all(m['state'] == 'completed' for m in milestones), milestones
@@ -199,7 +177,6 @@ def test_phase4_api_full_restart_no_duplicate_jobs(tmp_path):
         goals_after = restored.get('/api/goals').json()
         assert len(goals_after) == len(goals_before), 'restart must not duplicate jobs'
         assert restored.post('/api/autonomy/projects/alpha/resume').json()['status'] == 'active'
-
 
 class FakeAdapter:
     def available(self):return True

@@ -1,12 +1,6 @@
-/**
- * Director identity panel (hermesha-unified-ui-spec.md §3 — Home/Director
- * identity and status view).
- *
- * Answers, in the operator's own panel: what Hermes is doing now, for which
- * project, what recently finished, what needs a decision, and what the operator
- * can do next. Every value comes from a record another view already reads — no
- * second truth; an unavailable source degrades to '—' rather than a guess.
- */
+// Populates the home director panel with a summarized state of goals, projects, runs and experiences, plus navigation buttons.
+
+
 import { openWorkspace } from './navigation-state.ts';
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
@@ -21,15 +15,15 @@ const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
 export interface DirectorView { state: string; focus: string; project: string; recent: string; pending: string }
 
-/** Pure: derive the panel text from records + the live attention count. */
+
 export function summarizeDirector(input: {
     goals: Goal[]; runs: Run[]; projects: Project[]; experiences: Experience[]; pending: number;
 }): DirectorView {
     const activeGoal = [...input.goals]
         .filter(g => !TERMINAL.has(s(g.state)))
         .sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)))[0];
-    // "Current state" already carries Idle/Active; the focus field stays empty
-    // rather than repeating it.
+
+
     const focus = activeGoal ? (s(activeGoal.title) || 'Active goal') : '—';
 
     const activeRun = input.runs.some(r => !TERMINAL.has(s(r.state)));
@@ -65,7 +59,7 @@ export async function loadDirector(): Promise<void> {
     lastLoad = Date.now();
     const [goals, runs, projects, experiences] = await Promise.all([
         read<Goal[]>('/goals'), read<Run[]>('/implementations'),
-        // /autonomy/projects wraps its list as {projects: [...]}; the others are bare arrays.
+
         read<{ projects?: Project[] }>('/autonomy/projects').then(r => r?.projects ?? null),
         read<Experience[]>('/personality/experiences'),
     ]);
@@ -91,7 +85,7 @@ export function initDirectorPanel(): void {
     $('director-view-activity')?.addEventListener('click', () => openWorkspace('activity'));
     void loadDirector();
     window.addEventListener('hermes:event', () => {
-        if (Date.now() - lastLoad < 3000) return; // throttle: events are chatty
+        if (Date.now() - lastLoad < 3000) return; 
         void loadDirector();
     });
     window.setInterval(() => { void loadDirector(); }, 30000);

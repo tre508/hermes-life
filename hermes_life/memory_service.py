@@ -33,8 +33,6 @@ from .vault_writer import VaultWriter
 VAULT_ENV = 'HERMES_LIFE_OBSIDIAN_VAULT'
 VAULT_DEFAULT = '/run/media/gayzer/black/obsidian/hermes'
 
-# Scanning the whole vault on every request is exactly what the old
-# retrieve_notes did; a bounded in-memory index replaces that.
 MAX_NOTES = 5000
 MAX_BODY_CHARS = 400_000
 
@@ -42,11 +40,9 @@ _FM_BLOCK = re.compile(r'\A---\s*\n(.*?)\n---\s*\n?', re.DOTALL)
 _WIKILINK = re.compile(r'\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|[^\]]*)?\]\]')
 _HEADING = re.compile(r'^#{1,6}\s+(.*)$', re.MULTILINE)
 
-
 def vault_root() -> Path:
     """The one resolver for the configured vault root."""
     return Path(os.environ.get(VAULT_ENV, VAULT_DEFAULT)).expanduser()
-
 
 def _parse_frontmatter(text: str):
     m = _FM_BLOCK.match(text)
@@ -63,7 +59,6 @@ def _parse_frontmatter(text: str):
     body = text[m.end():] if m else text
     return meta, body
 
-
 def _frontmatter_text(meta: dict) -> str:
     lines = ['---']
     for key, value in meta.items():
@@ -74,16 +69,13 @@ def _frontmatter_text(meta: dict) -> str:
     lines.append('---')
     return '\n'.join(lines) + '\n'
 
-
 def _sha(text: str) -> str:
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]
-
 
 def _safe_slug(title: str) -> str:
     slug = re.sub(r'[^\w\s-]', '', title).strip()
     slug = re.sub(r'[\s]+', '-', slug)[:80]
     return slug or 'untitled'
-
 
 class MemoryService:
     """Read/write/index API over the Obsidian vault. Vault failures never
@@ -92,12 +84,9 @@ class MemoryService:
     def __init__(self, store, poll_seconds: int = 30, writer=None):
         self.store = store
         self.poll_seconds = max(5, poll_seconds)
-        # MEM-AUD-06: ONE vault writer. The service's own note writes and the
-        # generated memory projections share the same atomic write, the same
-        # human-locked check and the same revision bookkeeping.
         self.writer = writer or VaultWriter(store)
-        self._index: dict[str, dict] = {}          # relpath -> entry
-        self._by_id: dict[str, str] = {}           # note_id -> relpath
+        self._index: dict[str, dict] = {}
+        self._by_id: dict[str, str] = {}
         self._lock = threading.Lock()
         self._scanned_at: float | None = None
         self._scan_error: str | None = None
@@ -105,11 +94,7 @@ class MemoryService:
         self._changes_seen = 0
         self._watcher = threading.Thread(target=self._watch_loop, daemon=True)
         self._watcher.start()
-        # Read pipeline step 1: scan existing notes initially — health and
-        # search must be usable without waiting for the first watcher poll.
         self.reindex()
-
-    # ------------------------------------------------------------------ indexing
 
     def _iter_markdown(self, root: Path):
         count = 0
@@ -136,8 +121,6 @@ class MemoryService:
         return {
             'note_id': note_id, 'path': rel, 'title': title,
             'status': str(meta.get('status') or 'active'),
-            # MEM-AUD-13: evidence class + verification status, not a
-            # model-style confidence number.
             'evidence_class': str(meta.get('evidence_class') or 'unknown'),
             'verification_status': str(meta.get('verification_status') or 'unverified'),
             'mtime': stat.st_mtime, 'sha': _sha(text),
@@ -169,7 +152,7 @@ class MemoryService:
             time.sleep(self.poll_seconds)
             try:
                 self._poll_once()
-            except Exception as exc:  # a watcher must never kill its thread silently for the caller
+            except Exception as exc:
                 self._watcher_error = str(exc)
 
     def _poll_once(self) -> None:
@@ -212,10 +195,6 @@ class MemoryService:
                 self._by_id = {e['note_id']: e['path'] for e in self._index.values()}
             self._scanned_at = time.time()
         if changed or removed:
-            # MEM-AUD-12: separate OUR writes from real external activity.
-            # The watcher's own note writes and the generated projections used
-            # to come back as 'memory.vault_changed', so the World showed the
-            # system reacting to itself.
             self_writes = [rel for rel in changed
                            if self.writer.is_self_write(rel)]
             external = [rel for rel in changed if rel not in self_writes]
@@ -225,17 +204,10 @@ class MemoryService:
                     'changed': external[:10], 'removed': removed[:10],
                     'self_writes': len(self_writes),
                 }, origin='memory_service')
-            # Self-writes are NOT emitted as activity at all: the system
-            # reacting to its own writes is noise (MEM-AUD-12). The count
-            # travels inside the real change event instead.
-            # MEM-AUD-06: a projection edited by hand in Obsidian becomes a
-            # correction CANDIDATE — it is never silently overwritten.
             try:
                 self.writer.scan_for_external_edits()
             except Exception:
                 pass
-
-    # ------------------------------------------------------------------ health
 
     def _index_staleness(self, root: Path) -> dict:
         """Is the derived index still in step with the vault? (MEM-AT-15)
@@ -272,9 +244,6 @@ class MemoryService:
             'reachable': reachable,
             'readable': os.access(root, os.R_OK) if root.is_dir() else False,
             'writable': os.access(root, os.W_OK) if root.is_dir() else False,
-            # MEM-AT-15: 'fresh' means in step with the vault RIGHT NOW, not
-            # "a scan happened at some point". An offline vault or an edited
-            # note reports stale, and says why.
             'index': {'notes': notes, 'last_scan': scanned_at,
                       'fresh': not staleness['stale'],
                       'stale': staleness['stale'],
@@ -288,8 +257,6 @@ class MemoryService:
             'errors': [e for e in (self._scan_error, self._watcher_error) if e],
         }
 
-    # ------------------------------------------------------------------ search
-
     def search(self, query: str, limit: int = 20, project_id: str | None = None) -> list[dict]:
         if len(query) < 2:
             return []
@@ -301,11 +268,8 @@ class MemoryService:
         for entry in entries:
             if entry['redacted']:
                 continue
-            # MEM-AUD-03: a suppressed or deleted note is not searchable.
             if str(entry.get('status') or 'active') in ('suppressed', 'deleted'):
                 continue
-            # MEM-AUD-04: project scope — a note of another project is not
-            # searchable from this project's context.
             if project_id is not None and str(entry.get('project_id') or '') not in ('', project_id):
                 continue
             score = 0
@@ -337,8 +301,6 @@ class MemoryService:
             })
         return results
 
-    # ------------------------------------------------------------------ notes
-
     def _resolve(self, rel: str) -> Path:
         """Resolve a vault-relative path, rejecting traversal/symlink escapes."""
         root = vault_root()
@@ -356,7 +318,6 @@ class MemoryService:
         text = path.read_text(encoding='utf-8', errors='replace')
         meta, body = _parse_frontmatter(text)
         entry = self._index.get(rel, {})
-        # Backlinks: other indexed notes whose wikilinks point here by title or path.
         backlinks = [e['path'] for e in self._index.values()
                      if e['path'] != rel
                      and (entry.get('title') in e['links'] or rel in e['links']
@@ -367,7 +328,6 @@ class MemoryService:
             'frontmatter': meta, 'body': body, 'revision': _sha(text),
             'mtime': entry.get('mtime'), 'outgoing_links': entry.get('links', []),
             'backlinks': backlinks, 'headings': headings, 'kind': entry.get('kind', ''),
-            # MEM-AUD-13: evidence class + verification status, no confidence.
             'evidence_class': entry.get('evidence_class',
                                         str(meta.get('evidence_class') or 'unknown')),
             'verification_status': entry.get(
@@ -434,17 +394,12 @@ class MemoryService:
             raise ValueError('note already exists')
         note_id = f'note_{uuid.uuid4().hex[:12]}'
         stamp = time.strftime('%Y-%m-%dT%H:%M:%S%z')
-        # MEM-AUD-13: no arbitrary confidence score. A note records HOW it
-        # is known (evidence class) and whether it has been VERIFIED
-        # (verification status) — the two signals the spec asks for.
         full_meta = {'hermes_note_id': note_id, 'title': title, 'origin': origin,
                      'created_at': stamp, 'updated_at': stamp,
                      'evidence_class': meta.get('evidence_class', 'external')
                      if meta else 'external',
                      'verification_status': meta.get('verification_status', 'unverified')
                      if meta else 'unverified'}
-        # MEM-AUD-13: a caller cannot smuggle a confidence score back in —
-        # the note carries an evidence class and a verification status.
         supplied = {k: v for k, v in (meta or {}).items() if k != 'confidence'}
         full_meta.update(supplied)
         text = _frontmatter_text(full_meta) + '\n' + body.strip() + '\n'
@@ -478,12 +433,7 @@ class MemoryService:
         return {'note_id': note_id, 'path': rel, 'revision': _sha(new_text)}
 
     def _atomic_write(self, path: Path, text: str, expect_missing: bool) -> None:
-        # A read-only existing note is human-locked territory: a rename would
-        # bypass the file's own permission, so honour it and fail loudly.
-        # MEM-AUD-06: the shared writer owns that rule now.
         self.writer.write_raw(path, text, expect_missing=expect_missing)
-
-    # ------------------------------------------------------------------ graph
 
     def graph(self, note_id: str) -> dict:
         note = self.get_note(note_id)
@@ -504,7 +454,6 @@ class MemoryService:
             'outgoing': outgoing, 'backlinks': note['backlinks'],
             'projects': {k: v[:20] for k, v in by_project.items()},
         }
-
 
 def add_memory_routes(app, runtime) -> None:
     """Register /memory/* routes on the FastAPI app."""

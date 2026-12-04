@@ -1,29 +1,19 @@
-/** Pure derivation of a task's lifecycle stages from a backend task record and the
- * optional workflow chain (from /api/workflow/status). No DOM, no fetch — unit-tested.
- *
- * Two shapes:
- *  - Manual answer task (no chain): Investigate → Work → Respond, so a task that only
- *    answers a question is never forced through plan/build/test stages that never ran.
- *  - Workflow-chained task (investigation goal): Investigate → Plan → Build → Test →
- *    Review → Complete, following discovery → plan → run → verification → review.
- */
+// Derives the task lifecycle stages and chain verification state from a task record, for plain and chained workflows.
 
-export type TaskRec = Record<string, unknown>; // id, state, prompt, result, error, created_at, ...
+
+export type TaskRec = Record<string, unknown>; 
 export interface ChainVerification { disposition?: unknown; blocker?: unknown }
 export interface Chain {
     stage?: string;
     status?: string;
     reason?: string;
     next_action?: string;
-    /**
-     * Discovery fingerprint projected into the workflow annotation so the
-     * client can render "what was this about" without re-querying the
-     * discovery record. Kept as opaque string so different discovery
-     * schemas (JSON, list, etc.) all render the same. */
+    
+
     fingerprint?: string;
-    /** Same shape, persisted form (post-mirror writeback). */
+
     stored_fingerprint?: string;
-    /** Optional project + path metadata from the discovery record. */
+
     project?: string;
     path?: string;
     discovery_id?: unknown;
@@ -44,7 +34,7 @@ const has = (...args: unknown[]): boolean => args.some(v => v != null && String(
 const stage = (key: string, label: string, state: StageState, note = ''): LifeStage => ({ key, label, state, note });
 const done = (key: string, label: string, note = ''): LifeStage => stage(key, label, 'complete', note);
 
-/** Lifecycle for a task not linked to the workflow chain (ad hoc / answered-only work). */
+
 function plainLifecycle(t: TaskRec): LifeStage[] {
     const st = str(t.state).toLowerCase();
     const err = str(t.error);
@@ -69,7 +59,7 @@ function plainLifecycle(t: TaskRec): LifeStage[] {
             done('respond', 'Respond', has(t.result) ? 'Final answer available' : 'No result text recorded'),
         ];
     }
-    // failed / cancelled / interrupted / stopped
+
     return [
         done('investigate', 'Investigate', 'Investigation finished'),
         done('work', 'Work', 'Work stopped'),
@@ -77,7 +67,7 @@ function plainLifecycle(t: TaskRec): LifeStage[] {
     ];
 }
 
-/** Lifecycle for a task that has a real discovery → plan → run → review chain. */
+
 function chainLifecycle(t: TaskRec, c: Chain): LifeStage[] {
     const st = str(t.state).toLowerCase();
     const status = str(c.status);
@@ -98,9 +88,6 @@ function chainLifecycle(t: TaskRec, c: Chain): LifeStage[] {
     let testState: StageState = reviewed || awaitingReview || ver === 'verified' ? 'complete' : started ? 'current' : 'pending';
     let testNote = ver ? `verification: ${ver}` : testState === 'current' ? 'awaiting verification' : '';
 
-    // For a workflow-chained task, `task.state` is the INVESTIGATION leaving the queue:
-    // it finishing does not end the chain (plan → build → review still run). Only the
-    // terminal review (stage history / next none) marks the whole Lifecycle Complete.
     let completeState: StageState = reviewed ? 'complete' : st === 'failed' && !planned ? 'failed' : 'pending';
     let completeNote = completeState === 'failed' ? str(t.error) || st : '';
 
@@ -117,7 +104,7 @@ function chainLifecycle(t: TaskRec, c: Chain): LifeStage[] {
     ];
 }
 
-/** Derive the lifecycle stages for a task. Returns a stable 3- or 6-item list. */
+
 export function deriveLifecycle(t: TaskRec, c: Chain | null | undefined): LifeStage[] {
     return c ? chainLifecycle(t, c) : plainLifecycle(t);
 }

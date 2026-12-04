@@ -1,10 +1,6 @@
-/** HL-CHAT-002: safe, dependency-free Markdown-to-DOM for user-visible Hermes responses.
- * Never assigns model output to innerHTML, and never executes HTML from model text.
- * Streaming may contain incomplete fences/markup; re-rendering is idempotent.
- */
-/** HA-014: image sources render only from inert schemes (http(s), data:image).
- *  Anything else degrades honestly — a reference chip or alt text — never a live
- *  URL we cannot vouch for. Pure: covered headless in chat-markdown-images.test. */
+// Minimal safe markdown renderer for assistant chat bubbles, with sanitised images and copyable code blocks.
+
+
 export function safeImageSrc(src: string): string | null {
   const s = (src || '').trim();
   if (/^https?:\/\//i.test(s)) return s;
@@ -12,8 +8,6 @@ export function safeImageSrc(src: string): string | null {
   return null;
 }
 
-/** HA-014: a host path in an answer is a reference chip that opens the actual
- *  resource in Projects (the hermes:projects:open-file handler resolves it). */
 function fileRefChip(path: string): HTMLElement {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'hc-file-ref'; b.textContent = path;
@@ -43,8 +37,8 @@ function inline(parent: HTMLElement, text: string): void {
         (img as HTMLImageElement).referrerPolicy = 'no-referrer';
         element = img;
       } else if (m?.[2] && m[2].startsWith('/')) {
-        // Host-path image: no browser-renderable source we can vouch for —
-        // show a reference chip instead of a broken <img>.
+
+
         element = fileRefChip(m[2]);
       } else {
         element = document.createElement('span'); element.textContent = m?.[1] || token;
@@ -52,8 +46,8 @@ function inline(parent: HTMLElement, text: string): void {
     }
     else if (token.startsWith('*')) { element = document.createElement('em'); element.textContent = token.slice(1, -1); }
     else if (token.startsWith('/')) {
-      // HA-014: host-path reference chip; trailing punctuation is re-rendered
-      // as text (the regex is greedy over path-safe chars, including dots).
+
+
       const trimmed = token.replace(/[.,;:]+$/, '');
       element = fileRefChip(trimmed);
       trailing = token.slice(trimmed.length);

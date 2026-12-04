@@ -1,9 +1,6 @@
-/**
- * HERMESHA §7/§8 — Director identity panel + visible work origin.
- *
- * The panel self-wires at import; with a null-returning stub document the
- * wiring is inert, so the pure summariser is exercised directly.
- */
+// Tests the Director panel: focus goal selection, project and run summaries, attention counts, active/idle state, and the World work origin.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,8 +26,6 @@ g.localStorage = { getItem: () => null, setItem() { /* noop */ }, removeItem() {
 g.CustomEvent = class { type: string; detail: unknown; constructor(t: string, o?: { detail?: unknown }) { this.type = t; this.detail = o?.detail; } };
 
 const mod = await import('../src/director-panel.ts');
-
-// --------------------------------------------------------------------------- pure
 
 const base = { goals: [], runs: [], projects: [], experiences: [], pending: 0 };
 
@@ -97,8 +92,6 @@ test('the duplicate "Current work" block is gone; the identity block owns those 
     }
 });
 
-// --------------------------------------------------------------------------- wiring
-
 test('index.html declares the Director identity fields and actions', () => {
     for (const id of ['director-identity', 'director-focus', 'director-project',
         'director-recent', 'director-pending', 'director-open-conversation',
@@ -109,9 +102,7 @@ test('index.html declares the Director identity fields and actions', () => {
 });
 
 test('the World surfaces work origin (autonomous vs user-directed)', () => {
-    // §10 consistency pass (2026-11-25): the origin answers use the uniform
-    // "Why" label on both World cards, and the resident's why names its cause
-    // (the owning goal's title), not just the classification.
+
     assert.match(townView, /fqLine\(FQ\.why, here\.length/);
     assert.match(townView, /\['Why', isAutonomousTask\(resident\.taskId\)/);
     assert.match(townView, /goalTitles\.get\(resident\.taskId\)/);

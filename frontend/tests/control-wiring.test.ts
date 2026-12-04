@@ -1,15 +1,6 @@
-/** UI-01 regression: a control that cannot act must not be shown as if it could.
- *
- * The Goals/Planning/Build tabs replaced their legacy markup item by item. Lists were re-owned,
- * the control cluster was not: `#goals-refresh`, `#autonomy-toggle`, `#goal-form`,
- * `#plans-refresh`, `#implementations-refresh` and the Goal-formulation block stayed visible with
- * no handler in any live module, so a goal could not be created and the scheduler could not be
- * operated. These tests turn that class of defect into a build failure.
- *
- * Rule: every interactive element in index.html is either referenced by a live module (it can act)
- * or listed as deliberately hidden (it cannot act and is not shown). Placeholder text may never
- * claim work that is not happening.
- */
+// Tests that every interactive control is wired or deliberately hidden, covering goal, scheduler and learned-profile controls.
+
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -26,25 +17,25 @@ const liveSources = readdirSync(srcDir)
   .join('\n');
 const html = readFileSync(join(frontend, 'index.html'), 'utf8');
 
-/** Controls a tab module hides on purpose (its own replacement renders elsewhere). */
+
 const HIDDEN_BY_MODULE = new Set([
-  // Discover: the rework hides the whole legacy block, including the discovery/decision controls.
+
   'decision-state', 'decision-interval', 'decision-toggle', 'decision-scan', 'decision-feedback',
   'discovery-scan', 'discovery-refresh', 'discovery-status',
-  // Planning/Build: the review tab renders its own refresh control and hides the duplicates.
+
   'plans-refresh', 'implementations-refresh', 'formulation-section', 'formulation-feedback',
   'formulations-refresh', 'formulation-list',
-  // Goals: the flow pane renders its own Refresh, so the legacy duplicate is hidden too.
+
   'goals-refresh',
 ]);
 
-/** Controls the user must be able to operate, with their live owner. */
+
 const MUST_BE_WIRED = {
   'autonomy-toggle': 'enables or pauses the scheduler',
   'goal-form': 'creates a goal',
   'autonomy-status': 'shows the scheduler state',
   'overview-autonomy-status': 'shows the scheduler state on Overview',
-  // HL-PERS-001 §5F: the learned profile has to be inspectable and correctable from the product.
+
   'memory-refresh': 'reloads the learned profile, reviews and lessons',
   'memory-correct-form': 'applies a correction with a recorded reason',
   'memory-correct-action': 'picks supersede, delete or merge',
@@ -56,9 +47,6 @@ function interactiveIds(): string[] {
   return [...new Set(tags.map(tag => /\bid="([^"]+)"/.exec(tag)?.[1]).filter((id): id is string => !!id))];
 }
 
-/** Submit buttons inside a form whose id a live module references are covered by that form's handler.
- *  This does not weaken the rule: the form still has to be referenced (and, for the goal and
- *  correction forms, MUST_BE_WIRED + a route test insist it actually submits). */
 function coveredByWiredForm(): Set<string> {
   const covered = new Set<string>();
   for (const form of html.match(/<form\b[^>]*>.*?<\/form>/gs) ?? []) {

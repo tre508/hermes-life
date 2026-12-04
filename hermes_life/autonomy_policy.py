@@ -16,8 +16,6 @@ from .store import now
 
 MODES = ('observe', 'suggest', 'guided', 'independent')
 
-#: Actions a mode may authorize WITHOUT a stored grant. Everything else requires an
-#: explicit audited grant bound to action + scope + expiry (§26.7).
 MODE_ALLOWED = {
     'observe': {'inspect_read'},
     'suggest': {'inspect_read', 'propose_project'},
@@ -27,16 +25,11 @@ MODE_ALLOWED = {
                     'promote_revision'},
 }
 
-#: Actions a mode can NEVER authorize implicitly — a separate grant is mandatory, and some
-#: are forbidden outright regardless of grants (§26.7 last sentence).
-#: Actions a mode can NEVER authorize implicitly — a separate, bounded grant (with a
-#: recorded rationale) is mandatory. Repo creation belongs here too: it is a work-machine write.
 GRANT_ONLY = {'host_apply', 'network_download', 'package_install', 'publish',
               'external_message', 'spend', 'secrets_access', 'create_project_repo'}
 NEVER = {'modify_core'}
 
 BUDGET_RESOURCES = ('time_seconds', 'tokens', 'storage_bytes', 'concurrency')
-
 
 class PolicyDenied(Exception):
     """Raised by require() when an operation is not authorized. Carries the audit decision."""
@@ -45,17 +38,14 @@ class PolicyDenied(Exception):
         super().__init__(decision['reason'])
         self.decision = decision
 
-
 def _utcnow():
     return datetime.now(timezone.utc)
-
 
 class AutonomyPolicy:
     def __init__(self, store):
         self.store = store
         self.lock = threading.RLock()
 
-    # -- configuration ------------------------------------------------------------
     def settings(self):
         with self.lock:
             row = self.store.connection.execute(
@@ -84,7 +74,6 @@ class AutonomyPolicy:
         self.store.emit('autonomy.policy_changed', self.settings())
         return self.settings()
 
-    # -- evaluation ---------------------------------------------------------------
     def _audit(self, action, project_id, decision, reason, actor='system', expires_at=None):
         grant_id = str(uuid4())
         with self.lock:
@@ -113,9 +102,6 @@ class AutonomyPolicy:
         if grant:
             return {'allowed': True, 'reason': 'explicit grant', 'grant_id': grant['id']}
         if action in MODE_ALLOWED.get(self.settings()['mode'], ()):
-            # Scope for create_project_repo is path-based (workspace allowlist) and is
-            # enforced by the bootstrapper BEFORE any work-machine write; project_id here is the new
-            # project's name, not a registry reference.
             return {'allowed': True, 'reason': f"mode '{self.settings()['mode']}'"}
         grant_id = self._audit(action, project_id, 'denied',
                                f"Action '{action}' requires an explicit grant in mode"
@@ -191,7 +177,6 @@ class AutonomyPolicy:
         self.store.emit('autonomy.grant_revoked', {'grant_id': grant_id, 'actor': actor})
         return self.get_grant(grant_id)
 
-    # -- budgets ------------------------------------------------------------------
     def set_budget(self, resource, limit_amount, project_id=None, window_days=30):
         if resource not in BUDGET_RESOURCES:
             raise ValueError('Unknown budget resource')
@@ -237,8 +222,6 @@ class AutonomyPolicy:
         check = self.check_budget(resource, amount, project_id)
         with self.lock:
             if check['enforced'] and not check['allowed']:
-                # Over-cap usage is clamped at the limit so the ledger reflects reality;
-                # the caller must treat the operation as blocked.
                 self.store.connection.execute(
                     'UPDATE budget_ledger SET used=limit_amount WHERE id=?', (row['id'],))
             else:

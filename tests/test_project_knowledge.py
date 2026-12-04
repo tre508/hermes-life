@@ -1,3 +1,4 @@
+# Tests ProjectKnowledge: section selection from a document body and read-only access to the authoritative spec, vault notes and curated memory.
 import importlib.util
 import tempfile
 import unittest

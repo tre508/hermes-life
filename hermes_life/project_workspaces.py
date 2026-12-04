@@ -32,39 +32,29 @@ class ProjectInput(BaseModel):
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=2, max_length=48)
     spec_path: str | None = None
-    git: bool = False  # optional repository init; plain folder is the default
+    git: bool = False
 
 class FileWrite(BaseModel):
     path: str = Field(min_length=1, max_length=1024)
     content: str = ''
-    #: Binary upload channel (e.g. chat-composer image attach). When set, takes
-    #: precedence over `content` and skips the UTF-8 text validation — the bytes
-    #: are written as-is under the same containment, size limit and atomicity.
     content_base64: str | None = None
     expected_mtime: float | None = None
 
 class FileUpload(BaseModel):
-    #: D6: project-free chat upload (images). The server picks the destination
-    #: inside the primary allowed root; the client sends only the basename.
     filename: str = Field(min_length=1, max_length=255)
     content_base64: str
 
 class PathIn(BaseModel):
-    #: D2: new-directory creation inside a workspace.
     path: str = Field(min_length=1, max_length=1024)
 
 class MoveIn(BaseModel):
-    #: D2: rename/move inside a workspace. `source` → `target`; a same-parent
-    #: target is a rename. Relative to the workspace root.
     source: str = Field(min_length=1, max_length=1024)
     target: str = Field(min_length=1, max_length=1024)
 
 class WorkspaceError(ValueError): pass
 
-# HL-CHAT-006: file-context manager. Whole-tree inspection must never silently
-# pull junk or secrets, so the walk prunes a fixed denylist and caps volume.
 DENY_DIRS = {'.git', 'node_modules', '__pycache__', '.venv', 'venv', '.venv2',
-             '.trash',  # soft-delete destination (user decision, 2026-11-25) — never listed, never readable as project files
+             '.trash',
              'dist', 'build', '.next', '.cache', '.mypy_cache', '.pytest_cache',
              '.ruff_cache', '.tox', '.idea', '.vscode', '.run', 'coverage'}
 DENY_FILE = re.compile(r'(^\.env|\.env$|\.pem$|\.key$|\.p12$|\.pfx$|id_rsa|id_ed25519|'
@@ -72,19 +62,9 @@ DENY_FILE = re.compile(r'(^\.env|\.env$|\.pem$|\.key$|\.p12$|\.pfx$|id_rsa|id_ed
 MAX_TREE_ENTRIES = 3000
 MAX_FILE_BYTES = 200_000
 MAX_DEPTH = 12
-#: Writes are bounded separately: an uploaded or edited text file may exceed the
-#: read/attach cap (which exists to protect the model context), but must stay finite.
 MAX_WRITE_BYTES = 1_000_000
-#: HA-027: base64 carries 3 bytes per 4 chars, so an encoded payload longer than
-#: this is provably over MAX_WRITE_BYTES whatever it decodes to — refuse BEFORE
-#: decoding instead of buffering multi-hundred-MB bodies to throw them away. The
-#: post-decode check stays as the belt for payloads that pass this gate.
 MAX_WRITE_B64_CHARS = (MAX_WRITE_BYTES * 4) // 3 + 4
-#: HA-025: window of the per-root git-fact cache (_git_state). The cheap stat()
-#: stamps catch visible changes (.git/HEAD, root dir mtime); the TTL bounds
-#: staleness for nested worktree edits the stamps cannot see.
 GIT_CACHE_TTL = 2.0
-
 
 def workspace_dest(name, commit):
     """Absolute worker path for a project snapshot; the worker home comes from guest_env."""
@@ -96,18 +76,11 @@ class ProjectWorkspaces:
         self.runtime = runtime
         self.lock = threading.RLock()
         self.allowed_root = Path(os.environ.get('HERMES_LIFE_PROJECT_ROOT', str(Path.home()/'Apps'))).resolve()
-        # Additional allowed roots (HERMES_LIFE_PROJECT_EXTRA_ROOTS, colon-separated):
-        # project directories do not all live under ~/Apps. Registration stays
-        # config-bounded — an arbitrary host path is still refused unless it sits
-        # under one of these roots, so the agent's workspace reach never grows
-        # because of a UI click.
         self.allowed_roots = [self.allowed_root]
         for raw in os.environ.get('HERMES_LIFE_PROJECT_EXTRA_ROOTS', '').split(':'):
             candidate = raw.strip()
             if candidate:
                 self.allowed_roots.append(Path(candidate).expanduser().resolve())
-        # HA-025: per-root cache of the git facts the hot read paths report. Its
-        # own lock: sync() holds self.lock for minutes and must never block reads.
         self._git_cache = {}
         self._git_cache_lock = threading.Lock()
         with runtime.store.lock:
@@ -132,9 +105,6 @@ class ProjectWorkspaces:
         if not root.is_dir() or not any(root.is_relative_to(allowed) for allowed in self.allowed_roots):
             raise WorkspaceError('Project must be a directory under an allowed root: '
                                  + ' or '.join(str(r) for r in self.allowed_roots))
-        # Git is OPTIONAL (VS Code-style: any directory can be a workspace).
-        # A non-git directory registers fine; sync/review then degrade with an
-        # honest "no git repository" message instead of blocking registration.
         if spec_path:
             p=(root/spec_path).resolve(strict=True)
             if not p.is_file() or not p.is_relative_to(root):raise WorkspaceError('Specification must be a file inside the repository')
@@ -179,7 +149,6 @@ class ProjectWorkspaces:
         return p.stdout
 
     def _remote(self):
-        # Traverse existing adapter wrappers without changing their behavior.
         obj=self.runtime.adapter
         for _ in range(5):
             if getattr(obj,'transport',None)=='ssh' and hasattr(obj,'_ssh_base'):
@@ -197,27 +166,20 @@ class ProjectWorkspaces:
         with self.lock:
             project=self._read(name)
             root=Path(project['host_path'])
-            # HA-026: the same any(is_relative_to(allowed)) predicate register()
-            # and _contained() use — a project under an extra allowed root is valid.
             if not root.is_dir() or root.resolve()!=root or not any(root.is_relative_to(allowed) for allowed in self.allowed_roots):
                 raise WorkspaceError('Registered path no longer valid')
             if not (root/'.git').exists():
                 raise WorkspaceError('No git repository here — sync/review need git. The workspace still works for browsing, reading, and attaching files.')
-            # A bundle only includes commits. Never quietly omit uncommitted work.
             if self._git(['status','--porcelain','--untracked-files=all'],root).strip():
                 raise WorkspaceError('Host repository has uncommitted or untracked files; commit or clean before sync')
             commit=self._git(['rev-parse','HEAD'],root).strip()
             dest=workspace_dest(name, commit)
             if project.get('remote_path')==dest:
                 return project
-            # Use Git bundle for a snapshot including history, without mounting host files.
             with tempfile.TemporaryDirectory(prefix='hermes-project-') as tmp:
                 bundle=Path(tmp)/'project.bundle'
                 self._git(['bundle','create',str(bundle),'--all'],root)
                 remote_bundle=f'/tmp/hermes-project-{name}-{commit[:16]}.bundle'
-                # _ssh_base includes options followed by user@host; SCP needs host/key params separately.
-                # Reach the base adapter and fail as a clean WorkspaceError (409) when
-                # no SSH transport exists, instead of an unwrapped AttributeError (500).
                 adapter=self.runtime.adapter
                 while hasattr(adapter,'delegate'):adapter=adapter.delegate
                 if not all(hasattr(adapter,a) for a in ('user','host','port','identity_file')):
@@ -243,16 +205,12 @@ class ProjectWorkspaces:
             workspace=f"{project['remote_path']}"
             base=f"Base commit: {project['commit_hash']}\n"
         else:
-            # SSHFS architecture: no work machine exists, so the live host
-            # repository IS the workspace. The attachment endpoints already
-            # read host_path directly; the task path must agree with them.
             root=self._root(name)
             workspace=f'{root} (live host repository)'
             version=self._git_state(root)[0]
             base=("Base commit: live host HEAD"
                   +(f" {version['commit']} ({'dirty' if version['dirty'] else 'clean'})" if version else '')+'\n')
         spec=(f"Project requirements: {workspace}/{project['spec_path']}\n" if project['spec_path'] else '')
-        # HL-AUTO-004: the workspace instruction must match the enforced scope.
         authority=('This is a READ-ONLY task: inspect this workspace and report evidence. '
                    'Do not modify it, install packages, or change system settings.\n'
                    if read_only else
@@ -274,7 +232,6 @@ class ProjectWorkspaces:
                     f'git diff --binary HEAD; echo ---END-DIFF---')
             output=self._ssh(script)
         else:
-            # No work machine: run the same review locally against the live host repo.
             host=self._root(name)
             script=['sh','-c',
                     'echo ---GIT-STATUS---; git status --porcelain; echo ---GIT-DIFF---; '
@@ -286,19 +243,12 @@ class ProjectWorkspaces:
         workspace=p['remote_path'] or str(self._root(name))+' (live host repository)'
         return {'project':name,'base_commit':p['commit_hash'],'workspace':workspace,'output':output}
 
-
-    # --- HL-CHAT-006: file-context manager ---------------------------------
-
     def _root(self, name):
         project = self._read(name)
         root = Path(project['host_path'])
-        # HA-026: same any(is_relative_to(allowed)) predicate as _contained() —
-        # registration accepts any configured root, so validation must too.
         if not root.is_dir() or root.resolve() != root or not any(root.is_relative_to(allowed) for allowed in self.allowed_roots):
             raise WorkspaceError('Registered path no longer valid')
         return root
-
-    # --- §5: hosted-filesystem browse (attachment WITHOUT project registration) --
 
     def _contained(self, path):
         """Resolve a host path and prove it sits inside a configured allowed root.
@@ -353,8 +303,6 @@ class ProjectWorkspaces:
                 except OSError:
                     item['size'] = None
             entries.append(item)
-        # "Up one level" is offered only while the parent is still inside a root —
-        # so the browser can never climb out of the permitted area.
         parent = None
         candidate = target.parent
         if any(candidate.is_relative_to(allowed) for allowed in self.allowed_roots):
@@ -362,15 +310,6 @@ class ProjectWorkspaces:
         return {'path': str(target), 'parent': parent,
                 'roots': [str(r) for r in self.allowed_roots],
                 'entries': entries}
-
-    # --- D6: project-free uploads --------------------------------------------
-    # Policy (user decision 2026-11-27): local uploads (chat images) no longer
-    # require a registered project. The upload lands inside the SAME configured
-    # boundary the picker browses — <primary allowed root>/hermes-uploads/ —
-    # under the same denylist, size limit and atomic write as project writes.
-    # The stored file is referenced by absolute host path; contents are never
-    # injected and the upload grants no modification authority (ex-build-spec
-    # §4.2 — doc removed; permission scopes: HL-AUTO-004, engineering-contracts.md).
 
     @staticmethod
     def _upload_dir():
@@ -381,14 +320,11 @@ class ProjectWorkspaces:
         import base64 as base64_module
         raw = str(filename or '').strip()
         name = Path(raw).name
-        # Refuse path tricks outright — never launder them into a safe name.
         if not name or name in ('.', '..') or raw != name or '/' in raw or '\\' in raw:
             raise WorkspaceError('Invalid upload filename')
         if DENY_FILE.search(name):
             raise WorkspaceError('Refused filename (denylist): ' + name)
         if content_base64 and len(content_base64) > MAX_WRITE_B64_CHARS:
-            # HA-027: refuse BEFORE decoding — an encoded payload this long is
-            # provably over the limit. The post-decode check below is the belt.
             raise WorkspaceError(f'File too large to write (encoded payload over the {MAX_WRITE_BYTES} byte limit)')
         try:
             data = base64_module.b64decode(content_base64, validate=True)
@@ -400,7 +336,6 @@ class ProjectWorkspaces:
         dest_dir.mkdir(parents=True, exist_ok=True)
         stem, suffix = Path(name).stem, Path(name).suffix
         target = dest_dir / name
-        # A duplicate upload is disambiguated, never silently overwritten.
         for n in range(2, 1000):
             if not target.exists():
                 break
@@ -484,8 +419,6 @@ class ProjectWorkspaces:
             self.runtime.store.emit('file.changed', {
                 'project': name, 'path': path, 'change': change, **extra})
         except Exception:
-            # The filesystem fact is already durable; a notification failure
-            # must never fail the operation that produced it.
             pass
 
     @staticmethod
@@ -512,7 +445,7 @@ class ProjectWorkspaces:
         try:
             head_mtime = (root / '.git' / 'HEAD').stat().st_mtime_ns
         except OSError:
-            head_mtime = None  # no (or unreadable) git metadata yet
+            head_mtime = None
         try:
             stamp = (head_mtime, root.stat().st_mtime_ns)
         except OSError:
@@ -541,8 +474,6 @@ class ProjectWorkspaces:
                                     capture_output=True, text=True, timeout=10)
             status = subprocess.run(['git', '-C', str(root), 'status', '--porcelain'],
                                     capture_output=True, text=True, timeout=10)
-            # D13: the spec status row wants branch · host · sync — report the
-            # branch name alongside the commit when the repo is readable.
             branch = subprocess.run(['git', '-C', str(root), 'rev-parse', '--abbrev-ref', 'HEAD'],
                                     capture_output=True, text=True, timeout=10)
             if commit.returncode == 0 and status.returncode == 0:
@@ -568,7 +499,7 @@ class ProjectWorkspaces:
                 if len(line) < 4:
                     continue
                 code, path = line[:2], line[3:].strip().strip('"')
-                if '->' in path:  # rename "old -> new"
+                if '->' in path:
                     path = path.split('->')[-1].strip()
                 state[path] = 'M' if code.strip() and code.strip() != '??' else 'U'
             return state
@@ -697,7 +628,7 @@ class ProjectWorkspaces:
             stamp = f'.{int(time.time() * 1000)}'
             dest = dest.with_name(dest.name + stamp)
         os_module.replace(target, dest)
-        self._git_state_clear(root)  # HA-025: the worktree just changed
+        self._git_state_clear(root)
         self._emit_file_change('deleted', name, rel, trash=dest.relative_to(root).as_posix())
         return {'deleted': rel, 'trash': dest.relative_to(root).as_posix()}
 
@@ -712,7 +643,7 @@ class ProjectWorkspaces:
         never fail the operation — same contract as _emit_file_change.
         """
         try:
-            self._git_state_clear(host_path)  # HA-025: the applied patch changed the tree
+            self._git_state_clear(host_path)
             out = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=all'],
                                  cwd=str(host_path), text=True,
                                  capture_output=True, timeout=20)
@@ -738,16 +669,12 @@ class ProjectWorkspaces:
     def make_dir(self, name, relpath):
         """D2: create a directory inside the workspace (IDE 'New Folder')."""
         root, target, rel = self._resolve_writable(name, relpath)
-        # _denied only refuses a DENY_DIRS name as an ANCESTOR (a file may
-        # legitimately end in e.g. 'build'). A directory NAMED like a denylisted
-        # build/VCS dir must never be creatable: refuse any part.
         if any(part in DENY_DIRS for part in Path(rel).parts):
             raise WorkspaceError('Directory is denylisted (VCS or build artifact): ' + rel)
         if target.exists():
             raise WorkspaceError('Already exists in the project: ' + rel)
         target.mkdir(parents=True, exist_ok=False)
-        self._git_state_clear(root)  # HA-025: the worktree just changed
-        # HA-006: every host-side mutation feeds the shared file-change events.
+        self._git_state_clear(root)
         self._emit_file_change('created', name, rel)
         return {'created': rel}
 
@@ -772,7 +699,7 @@ class ProjectWorkspaces:
             parent_rel = dst_rel.rsplit('/', 1)[0] if '/' in dst_rel else '.'
             raise WorkspaceError('Parent directory does not exist in the project: ' + parent_rel)
         os.rename(src, dst)
-        self._git_state_clear(root)  # HA-025: the worktree just changed
+        self._git_state_clear(root)
         self._emit_file_change('moved', name, dst_rel, source=src_rel)
         return {'moved': src_rel, 'to': dst_rel}
 
@@ -817,8 +744,6 @@ class ProjectWorkspaces:
         if content_base64 is not None:
             import base64 as base64_module
             if len(content_base64) > MAX_WRITE_B64_CHARS:
-                # HA-027: refuse BEFORE decoding — an encoded payload this long
-                # is provably over the limit. The post-decode check is the belt.
                 raise WorkspaceError(f'File too large to write (encoded payload over the {MAX_WRITE_BYTES} byte limit)')
             try:
                 data = base64_module.b64decode(content_base64, validate=True)
@@ -846,8 +771,6 @@ class ProjectWorkspaces:
             mode = st.st_mode & 0o777
         if not target.parent.is_dir():
             if content_base64 is not None:
-                # An upload may reference a fresh subpath (chat image attach);
-                # create the parents rather than refusing the upload.
                 target.parent.mkdir(parents=True, exist_ok=True)
             else:
                 raise WorkspaceError('Parent directory does not exist in the project: ' + rel)
@@ -862,13 +785,12 @@ class ProjectWorkspaces:
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise
-        self._git_state_clear(root)  # HA-025: the worktree just changed
+        self._git_state_clear(root)
         st = target.stat()
         self._emit_file_change('written', name, rel, mtime=st.st_mtime, size=st.st_size,
                                created=created)
         return {'path': rel, 'size': st.st_size, 'mtime': st.st_mtime, 'created': created,
                 'host_version': self._git_state(root)[0]}
-
 
 def add_project_routes(app, runtime, manager):
     router=APIRouter(prefix='/api/projects',tags=['projects'])
@@ -880,10 +802,8 @@ def add_project_routes(app, runtime, manager):
     def listing():return {'projects':manager.list()}
     @router.post('',status_code=201)
     def register(payload:ProjectInput):return handle(manager.register,payload.name,payload.host_path,payload.spec_path)
-    # Create-before-{name} routes so `create` can never be read as a project name.
     @router.post('/create',status_code=201)
     def create(payload:ProjectCreate):return handle(manager.create,payload.name,payload.spec_path,payload.git)
-    # Declare BEFORE the /{name}/... routes so `roots` can never be read as a project name.
     @router.get('/roots')
     def roots():return {'allowed_root':str(manager.allowed_root),
                         'allowed_roots':[str(r) for r in manager.allowed_roots],
@@ -891,35 +811,25 @@ def add_project_routes(app, runtime, manager):
     @router.post('/{name}/sync')
     def sync(name:str):
         result=handle(manager.sync,name)
-        # HA-006: sync moves the project's synchronized base — tree/SCM views
-        # change; feed the shared file-change channel (project-level event).
         try:manager._emit_file_change('synced',name,'')
         except Exception:pass
         return result
     @router.get('/{name}/changes')
     def changes(name:str):return handle(manager.changes,name)
-    # HL-CHAT-006: file-context manager endpoints (host paths, read-only).
     @router.get('/{name}/tree')
     def tree(name:str):return handle(manager.tree,name)
     @router.get('/{name}/file')
     def file(name:str,path:str,preview:bool=False,raw:bool=False):
         return handle(manager.file,name,path,preview,raw)
-    # D12: content search across the workspace (same walk rules as tree()).
     @router.get('/{name}/search')
     def search(name:str,q:str,limit:int=200):
         return handle(manager.search,name,q,limit)
-    # UI edits and uploads: provisional, uncommitted host working-tree writes (see
-    # the module docstring) — the same containment and denylist rules as the reader.
     @router.put('/{name}/file')
     def write_file(name:str,payload:FileWrite):
         return handle(manager.write_file,name,payload.path,payload.content,payload.expected_mtime,payload.content_base64)
-    # Soft delete (user decision 2026-11-25): the file MOVES to <project>/.trash/
-    # under its original relative path — never an unlink.
     @router.delete('/{name}/file')
     def delete_file(name:str,path:str):
         return handle(manager.delete_file,name,path)
-    # D2: IDE create-directory and rename/move. Same containment + denylist as
-    # every other write; a move never overwrites an existing target.
     @router.post('/{name}/dir')
     def make_dir(name:str,payload:PathIn):
         return handle(manager.make_dir,name,payload.path)
@@ -927,7 +837,6 @@ def add_project_routes(app, runtime, manager):
     def move_entry(name:str,payload:MoveIn):
         return handle(manager.move_entry,name,payload.source,payload.target)
     app.include_router(router)
-
 
 def add_fs_routes(app, runtime, manager):
     """§5: browse the HOST filesystem for attachment WITHOUT registering a project.
@@ -944,8 +853,6 @@ def add_fs_routes(app, runtime, manager):
             raise HTTPException(status_code=409,detail=str(exc)) from exc
     @router.get('/list')
     def listing(path:str|None=None):return handle(manager.browse,path)
-    # D6: project-free uploads (user decision 2026-11-27) — images land inside
-    # the primary allowed root under hermes-uploads/, same containment rules.
     @router.put('/upload')
     def upload(payload:FileUpload):return handle(manager.upload,payload.filename,payload.content_base64)
     app.include_router(router)

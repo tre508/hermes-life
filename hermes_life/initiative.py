@@ -13,18 +13,13 @@ from .store import now
 
 DEFAULT_WEIGHTS = {'relevance': 0.5, 'evidence': 0.3, 'novelty': 0.2}
 
-
 def _signature(*parts):
     normalized = '|'.join(' '.join(p.lower().split()) for p in parts)
     return hashlib.sha1(normalized.encode('utf-8')).hexdigest()[:16]
 
-
 def _normalize_prompt(text):
-    # Strip project selectors and collapse whitespace so the same recurring request
-    # fingerprints identically regardless of wording drift noise.
     text = re.sub(r'@[\w-]+', '', text or '')
     return ' '.join(text.lower().split())[:200]
-
 
 class InitiativeEngine:
     def __init__(self, store, policy, registry):
@@ -33,7 +28,6 @@ class InitiativeEngine:
         self.registry = registry
         self.lock = store.lock
 
-    # -- settings -----------------------------------------------------------------
     def settings(self):
         with self.lock:
             row = self.store.connection.execute(
@@ -56,7 +50,6 @@ class InitiativeEngine:
             self.store.connection.commit()
         return self.settings()
 
-    # -- ingestion ----------------------------------------------------------------
     def _ingest(self, source_type, title, problem, evidence_refs, dedupe_key,
                 benefit=None, confidence=0.4):
         """Create or reinforce one opportunity. Returns ('created'|'updated', row)."""
@@ -65,8 +58,6 @@ class InitiativeEngine:
             benefit_hypothesis=benefit, confidence=confidence, dedupe_key=dedupe_key)
         if not existing.get('duplicate'):
             return 'created', existing
-        # Reinforce, never duplicate — and only on genuinely new evidence. Re-scanning
-        # unchanged sources must not inflate confidence or count as progress (§26.4).
         fresh = [ref for ref in evidence_refs
                  if ref not in json.loads(existing['evidence_refs'])]
         if not fresh:
@@ -145,7 +136,6 @@ class InitiativeEngine:
                                              'objectives_new': objectives_new})
         return {'created': created, 'updated': updated, 'objectives_new': objectives_new}
 
-    # -- learning -----------------------------------------------------------------
     def _skill_gap(self, failed_task, signature):
         """A failed task is evidence of a skill gap — one objective per unique failure."""
         with self.lock:
@@ -268,7 +258,6 @@ class InitiativeEngine:
                    GROUP BY o.id ORDER BY o.updated_at DESC LIMIT 100''')]
         return rows
 
-    # -- ranking ------------------------------------------------------------------
     def ranked(self, limit=20):
         weights = self.settings()['weights']
         out = []

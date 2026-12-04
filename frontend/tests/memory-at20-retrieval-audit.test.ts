@@ -1,15 +1,6 @@
-/**
- * MEM-AT-20 — user inspection of what the model was told.
- *
- * Acceptance check: "A retained memory can be traced, corrected and
- * suppressed through supported controls without editing unrelated history."
- *
- * The Knowledge workspace is the user-facing surface for that: a retrieval
- * audit panel lists each retrieval and traces it to the memory ids,
- * revisions, evidence class, origin and source anchor; the memory controls
- * panel can CORRECT a memory (supersede with a rationale), suppress it and
- * delete it.
- */
+// Tests the retrieval audit panel: real endpoint reads, traces to memory ids/revisions/evidence, identity revision naming, and correction, suppression and deletion on the same surface.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

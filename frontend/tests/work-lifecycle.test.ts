@@ -1,4 +1,5 @@
-/** §13 lifecycle strip — pure stage/label/mark logic + research adaptation. */
+// Tests work pipeline rendering: the full chain including Applied, no fabricated stages for planless chains, current-stage marks, and stage surface resolution.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -22,7 +23,7 @@ test('research chain without a plan shows NO build pipeline (no fabricated stage
 });
 
 test('current stage from linked record states', () => {
-    assert.equal(currentStageOf(fullChain), 'review');            // candidate awaiting decision
+    assert.equal(currentStageOf(fullChain), 'review');            
     assert.equal(currentStageOf({ ...fullChain, run_state: 'implementing' }), 'build');
     assert.equal(currentStageOf({ ...fullChain, run_state: 'applied' }), 'applied');
     assert.equal(currentStageOf({ plan_id: 'p', run_id: null }), 'plan');
@@ -33,10 +34,10 @@ test('current stage from linked record states', () => {
 test('marks: done behind the current stage, ● on it, ○ ahead, stages without records stay silent', () => {
     const stages = chainStages(fullChain);
     const current = 'plan';
-    assert.equal(stageMark(stages[0], current), 'done');   // discovery
-    assert.equal(stageMark(stages[2], current), 'done');   // investigation
-    assert.equal(stageMark(stages[3], current), 'current'); // plan
-    assert.equal(stageMark(stages[4], current), 'pending'); // build
+    assert.equal(stageMark(stages[0], current), 'done');   
+    assert.equal(stageMark(stages[2], current), 'done');   
+    assert.equal(stageMark(stages[3], current), 'current'); 
+    assert.equal(stageMark(stages[4], current), 'pending'); 
     const goalless = { key: 'goal', label: 'Goal', id: null } as { key: string; label: string; id: string | null };
     assert.equal(stageMark(goalless, current), 'none');
 });

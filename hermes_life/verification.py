@@ -27,8 +27,6 @@ from .store import now
 if TYPE_CHECKING:
     from .implementation_revision import ImplementationRevision
 
-#: Kinds the guest can execute deterministically. 'interpretive' has no deterministic
-#: check and is the only kind a language model may judge.
 CHECK_KINDS = ('pytest', 'file_read', 'file_contains', 'search', 'json_object',
                'sqlite_table', 'git_state', 'byte_count', 'interpretive')
 ROOTS = ('candidate', 'baseline', 'project')
@@ -36,7 +34,6 @@ DELIVERABLE_CLASSES = ('code_change', 'evidence_report', 'docs_only')
 VERDICTS = ('passed', 'failed', 'unverified', 'not_applicable')
 DISPOSITIONS = ('verified', 'failed', 'insufficient_evidence', 'blocked')
 
-#: Runs inside the work machine. Read-only apart from the fixed pytest invocation.
 VERIFY_GUEST = for_worker(ENV_RESOLVER + r'''
 import hashlib,json,pathlib,re,subprocess,sys,time
 
@@ -257,9 +254,6 @@ CRITERIA_PROMPT = (
 
 _LIMITS = {'needle': 200, 'path': 400, 'table': 64, 'expect': 600, 'evidence_required': 600, 'keys': 12}
 
-#: Which optional parameters each kind actually uses. A compiled check carrying a field
-#: that is irrelevant to its kind is noise from the compiler, not a reason to discard a
-#: usable check, so irrelevant fields are ignored rather than treated as invalid.
 _RELEVANT = {
     'pytest': set(),
     'file_read': {'path'},
@@ -270,7 +264,6 @@ _RELEVANT = {
     'sqlite_table': {'path', 'table'},
     'git_state': set(),
 }
-
 
 def clean_checks(value, criterion_count):
     """Validate compiled checks. Anything malformed is dropped, never guessed at."""
@@ -292,8 +285,6 @@ def clean_checks(value, criterion_count):
             dropped.append('ordinal out of range for kind ' + kind + ': ' + repr(ordinal)[:40])
             continue
         if kind == 'interpretive':
-            # Nothing is executed for this kind: it records that the criterion needs
-            # interpretation, so a root is meaningless and must not be required.
             checks.append({'ordinal': ordinal, 'kind': kind, 'root': 'candidate'})
             continue
         if root not in ROOTS:
@@ -336,16 +327,12 @@ def clean_checks(value, criterion_count):
             checks.append(check)
     return checks, dropped
 
-
 def _clean_deliverable(value):
     return value if value in DELIVERABLE_CLASSES else 'code_change'
-
 
 class VerificationEngine:
     """Compile plan criteria, execute independent checks, and adjudicate the result."""
 
-    #: HL-VERIFY-001 part D: injected by create_app so verification can request a targeted
-    #: revision through the existing FLOW-006 engine.
     revisions: 'ImplementationRevision | None' = None
 
     def __init__(self, runtime, implementer, reviewer):
@@ -378,14 +365,11 @@ class VerificationEngine:
             self.store.connection.execute('''CREATE TABLE IF NOT EXISTS verification_settings (
                 id INTEGER PRIMARY KEY CHECK(id=1), auto_revision INTEGER NOT NULL DEFAULT 1)''')
             self.store.connection.execute('INSERT OR IGNORE INTO verification_settings(id,auto_revision) VALUES(1,1)')
-            # v29 columns, in case this database predates the migration.
             for table in ('implementation_reviews', 'implementation_review_history'):
                 columns = {r[1] for r in self.store.connection.execute('PRAGMA table_info(' + table + ')')}
                 if columns and 'decided_by' not in columns:
                     self.store.connection.execute('ALTER TABLE ' + table + ' ADD COLUMN decided_by TEXT')
             self.store.connection.commit()
-
-    # ------------------------------------------------------------------ criteria
 
     def compile_criteria(self, plan_id, report=None):
         """Turn a plan's free-text criteria into explicit checks, preserving the text.
@@ -437,8 +421,6 @@ class VerificationEngine:
             self.store.connection.execute('DELETE FROM verification_criteria WHERE plan_id=?', (plan_id,))
             for ordinal, text in enumerate(criteria, 1):
                 owned = by_ordinal.get(ordinal, [])
-                # Only executable kinds make a criterion auto-verifiable: an 'interpretive'
-                # marker means the model must judge it, which is not automatic.
                 deterministic = [c for c in owned if c['kind'] != 'interpretive']
                 method = '; '.join(sorted({c['kind'] for c in deterministic})) or 'interpretive'
                 self.store.connection.execute('''INSERT INTO verification_criteria
@@ -477,8 +459,6 @@ class VerificationEngine:
         return {'deliverable_class': plan['deliverable_class'] if plan else None,
                 'criteria': row['total'] or 0, 'auto_verifiable': row['auto'] or 0}
 
-    # ------------------------------------------------------------------ execution
-
     def _guest(self, payload):
         adapter = self.runtime.adapter
         if getattr(adapter, 'transport', None) != 'ssh':
@@ -498,8 +478,6 @@ class VerificationEngine:
             baseline = json.loads(run.get('baseline_json') or '{}')
         except ValueError:
             baseline = {}
-        # A *failed* baseline is established evidence (the tests were failing before the
-        # change, which is what a fix plan expects). Only an unmeasurable baseline blocks.
         if baseline.get('status') not in ('passed', 'failed'):
             return 'baseline_not_established'
         environment = self.implementer.environment(run['id'])
@@ -547,8 +525,6 @@ class VerificationEngine:
             result = self.report(run_id)
         finally:
             self.lock.release()
-        # HL-VERIFY-001 part D, outside the verification lock: queueing a revision wakes the
-        # FLOW-006 worker, which verifies again after promoting and must be able to take it.
         result = result or {}
         outcome = self._maybe_request_revision(run_id, result)
         result['auto_revision'] = outcome
@@ -602,8 +578,6 @@ class VerificationEngine:
     def _criterion_verdict(self, row, owned, snapshot, missing_deliverable):
         base = {'ordinal': row['ordinal'], 'criterion': row['criterion_text']}
         if missing_deliverable:
-            # The plan's own deliverable is absent: a green test run cannot satisfy a
-            # criterion about code that was never written.
             return {**base, 'verdict': 'failed',
                     'reason': 'plan expects a code change but the candidate changed 0 files',
                     'evidence_refs': [{'kind': 'snapshot', 'changed_files': 0}]}
@@ -714,8 +688,6 @@ class VerificationEngine:
                      check.get('duration_ms'), stamp))
             self.store.connection.commit()
 
-    # ------------------------------------------------------------------ reporting
-
     def report(self, run_id):
         """Latest verification for a run, including per-criterion evidence."""
         if not self.implementer.get(run_id):
@@ -765,11 +737,6 @@ class VerificationEngine:
         return ['verification disposition is ' + str(report['disposition'])
                 + (' (' + '; '.join(detail) + ')' if detail else '')]
 
-    # ------------------------------------------------------------------ part D: auto revision
-
-    #: Machine-requested revisions allowed per run, on top of the 3 attempts each request
-    #: already bounds. Each machine request is a new review decision, so without this cap the
-    #: verify -> revise -> promote -> verify cycle could spend without limit.
     MAX_AUTO_REVISIONS = 2
 
     def settings(self):
@@ -844,8 +811,6 @@ class VerificationEngine:
             return {'requested': False, 'stopped': 'disposition_not_failed'}
         existing = self.reviewer.get_decision(run_id)
         if existing:
-            # A machine request that is still pending must not stack another one; only a
-            # human decision (or none) changes what happens next.
             if existing.get('decided_by') == 'verifier':
                 return {'requested': False, 'stopped': 'revision_already_requested'}
             return {'requested': False, 'stopped': 'human_decision_recorded'}
@@ -854,7 +819,6 @@ class VerificationEngine:
             return {'requested': False, 'stopped': 'no_failed_criteria'}
         previous = self._previous_failed_ordinals(run_id, report.get('attempt') or 0)
         if previous is not None and previous == failed:
-            # Same criteria failed again: a further attempt is not converging.
             self.store.emit('verification.auto_revision_stopped',
                             {'run_id': run_id, 'reason': 'no_progress', 'criteria': failed})
             return {'requested': False, 'stopped': 'no_progress', 'criteria': failed}

@@ -1,3 +1,4 @@
+# Tests plan formulation approval and persistence, and that a busy engine prevents formulation.
 import json
 from fastapi.testclient import TestClient
 from hermes_life.app import create_app

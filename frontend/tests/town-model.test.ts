@@ -1,8 +1,6 @@
-/**
- * UI-VIS-002 model tests: run with `npm run test:town` (node --test, TypeScript type-stripping).
- * They pin the rules that keep the town honest — one avatar per role, no invented activity,
- * server records as baseline, events as an expiring overlay.
- */
+// Tests the town model: one resident per role, event-to-area mapping without guessing, activity from event suffixes, human gates, and newest-run precedence.
+
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -16,8 +14,6 @@ import {
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0);
 const evt = (sequence: number, type: string, payload: Record<string, unknown> = {}) =>
   ({ sequence, type, payload, timestamp: new Date(NOW).toISOString() });
-
-// --------------------------------------------------------------------- roster and locations
 
 test('each role has exactly one resident and one distinct building', () => {
   assert.equal(ROLES.length, 7);
@@ -38,8 +34,6 @@ test('a fresh town shows 7 idle residents and invents nothing', () => {
   assert.equal(town.counts.working, 0);
   assert.equal(town.counts.waiting, 0);
 });
-
-// --------------------------------------------------------------------- event vocabulary
 
 test('real event names map to the area that acts on them', () => {
   const cases: Array<[string, string, Record<string, unknown>, boolean]> = [
@@ -91,8 +85,6 @@ test('event suffixes decide the activity, and labels stay factual', () => {
   assert.equal(labelForEvent('verification.started'), 'Verifying acceptance criteria');
   assert.equal(labelForEvent('memory.extraction_summary'), 'Memory extracted');
 });
-
-// --------------------------------------------------------------------- record baseline
 
 test('completed history produces no motion', () => {
   const residents = deriveFromRecords({
@@ -170,8 +162,6 @@ test('a running verification shows in the lab', () => {
   assert.match(residents.tester.label, /Verifying/);
 });
 
-// --------------------------------------------------------------------- overlay behaviour
-
 test('a live event overlays its role and the baseline comes back after the flash', () => {
   const signals = { agent: { state: 'idle' }, runs: [] };
   let town = withBaseline(projectServerState(signals, NOW, null, 'live'), signals, NOW);
@@ -182,7 +172,7 @@ test('a live event overlays its role and the baseline comes back after the flash
   assert.equal(town.residents.builder.project, 'hermes-life-test');
   assert.equal(town.counts.working, 1);
 
-  // Long after the event, with nothing to confirm it, the builder is idle again.
+
   const decayed = expireOverlays(town, NOW + WORKING_TTL_MS + 1);
   assert.equal(decayed.residents.builder.state, 'idle');
   assert.equal(decayed.residents.builder.source, 'records');
@@ -219,7 +209,7 @@ test('a running tool decides which building the coordinator is working in', () =
   for (const [tool, location] of cases) {
     assert.equal(toolLocation({ tool_name: tool }), location, `${tool} should map to ${location}`);
   }
-  // An unknown tool keeps him where he is instead of inventing a destination.
+
   assert.equal(toolLocation({ tool_name: 'zzz_unknown' }), null);
   assert.equal(toolLocation({}), null);
   assert.equal(toolName({ tool_name: 'read_file' }), 'read_file');
@@ -236,11 +226,11 @@ test('a snapshot refresh keeps live tool detail while a task is running', () => 
   assert.equal(town.residents.coordinator.location, 'town_square');
   town = applyEvent(town, evt(10, 'hermes.tool_use', { tool_name: 'write_file' }), false, NOW + 100);
   assert.equal(town.residents.coordinator.location, 'workshop');
-  // A refresh lands mid-task (the 20s poll): the location must survive it.
+
   const refreshed = withBaseline({ ...town }, signals, NOW + 500);
   assert.equal(refreshed.residents.coordinator.location, 'workshop', 'live detail survived');
   assert.equal(refreshed.residents.coordinator.state, 'working');
-  // Records that are decisive still win over a stale overlay.
+
   const ended = withBaseline({ ...town }, { ...signals, agent: { state: 'idle', current_task: null },
     tasks: [{ id: 't-chat', state: 'completed' }] }, NOW + 600);
   assert.equal(ended.residents.coordinator.location, 'town_square', 'records take over once the task ends');
@@ -248,31 +238,31 @@ test('a snapshot refresh keeps live tool detail while a task is running', () => 
 
 test('tool activity only animates the coordinator while a task is really running', () => {
   const now = NOW;
-  // No task: tool traffic must not put anyone to work.
+
   let town = projectServerState({ agent: { state: 'idle' } }, now, null, 'live');
   assert.equal(town.taskRunning, false);
   town = applyEvent(town, evt(40, 'hermes.tool_use', { tool_name: 'write_file' }), false, now + 100);
   assert.equal(town.residents.coordinator.state, 'idle');
 
-  // A task starts, then a tool call moves him to the matching building and shows what he is doing.
+
   town = applyEvent(town, evt(41, 'task.started', { scope: 'interactive' }), false, now + 200);
   assert.equal(town.taskRunning, true);
   assert.equal(town.residents.coordinator.state, 'working');
   town = applyEvent(town, evt(42, 'hermes.tool_use', { tool_name: 'read_file', input: 'x' }), false, now + 300);
   assert.equal(town.residents.coordinator.location, 'library');
-  // Resident label is now a minimal operational indicator; activity narration
-  // (what Hermes is actually doing) is handled by the bubble system (UI-VIS-007).
+
+
   assert.equal(town.residents.coordinator.label, 'Working');
   town = applyEvent(town, evt(43, 'hermes.tool_use', { tool_name: 'write_file' }), false, now + 400);
   assert.equal(town.residents.coordinator.location, 'workshop');
 
-  // Task ends: the completion is acknowledged, and tool traffic is inert again.
+
   town = applyEvent(town, evt(44, 'task.completed', {}), false, now + 500);
   assert.equal(town.taskRunning, false);
   assert.equal(town.residents.coordinator.state, 'completed');
   town = applyEvent(town, evt(45, 'hermes.tool_use', { tool_name: 'write_file' }), false, now + 600);
   assert.equal(town.residents.coordinator.eventType, 'task.completed', 'the tool event changed nothing');
-  // And once the acknowledgement expires the persisted baseline is back.
+
   const settled = expireOverlays(town, now + 20_000);
   assert.equal(settled.residents.coordinator.state, 'idle');
 });
@@ -291,14 +281,14 @@ test('an autonomous investigation task belongs to the researcher, not the coordi
 test('a reconnect replay never animates historical events', () => {
   const now = Date.UTC(2026, 10, 5, 12, 0, 0);
   let town = projectServerState({ agent: { state: 'idle' } }, now, null, 'live');
-  // An event from three hours ago arrives on the replayed stream after connect.
+
   const old = { sequence: 900, type: 'task.started', payload: { scope: 'interactive' },
                 timestamp: new Date(now - 3 * 3600_000).toISOString() };
   town = applyEvent(town, old, false, now);
   assert.equal(town.lastSequence, 900, 'the cursor still advances');
   assert.equal(town.residents.coordinator.state, 'idle', 'but no role is put to work');
 
-  // A genuinely new event does overlay.
+
   const fresh = { sequence: 901, type: 'task.started', payload: { scope: 'interactive' },
                   timestamp: new Date(now + 500).toISOString() };
   town = applyEvent(town, fresh, false, now + 600);
@@ -314,8 +304,8 @@ test('agent runtime stream events belong to no area and are not "unmapped"', () 
   town = applyEvent(town, evt(20, 'hermes.tool_use', { tool_name: 'read_file' }), false, NOW + 1000);
   assert.deepEqual(town.unknownEvents, []);
   assert.equal(town.lastSequence, 20);
-  // session_usage is consumed by the composer's metrics toolbar, never by the town
-  // map — it must not surface as an unmapped event in the status strip.
+
+
   town = applyEvent(town, evt(21, 'hermes.session_usage', { input_tokens: 100, output_tokens: 20 }), false, NOW + 2000);
   assert.deepEqual(town.unknownEvents, []);
 });
@@ -327,7 +317,7 @@ test('terminal events are acknowledged, then the record baseline returns', () =>
   town = applyEvent(town, evt(3, 'implementation.failed', { project: 'p' }), false, NOW);
   assert.equal(town.residents.builder.state, 'failed');
   const later = expireOverlays(town, NOW + 30_000);
-  // The record still says implementing, so the truthful baseline is restored, not invented.
+
   assert.equal(later.residents.builder.state, 'working');
   assert.equal(later.residents.builder.source, 'records');
 });

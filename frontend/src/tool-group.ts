@@ -1,69 +1,34 @@
-/**
- * UI-VIS-007 / hermesha-unified-ui-spec.md §4 (Chat agent-activity and tool-call
- * presentation) — Tool activity grouping.
- *
- * Live payloads show tens or hundreds of `hermes.tool_use` + `hermes.tool_result`
- * events per task (recent diagnostic: 178 `hermes.text` alone on a single
- * chain). Rendering each as an individual entry would flood the conversation
- * thread and override the more meaningful user / Hermes turns.
- *
- * This module collapses adjacent same-category tool calls into a single
- * summary card so the timeline reads like:
- *
- *   ┌──────────────────────────────────────────────────┐
- *   │  Reading files — 4 operations          expand ▾ │
- *   └──────────────────────────────────────────────────┘
- *
- * Clicking expand reveals each call:
- *
- *   ┌──────────────────────────────────────────────────┐
- *   │  ▸ read_file          src/main.ts       ✓ done    │
- *   │  ▸ grep               "navigation.*"   ✓ done    │
- *   │  ▸ read_file          src/types.ts      ✓ done    │
- *   │  ▸ ls                 component-tests  ✓ done    │
- *   └──────────────────────────────────────────────────┘
- *
- * Grouping rules (deliberately conservative — never invent structure):
- *  - A `tool_use` and its matching `tool_result` (same `tool_call_id`)
- *    pair into one "run".
- *  - Runs group by category (`READ`, `EDIT`, `SHELL`, `TEST`, `WEB`,
- *    `MEMORY`, `OTHER`) — see `categoriseTool` below.
- *  - Currently-running runs (no matching `tool_result` in the feed) stay
- *    in their own group with status `running`.
- *  - Groups never cross task boundaries.
- *  - The output remains the real events; the card is a presentation.
- */
+// Groups per-task tool runs into categories (read, edit, shell, test, web, memory) and renders collapsible activity cards.
+
 
 export type ToolStatus = 'pending' | 'completed' | 'failed';
 
 export interface ToolRun {
-  /** Stable anchor shared between the use and the result. */
+
   toolCallId: string;
   toolName: string;
-  /** First argument the parser could surface — file path, command, query, etc. */
+
   target: string;
   status: ToolStatus;
-  /** Server sequence number of the tool_use event. */
+
   sequence: number;
   startTime: string;
-  /** Set when a matching `tool_result` event lands. */
+
   endTime?: string;
-  /** Result summary surfaced from the tool_result payload. */
+
   summary?: string;
 }
 
 export interface ToolGroup {
-  /** Group key — drives the human-readable label. */
+
   category: 'read' | 'edit' | 'shell' | 'test' | 'web' | 'memory' | 'other';
   callCount: number;
   runs: ToolRun[];
   startTime: string;
   endTime?: string;
-  /** Worst-case status across the runs (running > failed > completed). */
+
   status: ToolStatus;
 }
-
-/* ===== categorisation ===== */
 
 const READ_KIND = /^(read_file|read|_?cat|head|grep|^search$|^find$|^list$|^glob$|^ls$|browse|^fetch$|retrieve)$/i;
 const EDIT_KIND = /^(write_file|create_file|patch_apply|^write$|edit_file|^edit$|^patch$|^apply$)$/i;
@@ -100,8 +65,6 @@ const STATUS_BADGE: Record<ToolStatus, string> = {
   failed: '✗ failed',
 };
 
-/* ===== grouping ===== */
-
 interface RawEvent {
   sequence?: number;
   type?: string;
@@ -121,31 +84,24 @@ interface MutableRun {
   summary?: string;
 }
 
-/**
- * Group hermes.tool_use + hermes.tool_result events into ToolGroup[].
- * Skips events that aren't from a recognised tool channel; never produces
- * content for synthetic reasons.
- */
 export function groupToolActivity(events: ReadonlyArray<RawEvent>, taskId?: string): ToolGroup[] {
-  // 1. Filter to events for the requested task (or accept all if no filter).
+
   const own: RawEvent[] = [];
   for (const e of events) {
     if (taskId && String(e.task_id || '') !== String(taskId)) continue;
     if (e.type !== 'hermes.tool_use' && e.type !== 'hermes.tool_result') continue;
     own.push(e);
   }
-  // 2. Pair tool_use with tool_result by tool_call_id, then bucket by category.
+
   const runsByCallId = new Map<string, MutableRun>();
-  // Tool_uses sorted earliest-first so the running status aligns. Result events
-  // may arrive out of order on the wire (a fast pair of tool_use/tool_result)
-  // so we keep a separate `pending` map for runs awaiting a result.
+
   for (const e of own) {
     const payload = e.payload || {};
     const type = e.type || '';
     const toolName = toolNameFrom(payload);
     const id = toolCallIdFrom(payload);
     const ts = e.timestamp || new Date().toISOString();
-    if (!id) continue; // a tool call without an id cannot be paired; skip
+    if (!id) continue; 
     if (type === 'hermes.tool_use') {
       runsByCallId.set(id, {
         toolCallId: id,
@@ -166,7 +122,7 @@ export function groupToolActivity(events: ReadonlyArray<RawEvent>, taskId?: stri
         exists.endTime = ts;
         exists.summary = summary;
       } else {
-        // The use predates our buffer (e.g. very long task) — record this anyway.
+
         runsByCallId.set(id, {
           toolCallId: id,
           toolName,
@@ -180,7 +136,7 @@ export function groupToolActivity(events: ReadonlyArray<RawEvent>, taskId?: stri
       }
     }
   }
-  // 3. Bucket the runs by category.
+
   const buckets = new Map<ToolGroup['category'], MutableRun[]>();
   for (const r of runsByCallId.values()) {
     const cat = categoriseTool(r.toolName);
@@ -188,10 +144,7 @@ export function groupToolActivity(events: ReadonlyArray<RawEvent>, taskId?: stri
     if (!arr) { arr = []; buckets.set(cat, arr); }
     arr.push(r);
   }
-  // 4. Convert buckets to ToolGroup[], stable order: read → shell → edit →
-  // test → web → memory → other (the order categories tend to occur in a
-  // real investigation). Within each bucket, runs are sorted by sequence
-  // so the user reads them chronologically inside the card.
+
   const order: ToolGroup['category'][] = ['read', 'shell', 'edit', 'test', 'web', 'memory', 'other'];
   const groups: ToolGroup[] = [];
   for (const cat of order) {
@@ -218,8 +171,6 @@ export function groupToolActivity(events: ReadonlyArray<RawEvent>, taskId?: stri
   }
   return groups;
 }
-
-/* ===== payload readers (kept local so they stay aligned with the wire) ===== */
 
 function toolNameFrom(p: Record<string, unknown>): string {
   const v = (p.name as string) ?? (p.tool_name as string) ?? (p.tool as string);
@@ -256,14 +207,12 @@ function resultSummaryFrom(p: Record<string, unknown>): string {
   return '';
 }
 
-/* ===== DOM rendering ===== */
-
 export interface RenderOptions {
   host: HTMLElement;
   groups: ToolGroup[];
-  /** When true (default), expand the first group so users can see depth. */
+
   expandFirst?: boolean;
-  /** Click handler when a run is expanded; receives the tool_call_id. */
+
   onRunClick?: (toolCallId: string) => void;
 }
 

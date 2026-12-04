@@ -1,9 +1,6 @@
-/**
- * HERMESHA §5/§6 — the conversation inside the World (one composer, one thread).
- *
- * The module self-wires at import; a null-returning stub document makes the
- * wiring inert, so importing it verifies it loads without a DOM.
- */
+// Tests the World composer bar: hand-off to the single chat with submit, and reporting send outcomes.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -39,7 +36,7 @@ test('index.html declares the World composer bar', () => {
 test('Send hands off to the ONE chat with submit:true (no second send path)', () => {
     assert.match(src, /hermes:open-in-chat/);
     assert.match(src, /submit: true/);
-    // It must not POST /api/tasks itself — the chat owns the send path.
+
     assert.ok(!/api\/tasks/.test(src), 'the World composer must not create its own task');
 });
 

@@ -1,7 +1,6 @@
-/** Knowledge Deck Stage A — read-only indexed library browser.
- * Data comes exclusively from existing /api/library/sources and /api/library/search.
- * This module doesn't create study progress, synthesize documents, or execute tasks.
- */
+// Knowledge workspace: library sources and matches, vault search and note graph, memory controls and retrieval audit views.
+
+
 import { onNavigationChange } from './navigation-state.ts';
 
 type Source = {
@@ -40,7 +39,7 @@ async function readJSON(url: string, signal?: AbortSignal): Promise<unknown> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json() as Promise<unknown>;
 }
-/** MEM-AUD-03: the controls act on memory records, so they need POST bodies. */
+
 async function postJSON(url: string, body: unknown): Promise<unknown> {
   const response = await fetch(url, {
     method: 'POST',
@@ -173,7 +172,7 @@ async function performSearch() {
     renderSources(); renderMatches(); renderDetail();
   } catch (err) { if (token === searchGeneration) { matches=[]; renderMatches(); showStatus(`Search unavailable: ${str(err)}`, true); } }
 }
-// ========================= P4: Obsidian vault via /memory =========================
+
 type VaultHealth = {
   vault?: unknown; reachable?: boolean; writable?: boolean;
   index?: { notes?: number; last_scan?: number | null; fresh?: boolean };
@@ -218,7 +217,7 @@ async function performVaultSearch(): Promise<void> {
   vaultNoteShown = null;
   if (!q) { host.replaceChildren(); return; }
   if (vaultHealthy === false) {
-    // Honest gate: don't query a store we just observed as unreachable.
+
     host.replaceChildren(make('p', 'The vault is currently unreachable — check the health line above.', 'knowledge-empty'));
     return;
   }
@@ -272,9 +271,6 @@ async function showVaultNote(noteId: string): Promise<void> {
   }
 }
 
-/** Note graph (memory graph contract: memory-and-identity.md; GET /memory/graph):
- * resolved outgoing links,
- *  backlinks and project clusters, all clickable into the same note view. */
 async function showNoteGraph(noteId: string): Promise<void> {
   const host = el<HTMLDivElement>('vault-results');
   if (!host) return;
@@ -316,10 +312,6 @@ async function showNoteGraph(noteId: string): Promise<void> {
     if (vaultNoteShown === noteId) graphHost.replaceChildren(make('p', `Graph unavailable: ${str(err)}`, 'knowledge-empty'));
   }
 }
-
-// =============================================================================
-// MEM-AUD-03: memory controls — inspect, suppress, delete, restore
-// =============================================================================
 
 type MemorySearchResult = {
   kind: string; id: string; title: string; preview: string;
@@ -399,8 +391,8 @@ async function loadMemoryControls(): Promise<void> {
           await loadMemoryControls();
         }));
         actions.append(controlButton('Correct', async () => {
-          // MEM-AT-20: correcting a retained memory SUPERSEDES it with a new
-          // record — the old row keeps its history, the new one wins.
+
+
           const replacement = window.prompt('What is the correct version?', mem.title || '');
           if (replacement === null || replacement.trim().length < 4) return;
           const rationale = window.prompt('Why is this the correct version?', 'corrected from Knowledge') || 'corrected from Knowledge';
@@ -423,18 +415,6 @@ async function loadMemoryControls(): Promise<void> {
     if (health) health.textContent = `Memory controls unavailable: ${str(err)}`;
   }
 }
-
-// =============================================================================
-// Retrieval audit + memory correction (MEM-AT-20)
-// =============================================================================
-//
-// MEM-AT-20: "A retained memory can be traced, corrected and suppressed
-// through supported controls without editing unrelated history." Tracing was
-// shipped backend-side (MEM-AUD-07 request-level audit) but had NO user-facing
-// surface, so the user could not see what the model was actually told. This
-// panel shows each retrieval: which identity revision was in force, which
-// memory ids (and revisions) were selected, the layers that contributed, and
-// the token budget used.
 
 type RetrievalAuditRow = {
   id: string; request_id: string | null; task_id: string | null;
@@ -515,10 +495,6 @@ async function showRetrievalTrace(audit: RetrievalAuditRow): Promise<void> {
   detail.append(make('p', 'To change what is remembered, correct or suppress it in Memory controls above.'));
 }
 
-// =============================================================================
-// Episodic memory views (memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)/§6A.10)
-// =============================================================================
-
 type EpisodicMemory = {
   id: string; kind: string; title: string; summary: string;
   context: string | null; significance: string | null;
@@ -575,10 +551,6 @@ async function loadEpisodicMemories(): Promise<void> {
   }
 }
 
-// =============================================================================
-// Relational memory views (memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)/§6A.10)
-// =============================================================================
-
 type RelationalMemory = {
   id: string; category: string; title: string; context: string | null;
   significance: string | null; retrieval_triggers: string;
@@ -624,7 +596,7 @@ async function loadRelationalMemories(): Promise<void> {
         }));
         card.append(actions);
       }
-      // Show top retrieval triggers as chips
+
       const triggers = safeJSON(mem.retrieval_triggers) as string[];
       if (triggers.length) {
         const tagRow = document.createElement('div');
@@ -646,10 +618,6 @@ async function loadRelationalMemories(): Promise<void> {
     host.append(make('p', `Could not load relational memories: ${str(err)}`, 'knowledge-empty'));
   }
 }
-
-// =============================================================================
-// Consolidation status (memory-and-identity.md §5.2 (consolidation))
-// =============================================================================
 
 async function loadConsolidationStatus(): Promise<void> {
   const host = el('consolidation-detail'); if (!host) return;
@@ -697,7 +665,7 @@ async function triggerConsolidation(): Promise<void> {
     host.replaceChildren();
     host.append(make('p', `Consolidation ${action}`, 'knowledge-note'));
     host.append(make('p', `Episodic: ${epActioned} deduplicated · Relational: ${relActioned} deduplicated · Themes: ${themesFound} identified`, 'knowledge-note'));
-    // Show theme observations if any
+
     const obs = Array.isArray(themes.observations) ? themes.observations as { theme_keyword: string; kind: string; count: number }[] : [];
     if (obs.length) {
       const themeBlock = document.createElement('div');
@@ -713,10 +681,6 @@ async function triggerConsolidation(): Promise<void> {
   }
 }
 
-// =============================================================================
-// Shared helpers
-// =============================================================================
-
 function when(value: unknown): string {
   if (!value) return '—';
   const date = new Date(str(value));
@@ -730,7 +694,7 @@ function safeJSON(value: unknown): unknown {
   return Array.isArray(value) ? value : [];
 }
 
-/** Toggle expanded detail for a memory card — shows JSON below the summary. */
+
 function toggleCardDetail(card: HTMLElement, mem: Record<string, unknown>): void {
   const existing = card.querySelector('.memory-detail-expanded');
   if (existing) { existing.remove(); return; }
@@ -751,28 +715,26 @@ function boot() {
     void performSearch();
   });
   el('vault-search-form')?.addEventListener('submit', event => { event.preventDefault(); void performVaultSearch(); });
-  // Episodic memory controls
+
   el('episodic-refresh')?.addEventListener('click', () => void loadEpisodicMemories());
   el('episodic-kind-filter')?.addEventListener('change', () => void loadEpisodicMemories());
-  // Relational memory controls
+
   el('relational-refresh')?.addEventListener('click', () => void loadRelationalMemories());
   el('memory-controls-refresh')?.addEventListener('click', () => void loadMemoryControls());
-  // MEM-AT-20: retrieval audit surface.
+
   el('retrieval-audit-refresh')?.addEventListener('click', () => void loadRetrievalAudit());
   el('memory-controls-search')?.addEventListener('input', () => void loadMemoryControls());
   el('relational-category-filter')?.addEventListener('change', () => void loadRelationalMemories());
-  // Consolidation controls
+
   el('consolidation-refresh')?.addEventListener('click', () => void loadConsolidationStatus());
   el('consolidation-run')?.addEventListener('click', () => void triggerConsolidation());
-  // Cross-surface handoff (hermesha-unified-ui-spec.md §5): Research hands over a
-  // note id and the
-  // same Knowledge context opens the exact original vault note.
+
   window.addEventListener('hermes:open-note', (ev: Event) => {
     const detail = (ev as CustomEvent).detail as { note_id?: unknown } | null;
     const noteId = str(detail?.note_id);
     if (noteId) void showVaultNote(noteId);
   });
-  // Vault health is a live state, not a promise: refresh it on every entry.
+
   onNavigationChange(nav => {
     if (nav.workspace !== 'knowledge') return;
     void loadVaultHealth();
@@ -783,7 +745,7 @@ function boot() {
     void loadRetrievalAudit();
     void loadConsolidationStatus();
   });
-  // Navigation can be restored before this module subscribes (initial URL deep link).
+
   const qs = new URLSearchParams(location.search);
   if (qs.get('view') === 'knowledge') { void loadSources(); void loadVaultHealth(); }
 }

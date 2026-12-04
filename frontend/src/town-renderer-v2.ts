@@ -1,18 +1,6 @@
-/**
- * Hermesha Command Centre — from-scratch three.js renderer.
- *
- * Designed against the target mock, not against the inherited town package:
- * a near top-down honeycomb floor plan, dark gunmetal plates, warm-orange
- * trim outlining every wall and corridor, cyan screens, flat label plates at
- * the bottom edge of each room, and a circular command hub with a glowing
- * holo stage and the HERMES wordmark. One file — layout, props and labels are
- * all defined here; the only shared piece is the residents' screen-space name
- * plate (HA-035), which belongs to the character system in town-world/residents.ts.
- *
- * It satisfies the TownRenderer seam (town-renderer.ts), so picking, deep
- * links, popovers and tests keep working unchanged. Events emitted:
- * town:select (role), town:building (location), hermesha:room:select (room).
- */
+// Alternative 3D facility builder: room geometry, corridors and hub interior for the v2 ship layout.
+
+
 import * as THREE from 'three';
 
 import { ROLES, ROSTER, type Activity, type LocationId, type Role, type TownState } from './town-model';
@@ -27,27 +15,24 @@ import {
 } from './town-camera';
 import { namePlate } from './town-world/residents';
 
-// --------------------------------------------------------------------- layout
-
-/** A room in straight screen-aligned coordinates: x right, z down, y up. */
 interface Room {
   id: string;
   label: string;
-  location: LocationId | null; // null = presentation-only room
+  location: LocationId | null; 
   role: Role | null;
   x: number;
   z: number;
   w: number;
   d: number;
-  tall: number;  // far (top) wall height
-  low: number;   // near (bottom) wall height
+  tall: number;  
+  low: number;   
 }
 
 const ROOM_TALL = 1.5;
 const ROOM_LOW = 0.55;
 const WALL_T = 0.18;
 
-/** Eight rooms in the mock's honeycomb, screen-aligned (z grows downward). */
+
 export const ROOMS: readonly Room[] = [
   { id: 'director_office', label: 'DIRECTOR OFFICE', location: null, role: 'planner', x: 0, z: -9.5, w: 10.5, d: 7, tall: ROOM_TALL, low: ROOM_LOW },
   { id: 'research_station', label: 'RESEARCH STATION', location: null, role: 'researcher', x: -16.5, z: -5.5, w: 10, d: 7, tall: ROOM_TALL, low: ROOM_LOW },
@@ -59,33 +44,18 @@ export const ROOMS: readonly Room[] = [
   { id: 'break_room', label: 'BREAK ROOM', location: null, role: null, x: 16.5, z: 9.5, w: 10, d: 7, tall: ROOM_TALL, low: ROOM_LOW },
 ] as const;
 
-/**
- * The whole facility's world box — what the overview camera frames and what the
- * HA-017 fill probe (tests/world-framing.test.ts) measures. The padding is real
- * visual extent, not air: side reach of the floor label plates, their z headroom,
- * and the residents above their heads (figure, badge, name plate).
- */
 export function facilityBounds(rooms: readonly { x: number; z: number; w: number; d: number }[]): Bounds {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const room of rooms) {
     minX = Math.min(minX, room.x - room.w / 2 - 1.2);
     maxX = Math.max(maxX, room.x + room.w / 2 + 1.2);
     minZ = Math.min(minZ, room.z - room.d / 2 - 0.8);
-    maxZ = Math.max(maxZ, room.z + room.d / 2 + 2.6); // headroom for label plates
+    maxZ = Math.max(maxZ, room.z + room.d / 2 + 2.6); 
   }
-  // maxY covers the residents: a 1.7-unit figure at 2x scale (≈3.4 world), its
-  // state badge at y=1.9 local (≈3.8) and the HA-035 name plate above it (≈4.7)
-  // — the old 2.4 clipped heads, and 3.9 would clip the plates.
+
   return { minX, maxX, minY: 0, maxY: 4.9, minZ, maxZ };
 }
 
-/**
- * Corridor graph between rooms. Only pairs whose room edges actually face each
- * other get a corridor: straight vertical or horizontal passages between the
- * facing edges, like the mock's pass-through junctions. Diagonal pairs stay
- * connected through the side links (dev↔archive, lab↔break), so the graph
- * never needs a corridor that crosses another room.
- */
 const LINKS: Array<[string, string]> = [
   ['control_room', 'director_office'],
   ['control_room', 'research_station'],
@@ -100,33 +70,31 @@ const LINKS: Array<[string, string]> = [
 
 const CORRIDOR_W = 3.4;
 
-// ------------------------------------------------------------------- materials
-
 type Track = <T extends { dispose(): void }>(resource: T) => T;
 
-/** Warm orange emissive trim — the mock's dominant accent. */
+
 const TRIM = { color: 0xff7a3c, emissive: 0xff5a1e };
-/** Cyan emissive for screens and the holo stage. */
+
 const CYAN = { color: 0x5ad2f0, emissive: 0x1fa8e8 };
 
 function makeMaterials(track: Track) {
   const std = (params: THREE.MeshStandardMaterialParameters) => track(new THREE.MeshStandardMaterial(params));
 
   return {
-    // Architecture
+
     deck: std({ color: 0x2a313a, roughness: 0.85, metalness: 0.25 }),
     floor: std({ color: 0x434c58, roughness: 0.8, metalness: 0.2 }),
     roomFloor: std({ color: 0x4d5764, roughness: 0.72, metalness: 0.2 }),
     wall: std({ color: 0x3a434e, roughness: 0.7, metalness: 0.35 }),
     wallCap: std({ color: 0x20272e, roughness: 0.6, metalness: 0.4 }),
-    // Emissive trim and screens
+
     trim: std({ color: TRIM.color, emissive: TRIM.emissive, emissiveIntensity: 2.2, roughness: 0.4 }),
     trimDim: std({ color: TRIM.color, emissive: TRIM.emissive, emissiveIntensity: 0.9, roughness: 0.4 }),
     screen: std({ color: CYAN.color, emissive: CYAN.emissive, emissiveIntensity: 1.5, roughness: 0.25 }),
     holo: track(new THREE.MeshBasicMaterial({
       color: 0x7fd4ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false,
     })),
-    // Furniture
+
     furniture: std({ color: 0x161c22, roughness: 0.55, metalness: 0.45 }),
     deskTop: std({ color: 0x2a323b, roughness: 0.5, metalness: 0.5 }),
     shelf: std({ color: 0x3d3327, roughness: 0.8, metalness: 0.1 }),
@@ -140,7 +108,7 @@ function makeMaterials(track: Track) {
 
 type Materials = ReturnType<typeof makeMaterials>;
 
-/** Deterministic PRNG so every reload and every screenshot is identical. */
+
 function seeded(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -148,8 +116,6 @@ function seeded(seed: number): () => number {
     return state / 4294967296;
   };
 }
-
-// --------------------------------------------------------------------- builders
 
 function box(scene: THREE.Group, m: THREE.Material,
              w: number, h: number, d: number, x: number, y: number, z: number): THREE.Mesh {
@@ -159,7 +125,7 @@ function box(scene: THREE.Group, m: THREE.Material,
   return mesh;
 }
 
-/** A row of workstations with cyan screens, reading as the mock's desk clusters. */
+
 function deskRow(scene: THREE.Group, m: Materials, x: number, z: number, count: number, facing = 0): void {
   for (let i = 0; i < count; i++) {
     const dx = (i - (count - 1) / 2) * 1.7;
@@ -170,7 +136,7 @@ function deskRow(scene: THREE.Group, m: Materials, x: number, z: number, count: 
     box(scene, m.furniture, 0.1, 0.72, 0.7, px + 0.6, 0.36, pz);
     box(scene, m.furniture, 0.66, 0.44, 0.08, px, 0.98, pz - 0.28);
     box(scene, m.screen, 0.58, 0.36, 0.02, px, 0.99, pz - 0.24);
-    box(scene, m.furniture, 0.5, 0.44, 0.5, px, 0.23, pz + 0.75); // chair
+    box(scene, m.furniture, 0.5, 0.44, 0.5, px, 0.23, pz + 0.75); 
   }
 }
 
@@ -188,7 +154,7 @@ function plant(scene: THREE.Group, m: Materials, x: number, z: number): void {
   box(scene, m.plant, 0.6, 0.7, 0.6, x, 0.75, z);
 }
 
-/** One room: dark floor plate, wall outline with orange trim, interior props, flat label plate. */
+
 function buildRoom(scene: THREE.Group, m: Materials, room: Room,
                    canvasTextures: Map<string, THREE.Texture>, track: Track): THREE.Group {
   const node = new THREE.Group();
@@ -197,11 +163,11 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
   const hw = room.w / 2, hd = room.d / 2;
 
   box(node, m.roomFloor, room.w, 0.08, room.d, 0, 0.04, 0);
-  // Wall outline: far wall tall, side walls taper to the low near wall.
+
   box(node, m.wall, room.w, room.tall, WALL_T, 0, room.tall / 2, -hd);
   box(node, m.wallCap, room.w + 0.08, 0.1, WALL_T + 0.06, 0, room.tall + 0.05, -hd);
-  // Left/right walls run tall at the far edge and taper to low at the near edge:
-  // two slabs per side meeting at mid-depth, each with its own cap.
+
+
   for (const side of [-1, 1]) {
     const midH = (room.tall + room.low) / 2;
     box(node, m.wall, WALL_T, room.tall, room.d / 2, side * hw, room.tall / 2, -hd + room.d / 4);
@@ -209,7 +175,7 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
     box(node, m.wallCap, WALL_T + 0.06, 0.08, room.d / 2, side * hw, room.tall + 0.04, -hd + room.d / 4);
     box(node, m.wallCap, WALL_T + 0.06, 0.08, room.d / 2, side * hw, midH + 0.04, hd - room.d / 4);
   }
-  // Near wall: two short segments flanking the doorway.
+
   const opening = 1.9;
   const seg = (room.w - opening) / 2;
   for (const side of [-1, 1]) {
@@ -217,17 +183,15 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
     box(node, m.trimDim, seg, 0.05, WALL_T + 0.04, side * (opening / 2 + seg / 2), room.low + 0.03, hd);
   }
 
-  // Orange trim along every wall top: the mock's outline glow.
+
   box(node, m.trim, room.w - 0.1, 0.06, WALL_T + 0.05, 0, room.tall + 0.09, -hd);
   for (const side of [-1, 1]) {
     box(node, m.trim, WALL_T + 0.05, 0.06, room.d - 0.2, side * hw, room.tall + 0.09, -hd + (room.d) / 2);
     box(node, m.trim, WALL_T + 0.05, 0.06, room.d - 0.2, side * hw, room.low + 0.09, hd - (room.d) / 2);
   }
-  // Trim also across the doorway threshold.
+
   box(node, m.trim, opening + 0.3, 0.06, WALL_T + 0.05, 0, room.low + 0.09, hd);
 
-  // Space-facing window on the rear wall: a framed pane showing the starfield
-  // the backdrop uses, per the amendment's "visible space views" requirement.
   const windowTexture = canvasTextures.get('window');
   if (windowTexture) {
     const winW = Math.min(room.w - 2.6, 3.2);
@@ -242,11 +206,11 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
     box(node, m.trim, winW + 0.3, 0.05, 0.12, 0, winY - 0.58, -hd + 0.07);
   }
 
-  // Room-specific interiors. Central desk clusters + peripheral storage.
+
   switch (room.id) {
     case 'director_office':
-      // Executive suite: central desk with guest chairs, side credenza,
-      // bookcase walls and corner greenery.
+
+
       box(node, m.deskTop, 2.8, 0.1, 1.2, 0, 0.74, -0.6);
       box(node, m.furniture, 1.0, 0.9, 0.6, 0, 1.1, -1.35);
       box(node, m.screen, 2.2, 0.85, 0.04, 0, 1.75, -hd + 0.5);
@@ -261,8 +225,8 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
       plant(node, m, 4.5, -2.6);
       break;
     case 'research_station':
-      // Three rows of two workstations fill the bay, mirroring the mock's dense
-      // research floor.
+
+
       deskRow(node, m, -0.5, -1.5, 3);
       deskRow(node, m, -0.5, 1.2, 3);
       box(node, m.screen, 2.6, 1.0, 0.04, 0, 1.8, -hd + 0.5);
@@ -280,8 +244,8 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
       plant(node, m, 4.4, -2.5);
       break;
     case 'dev_station': {
-      // Development floor: six workstations in two rows plus server racks
-      // along the outer wall.
+
+
       deskRow(node, m, 0, -1.8, 3);
       deskRow(node, m, 0, 1.2, 3);
       box(node, m.screen, 3.4, 1.1, 0.04, 0, 1.8, -hd + 0.5);
@@ -294,8 +258,8 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
       break;
     }
     case 'lab': {
-      // Testing bay: workstation row, a fume hood along the outer wall, a
-      // long bench with a vial rack, and the diagnostic centrifuge.
+
+
       deskRow(node, m, 0, -1.8, 2);
       box(node, m.furniture, 1.1, 1.8, 0.6, hw - 1.1, 0.9, -hd + 1.2);
       box(node, m.screen, 0.7, 0.4, 0.03, hw - 1.1, 1.5, -hd + 1.48);
@@ -311,8 +275,8 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
       break;
     }
     case 'archive':
-      // Three full shelf rows cross the room; a reading desk with a holo
-      // catalogue sits in the near corner.
+
+
       shelfWall(node, m, 0, -2.2, 5);
       shelfWall(node, m, 0, 0.1, 5);
       shelfWall(node, m, 0, 2.3, 5);
@@ -321,14 +285,14 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
       plant(node, m, -hw + 1.0, -hd + 1.2);
       break;
     case 'break_room': {
-      // Lounge: sofa group and coffee table, two seating tables with chairs,
-      // coffee bar along the far wall and vending machines on the outer wall.
+
+
       box(node, m.sofa, 3.2, 0.5, 1.1, 1.5, 0.3, -hd + 1.4);
       box(node, m.sofa, 1.0, 0.55, 0.25, 0.4, 0.55, -hd + 1.0);
       box(node, m.deskTop, 2.2, 0.08, 1.2, 1.5, 0.5, -hd + 2.4);
       box(node, m.furniture, 0.15, 0.5, 0.15, 0.8, 0.25, -hd + 2.4);
       box(node, m.furniture, 0.15, 0.5, 0.15, 2.2, 0.25, -hd + 2.4);
-      // Two small tables with chairs mid-floor.
+
       for (const [tx, tz] of [[-2.6, 0.2], [3.0, 1.2]] as const) {
         box(node, m.deskTop, 1.2, 0.07, 1.2, tx, 0.52, tz);
         box(node, m.furniture, 0.14, 0.52, 0.14, tx, 0.26, tz);
@@ -336,11 +300,11 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
           box(node, m.furniture, 0.42, 0.45, 0.42, cx, 0.22, cz);
         }
       }
-      // Coffee bar along the far wall: counter, machine, cups.
+
       box(node, m.deskTop, 2.6, 0.08, 0.7, -2.4, 0.5, -hd + 0.7);
       box(node, m.furniture, 2.6, 0.5, 0.66, -2.4, 0.25, -hd + 0.7);
       box(node, m.furniture, 0.7, 0.55, 0.5, -3.2, 0.78, -hd + 0.7);
-      // Vending machines on the outer wall.
+
       for (let i = 0; i < 2; i++) {
         box(node, m.furniture, 1.0, 1.9, 0.6, hw - 0.9, 0.95, -1.4 + i * 1.2);
         box(node, m.screen, 0.6, 0.9, 0.04, hw - 0.9, 1.15, -1.4 + i * 1.2 + 0.31);
@@ -353,7 +317,7 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
       break;
   }
 
-  // Flat label plate at the bottom edge — the mock's pill plates on the floor.
+
   const label = flatLabel(track, canvasTextures, room.label, Math.min(room.w * 0.62, 5.4));
   label.position.set(0, 0.1, hd + 0.9);
   node.add(label);
@@ -362,7 +326,7 @@ function buildRoom(scene: THREE.Group, m: Materials, room: Room,
   return node;
 }
 
-/** The command hub: circular stage, glowing ring, console arc, HERMES wordmark. */
+
 function buildHubInterior(node: THREE.Group, m: Materials): void {
   const stage = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.9, 0.42, 32), m.deskTop);
   stage.position.set(0, 0.21, 0);
@@ -380,7 +344,7 @@ function buildHubInterior(node: THREE.Group, m: Materials): void {
   holoFigure.position.set(0, 1.6, 0);
   node.add(holoFigure);
 
-  // Console arc facing the stage (gap at the near side so Hermes is never hidden).
+
   for (const angle of [150, 190, 230, 270, 310, 30]) {
     const rad = (angle * Math.PI) / 180;
     const cx = Math.cos(rad) * 4.0, cz = Math.sin(rad) * 4.0;
@@ -398,12 +362,12 @@ function buildHubInterior(node: THREE.Group, m: Materials): void {
   }
 }
 
-/** A straight pass-through between two facing room edges, with glowing rails. */
+
 function buildCorridor(scene: THREE.Group, m: Materials, a: Room, b: Room): void {
   const aL = a.x - a.w / 2, aR = a.x + a.w / 2, aT = a.z - a.d / 2, aB = a.z + a.d / 2;
   const bL = b.x - b.w / 2, bR = b.x + b.w / 2, bT = b.z - b.d / 2, bB = b.z + b.d / 2;
-  // Vertical corridor: the rooms share an x interval and the passage spans the
-  // gap between the lower room's bottom edge and the upper room's top edge.
+
+
   const xOverlapLo = Math.max(aL, bL), xOverlapHi = Math.min(aR, bR);
   const zOverlapLo = Math.max(aT, bT), zOverlapHi = Math.min(aB, bB);
   let cx: number, cz: number, length: number, vertical: boolean;
@@ -422,8 +386,8 @@ function buildCorridor(scene: THREE.Group, m: Materials, a: Room, b: Room): void
     cx = (from + to) / 2;
     length = to - from;
   } else {
-    // Diagonal pair: no facing edges. The graph stays connected through the
-    // side links, so no corridor is drawn rather than one crossing a room.
+
+
     return;
   }
 
@@ -445,55 +409,52 @@ function buildCorridor(scene: THREE.Group, m: Materials, a: Room, b: Room): void
   scene.add(node);
 }
 
-// ------------------------------------------------------------------- residents
-
-/** Per-role visual identity, per VIS-006: silhouette, hair, clothing, accessory. */
 interface CharacterDesign {
-  /** Hair silhouette. */
+
   hair: 'swept' | 'bun' | 'ponytail' | 'cap' | 'short' | 'long' | 'slick';
   hairColor: number;
-  /** Main clothing tone (the garment over the body). */
+
   cloth: number;
-  /** A light garment panel (lab coat, cardigan, blazer) over the torso. */
+
   coat?: number;
-  /** The role's signature accessory. */
+
   accessory: 'watch' | 'glasses' | 'tablet' | 'hood' | 'headset' | 'book' | 'brooch';
 }
 
 const CHARACTERS: Readonly<Record<Role, CharacterDesign>> = Object.freeze({
-  // Hermes — coordinator: smart-casual jacket, teal trim, wrist tech, swept hair.
+
   coordinator: { hair: 'swept', hairColor: 0x3a2e26, cloth: 0x2e4a52, accessory: 'watch' },
-  // Sage — researcher: long lab coat, glasses, hair bun, cyan palette.
+
   researcher: { hair: 'bun', hairColor: 0x5a4436, cloth: 0x3e5661, coat: 0xdfe6e8, accessory: 'glasses' },
-  // Piper — planner: purple palette, high collar, planning tablet, ponytail.
+
   planner: { hair: 'ponytail', hairColor: 0x2c2430, cloth: 0x4a3f66, accessory: 'tablet' },
-  // Forge — builder: orange hoodie with the hood down, cap.
+
   builder: { hair: 'cap', hairColor: 0x241c16, cloth: 0x6e4a2a, accessory: 'hood' },
-  // Patch — tester: yellow technical vest, headset, short hair.
+
   tester: { hair: 'short', hairColor: 0x443626, cloth: 0x5e5a2e, accessory: 'headset' },
-  // Echo — archivist: bronze cardigan, long hair, archive book.
+
   archivist: { hair: 'long', hairColor: 0x6b4a2a, cloth: 0x54412f, accessory: 'book' },
-  // Vale — reviewer: green blazer, brooch, slicked hair.
+
   reviewer: { hair: 'slick', hairColor: 0x2e2a24, cloth: 0x2f4a3a, coat: 0x3c5c48, accessory: 'brooch' },
 });
 
-/** Skin tones shared across the roster — a small range, applied per figure. */
+
 const SKIN = [0xe0c3a0, 0xc9a37a, 0xa87e5c, 0x8a6244] as const;
-/** Assign a stable skin tone per role so a figure never changes between frames. */
+
 const SKIN_FOR: Readonly<Record<Role, number>> = Object.freeze({
   coordinator: SKIN[0], researcher: SKIN[1], planner: SKIN[0], builder: SKIN[2],
   tester: SKIN[0], archivist: SKIN[3], reviewer: SKIN[1],
 });
 
 interface ResidentParts {
-  /** Pivot groups so poses animate by rotation, not per-vertex work. */
+
   torso: THREE.Group;
   head: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
   legL: THREE.Group;
   legR: THREE.Group;
-  /** Expression meshes, moved by state. */
+
   browL: THREE.Mesh;
   browR: THREE.Mesh;
   mouth: THREE.Mesh;
@@ -507,17 +468,17 @@ interface Figure {
   to: { x: number; z: number; yaw: number };
   t: number;
   badges: Record<BadgeKind, THREE.Mesh>;
-  /** HA-035: the screen-space name plate above the figure, toggled from the HUD. */
+
   plate: THREE.Sprite;
-  /** One-shot completion acknowledgement, keyed by clock time. */
+
   flashUntil: number;
-  /** True while working at the home room's own desk: takes the seated pose. */
+
   seated: boolean;
 }
 
 type BadgeKind = 'queued' | 'waiting' | 'alert' | 'unknown';
 
-/** A stylized resident with anatomy, clothing, hair and a role accessory (VIS-006). */
+
 function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentParts {
   const design = CHARACTERS[role];
   const accent = new THREE.Color(ROSTER[role].accent);
@@ -533,7 +494,7 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
   const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh =>
     new THREE.Mesh(geo, mat);
 
-  // --- legs (pivot at the hip so walking reads as a stride) -----------------------
+
   const legGeo = new THREE.CapsuleGeometry(0.095, 0.5, 4, 10);
   const shoeGeo = new THREE.BoxGeometry(0.2, 0.1, 0.32);
   const shoeMat = m.furniture;
@@ -555,19 +516,19 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
   legR.add(shoeR);
   group.add(legL, legR);
 
-  // --- torso (pivot at the hip, so a working lean bends naturally) ---------------
+
   const torso = new THREE.Group();
   torso.position.set(0, 0.62, 0);
   const torsoMesh = mesh(new THREE.CapsuleGeometry(0.24, 0.46, 4, 12), clothMat);
   torsoMesh.position.y = 0.42;
   torso.add(torsoMesh);
-  // Shoulders widen the silhouette above the waist.
+
   const shoulders = mesh(new THREE.CapsuleGeometry(0.2, 0.34, 4, 12), clothMat);
   shoulders.rotation.z = Math.PI / 2;
   shoulders.position.y = 0.66;
   torso.add(shoulders);
   if (design.coat) {
-    // A light overgarment panel down the front — lab coat, cardigan or blazer.
+
     const coatMat = m.personAlt.clone() as THREE.MeshStandardMaterial;
     coatMat.color.set(design.coat);
     const coat = mesh(new THREE.BoxGeometry(0.5, 0.62, 0.34), coatMat);
@@ -582,14 +543,14 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
     lapelR.rotation.z = -0.25;
     torso.add(lapelR);
   } else {
-    // Trim stripe keeps the role's accent on the garment itself.
+
     const stripe = mesh(new THREE.BoxGeometry(0.5, 0.06, 0.36), trimMat);
     stripe.position.set(0, 0.3, 0.02);
     torso.add(stripe);
   }
   group.add(torso);
 
-  // --- arms (pivot at the shoulder) -----------------------------------------------
+
   const armGeo = new THREE.CapsuleGeometry(0.075, 0.42, 4, 10);
   const handGeo = new THREE.SphereGeometry(0.075, 10, 8);
   const makeArm = (side: -1 | 1): THREE.Group => {
@@ -607,17 +568,17 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
   const armR = makeArm(1);
   torso.add(armL, armR);
 
-  // --- head (pivot at the neck) ---------------------------------------------------
+
   const head = new THREE.Group();
   head.position.set(0, 1.26, 0);
   const skull = mesh(new THREE.SphereGeometry(0.21, 16, 12), skinMat);
   skull.scale.set(1, 1.08, 0.96);
   head.add(skull);
-  // Hair cap: a slightly larger hemisphere shell over the skull's top.
+
   const hairCap = mesh(new THREE.SphereGeometry(0.225, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
   hairCap.scale.set(1.02, 1.1, 1.0);
   head.add(hairCap);
-  // Role hairstyle shapes on the cap.
+
   if (design.hair === 'bun') {
     const bun = mesh(new THREE.SphereGeometry(0.09, 10, 8), hairMat);
     bun.position.set(0, 0.16, -0.18);
@@ -645,7 +606,7 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
     side.position.set(0, 0.12, -0.02);
     head.add(side);
   }
-  // Face: eyes, brows, mouth — small dark meshes on the skull's front.
+
   const eyeMat = m.furniture;
   for (const side of [-1, 1]) {
     const eye = mesh(new THREE.SphereGeometry(0.028, 8, 6), eyeMat);
@@ -662,7 +623,7 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
   const mouth = mesh(new THREE.BoxGeometry(0.07, 0.018, 0.014), eyeMat);
   mouth.position.set(0, -0.08, 0.2);
   head.add(mouth);
-  // Role accessory.
+
   if (design.accessory === 'glasses') {
     for (const side of [-1, 1]) {
       const lens = mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 14), trimMat);
@@ -688,11 +649,11 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
     const hood = mesh(new THREE.TorusGeometry(0.2, 0.045, 6, 16), clothMat);
     hood.position.set(0, 0.1, -0.16);
     hood.rotation.x = Math.PI / 2.6;
-    torso.add(hood); // hood rests around the neck, not on the head
+    torso.add(hood); 
   }
   group.add(head);
 
-  // Held or worn items on the torso.
+
   if (design.accessory === 'watch') {
     const watch = mesh(new THREE.TorusGeometry(0.05, 0.016, 6, 10), trimMat);
     watch.rotation.x = Math.PI / 2;
@@ -721,9 +682,6 @@ function buildResident(group: THREE.Group, m: Materials, role: Role): ResidentPa
   return { torso, head, armL, armR, legL, legR, browL, browR, mouth };
 }
 
-// ---------------------------------------------------------------------- labels
-
-/** Draw a text plate onto a shared canvas texture cache. */
 function canvasTexture(cache: Map<string, THREE.Texture>, track: Track, key: string,
                        w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.Texture {
   let texture = cache.get(key);
@@ -741,7 +699,7 @@ function canvasTexture(cache: Map<string, THREE.Texture>, track: Track, key: str
   return texture;
 }
 
-/** A flat pill-shaped label plate lying on the floor (the mock's room labels). */
+
 function flatLabel(track: Track, cache: Map<string, THREE.Texture>,
                    text: string, width: number): THREE.Mesh {
   const texture = canvasTexture(cache, track, `label:${text}`, 512, 128, (c) => {
@@ -771,7 +729,7 @@ function flatLabel(track: Track, cache: Map<string, THREE.Texture>,
   return plane;
 }
 
-/** A small name pill beside a figure ("Researcher", "Coder", ...). */
+
 function namePill(track: Track, cache: Map<string, THREE.Texture>, text: string): THREE.Mesh {
   const texture = canvasTexture(cache, track, `name:${text}`, 256, 96, (c) => {
     c.clearRect(0, 0, 256, 96);
@@ -797,7 +755,7 @@ function namePill(track: Track, cache: Map<string, THREE.Texture>, text: string)
   return plane;
 }
 
-/** The facility name, flat on the hub's floor like the mock's wordmark. */
+
 function hubWordmark(track: Track, cache: Map<string, THREE.Texture>): THREE.Mesh {
   const texture = canvasTexture(cache, track, 'wordmark', 512, 160, (c) => {
     c.clearRect(0, 0, 512, 160);
@@ -819,7 +777,7 @@ function hubWordmark(track: Track, cache: Map<string, THREE.Texture>): THREE.Mes
   return plane;
 }
 
-/** Deep-space backdrop: nebula gradients plus a deterministic starfield. */
+
 function starfield(track: Track): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -857,19 +815,16 @@ function starfield(track: Track): THREE.CanvasTexture {
   return texture;
 }
 
-// ------------------------------------------------------------------- renderer
-
-/** Rooms by their model location, for state → spot mapping. */
 function roomForRole(role: Role): Room {
   const room = ROOMS.find(r => r.role === role);
   if (!room) throw new Error(`No room for role ${role}`);
   return room;
 }
 
-/** Where a role stands inside its room (its own desk or the hub stage). */
+
 function spotIn(room: Room, role: Role): { x: number; z: number; yaw: number } {
   if (room.id === 'control_room') return { x: room.x, z: room.z + 1.6, yaw: Math.PI };
-  // Stand beside the room's main desk row.
+
   return { x: room.x - 1.2, z: room.z + 0.2, yaw: Math.PI };
 }
 
@@ -889,11 +844,6 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   scene.background = starfield(track);
   scene.fog = new THREE.Fog(0x0a1220, 120, 320);
 
-  // Perspective "operations-centre" eye (hermesha-unified-ui-spec.md §3 World
-  // framing; decided 2026-11-23): a raised
-  // view of the facility, not the old top-down floor plan. Framing is a
-  // corner fit (town-camera.ts) so the facility fills the stage and nothing is
-  // cropped; the pose is driven by mode (overview | focus).
   const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.1, 600);
 
   const FACILITY = facilityBounds(ROOMS);
@@ -929,7 +879,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     });
   };
 
-  /** Move the camera to the pose for the current mode. Animates when motion is on. */
+
   const setPoseForMode = (animate: boolean) => {
     const rect = host.getBoundingClientRect();
     const aspect = rect.height > 0 ? Math.max(0.2, rect.width / rect.height) : 1.5;
@@ -941,9 +891,6 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     }
   };
 
-  // Lighting: soft sky base, one white key from the top, warm bounce. Floors are
-  // lit generously so interiors read at the top-down eye (the mock's rooms are
-  // clearly lit, not silhouetted).
   scene.add(new THREE.HemisphereLight(0xd8e6f0, 0x35291c, 1.25));
   const key = new THREE.DirectionalLight(0xfff2e2, 2.3);
   key.position.set(6, 24, 4);
@@ -951,8 +898,8 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   const warm = new THREE.DirectionalLight(0xff9a5c, 0.7);
   warm.position.set(-8, 10, 8);
   scene.add(warm);
-  // Soft fill from the operator's side so the raised perspective view keeps near
-  // walls and furniture legible instead of silhouetted.
+
+
   const fill = new THREE.DirectionalLight(0xbfd8e6, 0.5);
   fill.position.set(-10, 8, 16);
   scene.add(fill);
@@ -962,7 +909,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   const world = new THREE.Group();
   scene.add(world);
 
-  // Corridors first (under rooms), then rooms.
+
   for (const [aId, bId] of LINKS) {
     const a = ROOMS.find(r => r.id === aId)!;
     const b = ROOMS.find(r => r.id === bId)!;
@@ -972,22 +919,15 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     buildRoom(world, m, room, textureCache, track);
   }
 
-  // Central deck slab under everything, sized to the honeycomb — and kept
-  // inside facilityBounds (z −13.6…15.0) so the slab edge is never cropped
-  // by the tight HA-017 framing.
   box(world, m.deck, 43, 0.12, 28.6, 0, -0.08, 0.7);
 
-  // The hub wordmark lies on the hub floor, above the stage ring.
+
   const wordmark = hubWordmark(track, textureCache);
   wordmark.position.set(0, 0.1, -3.9);
   world.add(wordmark);
 
-  // A shared window texture: every room's rear window shows the same
-  // starfield/nebula view the backdrop uses (the amendment's space-facing windows).
   textureCache.set('window', starfield(track));
 
-  // Focus affordance (hermesha-unified-ui-spec.md §3 — contextual focus): a soft
-  // ring under the selected room.
   const focusRing = new THREE.Mesh(
     new THREE.RingGeometry(0.86, 1.0, 56),
     new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
@@ -998,10 +938,6 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   track(focusRing.geometry);
   track(focusRing.material as THREE.Material);
 
-  // --- residents ----------------------------------------------------------------
-  // 2x: at the perspective operations-centre eye a 1.7-unit figure still reads
-  // small on a wide stage; scaling the whole figure (body, pill, badges) keeps
-  // proportions and keeps residents legible without a floor-plan zoom.
   const FIGURE_SCALE = 2.0;
   const figures: Figure[] = ROLES.map(role => {
     const room = roomForRole(role);
@@ -1011,13 +947,13 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     group.add(pill);
     scene.add(group);
     const parts = buildResident(group, m, role);
-    // HA-035: the screen-space name plate above the figure — constant size at
-    // any zoom, so identity stays legible from the overview framing.
+
+
     const plate = namePlate(track, ROSTER[role].name, FIGURE_SCALE);
     plate.position.set(0, 2.35, 0);
     group.add(plate);
-    // Shape-distinct state badges (UI-VIS-003 milestone 3): shape alone tells
-    // queued / waiting / alert / unknown apart, colour is never the only cue.
+
+
     const badgeMaterials = {
       queued: new THREE.MeshStandardMaterial({ color: 0xe8c45c, emissive: 0xe8c45c, emissiveIntensity: 0.45 }),
       waiting: new THREE.MeshStandardMaterial({ color: 0xf0a45c, emissive: 0xf0a45c, emissiveIntensity: 0.5 }),
@@ -1054,10 +990,6 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     return figure;
   });
 
-  // --- name plates (HA-035) -----------------------------------------------------
-  // Toggled from the HUD the town view already owns, next to its Motion button.
-  // That HUD's stylesheet lives elsewhere, so the button borrows the motion
-  // button's metrics inline and the choice persists the same way.
   const LABELS_KEY = 'hermes-life-town-labels';
   let platesVisible = window.localStorage.getItem(LABELS_KEY) !== 'off';
   let labelsButton: HTMLButtonElement | null = null;
@@ -1085,7 +1017,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   }
   applyPlates();
 
-  // --- picking ------------------------------------------------------------------
+
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const pickTargets: THREE.Object3D[] = [];
@@ -1161,9 +1093,6 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   mountInto(host, canvas, 'data-town-canvas');
   mountInto(host, tooltip, 'data-town-tooltip');
 
-  // Keyboard access to the same two pick paths: rooms and residents are real
-  // buttons, in the accessibility tree at all times and visually expanded only
-  // while the group holds focus (CSS :focus-within on .town-access).
   const access = document.createElement('div');
   access.className = 'town-access';
   const groupOf = (label: string, entries: Array<{ text: string; run: () => void }>) => {
@@ -1196,22 +1125,20 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   })));
   mountInto(host, access, 'data-town-access');
 
-  // --- framing: fill the host box with the world (perspective) --------------------
+
   const resize = () => {
     const rect = host.getBoundingClientRect();
     const width = Math.round(rect.width);
     const height = Math.round(rect.height);
     if (width < 2 || height < 2) return;
-    // HA-017: the world fills the whole host box. The old MAX_ASPECT=2.6
-    // draw-width cap letterboxed wide viewports — half of why the facility sat
-    // small in a dark void — so the canvas now takes every pixel it is offered.
+
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
     const aspect = width / height;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    // Re-fit the CURRENT mode for the new aspect, immediately: a panel opening is
-    // a re-frame, not a crop.
+
+
     const next = desiredPose(aspect);
     pose = next;
     poseFrom = null; poseTo = null; poseT = 1;
@@ -1221,7 +1148,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     if (!motion) draw();
   };
 
-  // --- state and animation -------------------------------------------------------
+
   let motion = opts.motion;
   let handle = 0;
   let frames = 0;
@@ -1245,8 +1172,8 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
 
       const state = activities.get(figure.role)?.state ?? 'unknown';
       const seconds = clockMs / 1000;
-      // Exactly one badge shows, chosen by shape (queued cone, waiting ring,
-      // alert octahedron, unknown icosahedron). The waiting ring breathes.
+
+
       const badgeKind: BadgeKind | null =
         state === 'queued' ? 'queued'
         : state === 'waiting_approval' ? 'waiting'
@@ -1260,8 +1187,6 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
         }
       }
 
-      // Poses per VIS-006 §15: only `working` looks like work; waiting is still;
-      // completed gets a short one-shot acknowledgement on a real transition.
       const p = figure.parts;
       const walking = figure.t < 1;
       if (walking) {
@@ -1276,8 +1201,8 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
         p.browL.rotation.z = 0;
         p.browR.rotation.z = 0;
       } else if (figure.seated) {
-        // Working at the home desk: seated on the chair, hips at seat height,
-        // thighs forward onto the chair, lean and forearms toward the screen.
+
+
         p.legL.rotation.x = -1.35;
         p.legR.rotation.x = -1.35;
         p.torso.rotation.x = 0.18;
@@ -1290,7 +1215,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
         p.browR.rotation.z = 0.12;
         figure.group.position.y = -0.12;
       } else if (state === 'working') {
-        // Working without a seat in reach: stand and lean into the surface.
+
         p.legL.rotation.x = 0;
         p.legR.rotation.x = 0;
         p.torso.rotation.x = 0.14;
@@ -1303,7 +1228,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
         p.browR.rotation.z = 0.12;
         figure.group.position.y = motion ? Math.abs(Math.sin(seconds * 2)) * 0.015 : 0;
       } else if (state === 'failed' || state === 'blocked') {
-        // Alert: stationary, brows angled, arms down.
+
         p.torso.rotation.x = 0;
         p.armL.rotation.x = 0;
         p.armR.rotation.x = 0;
@@ -1314,7 +1239,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
         p.browR.rotation.z = -0.3;
         figure.group.position.y = 0;
       } else if (state === 'queued' || state === 'waiting_approval' || state === 'unknown') {
-        // Waiting: arms folded, deliberately still — never mistaken for work.
+
         p.torso.rotation.x = 0;
         p.armL.rotation.x = -1.05;
         p.armR.rotation.x = -1.05;
@@ -1325,7 +1250,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
         p.browR.rotation.z = 0;
         figure.group.position.y = 0;
       } else {
-        // Idle and completed-resting: natural stance, subtle breathing.
+
         p.torso.rotation.x = 0;
         const flashing = figure.flashUntil > clockMs;
         p.armL.rotation.x = flashing ? -1.9 : motion ? Math.sin(seconds * 1.2) * 0.06 : 0;
@@ -1369,14 +1294,14 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
   const resolveRoom = (key: string): Room | null => {
     const direct = ROOMS.find(r => r.id === key);
     if (direct) return direct;
-    // Accept a LocationId too (town:building passes one): resolve via the role
-    // whose roster location matches.
+
+
     const role = ROLES.find(r => ROSTER[r].location === key);
     if (role) return ROOMS.find(r => r.role === role) ?? null;
     return null;
   };
 
-  /** Zoom to a room (hermesha-unified-ui-spec.md §3 focus mode). */
+
   const focusRoom = (key: string) => {
     const room = resolveRoom(key);
     if (!room) return;
@@ -1389,7 +1314,7 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
     if (!motion) draw();
   };
 
-  /** Return to the whole-facility framing. */
+
   const overview = () => {
     camMode = 'overview';
     focusedRoomId = null;
@@ -1409,15 +1334,13 @@ export function createV2Renderer(host: HTMLElement, opts: { motion: boolean }): 
       }
       for (const figure of figures) {
         const info = activities.get(figure.role);
-        // A brief acknowledgement only when completed is genuinely entered —
-        // a reload opening on a stale completed record stays still.
+
+
         const was = previousStates.get(figure.role)?.state;
         if (info?.state === 'completed' && was && was !== 'completed') {
           figure.flashUntil = clockMs + 900;
         }
-        // A resident may be working in someone else's room: the model's location
-        // decides which room they stand in, home included. At the home desk,
-        // `working` takes the seated pose on the desk's own chair.
+
         const wanted = info?.location ?? ROSTER[figure.role].location;
         const room = ROOMS.find(r => r.role !== null && ROSTER[r.role].location === wanted)
           ?? roomForRole(figure.role);

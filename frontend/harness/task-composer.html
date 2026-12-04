@@ -1,18 +1,6 @@
 <!doctype html>
-<!--
-  Task composer harness — convo-redesign.md §4/§6.
+<!-- Task-composer harness (convo-redesign section 6): side-by-side composer states under the real unified-layout stylesheet, needing #app without the shell grid. -->
 
-  Renders the Work task composer in every interaction state it can derive, so
-  the state machine is inspectable without needing a live task in each state.
-
-  Run the frontend (`./hermes-life.sh start`), then open:
-      http://127.0.0.1:5173/harness/task-composer.html
-
-  Each card shows the derived mode plus the composer exactly as the task detail
-  mounts it. Sending dispatches the same `hermes:open-in-chat` hand-off the real
-  page uses, so clicking Send here is a no-op beyond the hand-off (no Chat panel
-  is mounted on this page).
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">

@@ -1,24 +1,11 @@
-/**
- * Static-geometry merging.
- *
- * The detailed facility is built from roughly a thousand small meshes. Drawing them separately costs a
- * draw call each, which is what pushed the frame rate below the documented floor on this host — and §8
- * asks for merged or instanced repeated geometry rather than one draw per brick.
- *
- * This collapses a group's static meshes into one mesh per material: hundreds of draws become a dozen,
- * the triangle count is unchanged, and — because the materials are the shared instances from
- * `palette.ts` — a per-role emissive material still lights a whole station when its state changes.
- *
- * Deliberately conservative:
- *  - sprites are billboards and are never merged;
- *  - meshes with material arrays or mismatched attribute layouts are left exactly where they are;
- *  - a material used only once is left alone, because merging one mesh is a copy with no saving.
- */
+// Merges static three.js geometries sharing a material signature to reduce draw calls in the town scene.
+
+
 import * as THREE from 'three';
 
 import type { Track } from './palette';
 
-/** Attribute sets must match exactly for geometries to be mergeable. */
+
 function signature(geometry: THREE.BufferGeometry): string {
   const names = Object.keys(geometry.attributes).sort();
   const shape = names.map(name => `${name}:${geometry.attributes[name].itemSize}`).join(',');
@@ -28,14 +15,6 @@ function signature(geometry: THREE.BufferGeometry): string {
 interface Entry { mesh: THREE.Mesh; geometry: THREE.BufferGeometry }
 interface Bucket { material: THREE.Material; entries: Entry[] }
 
-/**
- * Merge every static mesh under `root` into one mesh per material, in place.
- *
- * Transforms are baked relative to `root`, so the merged output can live at the same place in the graph
- * as the meshes it replaces without applying the root's own transform twice.
- *
- * Returns what it built and what it removed, so the caller can report the real cost rather than a claim.
- */
 export function mergeStaticGeometry(root: THREE.Object3D, track: Track): { built: number; removed: number } {
   root.updateMatrixWorld(true);
   const toLocal = new THREE.Matrix4().copy(root.matrixWorld).invert();
@@ -85,12 +64,6 @@ export function mergeStaticGeometry(root: THREE.Object3D, track: Track): { built
   return { built, removed };
 }
 
-/**
- * Concatenate geometries that share an attribute layout into one.
- *
- * A local implementation rather than the `examples/jsm` helper: the layouts here are all indexed
- * position/normal/uv primitives, and owning it keeps the import surface to `three` itself.
- */
 function mergeGeometries(parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   if (parts.length < 2) return null;
   const layout = signature(parts[0]);

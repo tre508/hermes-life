@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 
 from hermes_life.app import create_app
 
-
 class FakeAdapter:
     def available(self):
         return True
@@ -20,7 +19,6 @@ class FakeAdapter:
 
     def cancel(self, task_id):
         return True
-
 
 def _quiet_log(client, limit=500, tries=60):
     """Read the log until its head stops moving: background subsystems emit on their own."""
@@ -34,7 +32,6 @@ def _quiet_log(client, limit=500, tries=60):
         previous = head
         time.sleep(.05)
     return events
-
 
 def test_tail_returns_the_newest_events_in_chronological_order(tmp_path):
     client = TestClient(create_app(database=tmp_path / 'life.db', adapter=FakeAdapter()))
@@ -58,11 +55,9 @@ def test_tail_returns_the_newest_events_in_chronological_order(tmp_path):
     assert len(newest) == 2
     assert newest[0]['sequence'] > oldest[-1]['sequence']
 
-    # Real-time semantics: the newest event the tail returns is the newest event in the log.
     tail_one = client.get('/api/events?tail=1').json()
     assert [e['sequence'] for e in tail_one] == [log[-1]['sequence']]
 
-    # A tail wider than the log returns the whole log, and nothing changed for existing callers.
     assert [e['sequence'] for e in client.get('/api/events?tail=500').json()] == [e['sequence'] for e in log]
     assert [e['sequence'] for e in client.get('/api/events?limit=3').json()] == [e['sequence'] for e in log[:3]]
     assert client.get('/api/events?tail=0&limit=400').json()[-1]['sequence'] == log[-1]['sequence']

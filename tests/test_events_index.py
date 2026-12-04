@@ -12,22 +12,18 @@ import sqlite3
 import hermes_life.schema as schema_module
 from hermes_life.schema import SCHEMA_VERSION, migrate
 
-
 def _event_indexes(connection):
     return {r[0] for r in connection.execute(
         "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='events'")}
-
 
 def test_fresh_database_migrates_to_current_version_with_task_id_index(tmp_path):
     conn = sqlite3.connect(tmp_path / 'fresh.db')
     migrate(conn)
     assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
-    assert SCHEMA_VERSION >= 43  # HA-023 landed as v43
+    assert SCHEMA_VERSION >= 43
     assert 'idx_events_task_id' in _event_indexes(conn)
-    # Re-running migration (lifespan re-invokes) must be idempotent.
     migrate(conn)
     assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
-
 
 def test_legacy_v42_database_migrates_with_rows_preserved(tmp_path):
     """A real v42 database (ladder capped at 42, v43 absent as it was then)
@@ -54,7 +50,6 @@ def test_legacy_v42_database_migrates_with_rows_preserved(tmp_path):
     assert conn.execute('PRAGMA user_version').fetchone()[0] == 42
     assert 'idx_events_task_id' not in _event_indexes(conn)
 
-    # Seed legacy events (direct SQL — the realistic pre-migration state).
     seeded = [(f'legacy-{i}', f'task-{i % 3}') for i in range(25)]
     for ident, task_id in seeded:
         conn.execute(
@@ -69,10 +64,8 @@ def test_legacy_v42_database_migrates_with_rows_preserved(tmp_path):
     assert conn.execute(
         "SELECT COUNT(*) FROM events WHERE task_id = 'task-1'").fetchone()[0] == \
         sum(1 for _, t in seeded if t == 'task-1')
-    # Idempotent on restart.
     migrate(conn)
     assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
-
 
 def test_task_id_filter_uses_the_index(tmp_path):
     """EXPLAIN QUERY PLAN must show idx_events_task_id for a task_id-filtered
@@ -94,14 +87,12 @@ def test_task_id_filter_uses_the_index(tmp_path):
     assert 'idx_events_task_id' in plain, plain
     assert 'SCAN events' not in plain, plain
 
-    # The real store.events shape (after/limit path).
     store_shape = plan(
         'SELECT * FROM events WHERE sequence > ? AND task_id = ? ORDER BY sequence LIMIT ?',
         (0, 'task-1', 200))
     assert 'idx_events_task_id' in store_shape, store_shape
     assert 'SCAN events' not in store_shape, store_shape
 
-    # The tail path orders sequence DESC but still filters by task_id.
     tail_shape = plan(
         'SELECT * FROM events WHERE sequence > ? AND task_id = ? ORDER BY sequence DESC LIMIT ?',
         (0, 'task-1', 200))

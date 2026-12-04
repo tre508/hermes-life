@@ -8,7 +8,6 @@ inflate it. These tests are hermetic: a fake delegate stands in for the worker.
 from hermes_life.app import Runtime
 from hermes_life.schema import migrate
 
-
 class FakeAdapter:
     transport = 'ssh'
 
@@ -28,13 +27,11 @@ class FakeAdapter:
     def cancel(self, task_id):
         return True
 
-
 def _runtime(tmp_path, adapter=None):
     runtime = Runtime(tmp_path / 'experience.db', adapter or FakeAdapter())
     with runtime.store.lock:
         migrate(runtime.store.connection)
     return runtime
-
 
 def _enqueue(runtime, ident, prompt='do the thing'):
     with runtime.store.lock:
@@ -43,11 +40,9 @@ def _enqueue(runtime, ident, prompt='do the thing'):
             (ident, prompt, 'queued', 'now', 'now'))
         runtime.store.connection.commit()
 
-
 def _run(runtime, ident):
-    runtime.active.acquire()          # run_task releases the slot its caller owns
+    runtime.active.acquire()
     runtime.run_task(ident)
-
 
 def test_two_terminal_tasks_are_two_experiences(tmp_path):
     runtime = _runtime(tmp_path)
@@ -56,7 +51,6 @@ def test_two_terminal_tasks_are_two_experiences(tmp_path):
         _run(runtime, ident)
     assert runtime.personality.get()['experience_count'] == 2
     assert [row['state'] for row in runtime.personality.experiences(5)] == ['completed', 'completed']
-
 
 def test_a_failed_task_is_recorded_as_a_failed_experience(tmp_path):
     runtime = _runtime(tmp_path, FakeAdapter(error=RuntimeError('worker exploded')))
@@ -67,28 +61,23 @@ def test_a_failed_task_is_recorded_as_a_failed_experience(tmp_path):
     assert rows[0]['state'] == 'failed'
     assert 'worker exploded' in rows[0]['note']
 
-
 def test_internal_passes_do_not_add_experience(tmp_path):
     runtime = _runtime(tmp_path)
     _enqueue(runtime, 'a')
     _run(runtime, 'a')
-    # A persona-free analysis pass (the judge/extractor chain) is one of the internal calls that used to
-    # be counted as experience simply because a run had happened.
     runtime.analysis_adapters['read_only'].run('judge this', lambda *_: None)
     assert runtime.personality.get()['experience_count'] == 1
     with runtime.store.lock:
         runs = runtime.store.connection.execute('SELECT COUNT(*) FROM reflective_runs').fetchone()[0]
     assert runs == 1, 'the analysis pass must not create a reflective run either'
 
-
 def test_a_cancelled_task_counts_once_even_if_recorded_twice(tmp_path):
     runtime = _runtime(tmp_path)
     _enqueue(runtime, 'c')
     runtime.record_experience('c', 'cancelled', 'Cancelled by user')
-    runtime.record_experience('c', 'cancelled', 'Cancelled by user')   # idempotent: one row per task
+    runtime.record_experience('c', 'cancelled', 'Cancelled by user')
     assert runtime.personality.get()['experience_count'] == 1
     assert runtime.personality.experiences(5)[0]['state'] == 'cancelled'
-
 
 def test_experience_rows_name_their_task_and_goal(tmp_path):
     runtime = _runtime(tmp_path)
@@ -102,7 +91,6 @@ def test_experience_rows_name_their_task_and_goal(tmp_path):
     row = runtime.personality.experiences(5)[0]
     assert row['task_id'] == 'g' and row['goal_id'] == 'goal'
 
-
 def test_experience_failure_never_changes_the_task_state(tmp_path, monkeypatch):
     """Bookkeeping must not turn a completed task into a failed one."""
     runtime = _runtime(tmp_path)
@@ -112,7 +100,7 @@ def test_experience_failure_never_changes_the_task_state(tmp_path, monkeypatch):
         raise RuntimeError('experience store unavailable')
 
     monkeypatch.setattr(runtime.personality, 'record_experience', boom)
-    _run(runtime, 'a')                                   # recording raises; the task must still complete
+    _run(runtime, 'a')
     task = runtime.store.task('a')
     assert task is not None and task['state'] == 'completed'
     kinds = [e['type'] for e in runtime.store.events(0)]

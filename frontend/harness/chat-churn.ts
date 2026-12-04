@@ -1,5 +1,7 @@
-// Dev-only measurement harness: drives the REAL hermes-chat.ts with a mocked API and a
-// replayed run, and counts DOM mutations per element. No login, no backend, not in the build.
+// Chat-churn harness: stubs the backend fetch endpoints and replays synthetic task/chat events
+// at 10 events/sec for 10 seconds, reporting DOM mutation throughput of the chat UI.
+
+
 import '../src/hermes-chat';
 
 const RUN_MS = 10000;
@@ -23,7 +25,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return json({});
 };
 
-const traceSteps: Array<Record<string, unknown>> = []; // grows during the run, like the real transcript
+const traceSteps: Array<Record<string, unknown>> = []; 
 const counts: Record<string, number> = {};
 const key = (node: Node): string => {
   const e = node.nodeType === 1 ? (node as Element) : node.parentElement;
@@ -39,7 +41,7 @@ function report(out: unknown): void {
 }
 
 async function run(): Promise<void> {
-  // Let the chat mount and load its model list before the run starts.
+
   await new Promise(r => setTimeout(r, 800));
   const box = document.getElementById('hc-input') as HTMLTextAreaElement | null;
   const form = document.getElementById('hc-form') as HTMLFormElement | null;
@@ -53,7 +55,7 @@ async function run(): Promise<void> {
   box.value = 'harness run';
   form.dispatchEvent(new Event('submit', { cancelable: true }));
 
-  // Replay a run: usage telemetry and streamed text, as the CLI emits them.
+
   let seq = 0;
   const started = Date.now();
   const interval = setInterval(() => {

@@ -1,3 +1,4 @@
+/* Styles for the planning and candidate-build review cards in the work view. */
 .hl415{display:grid;gap:12px;min-width:0;margin:12px 0;color:var(--hl-text)}
 .hl415-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .hl415-head h2{font-size:var(--hl-h1);font-weight:600;margin:0}
@@ -36,36 +37,24 @@
 .hl415-stage-failed{border-color:var(--hl-error);color:var(--hl-error)}
 .hl415-stage-blocked{border-color:var(--hl-warning);color:var(--hl-warning)}
 
-/* ---- redesign §7/§9/§10: master-detail workspaces ---- */
 .hl415-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 10px}
 .hl415-split{display:grid;grid-template-columns:minmax(230px,320px) minmax(0,1fr);gap:14px;align-items:start}
 @media (max-width:900px){.hl415-split{grid-template-columns:minmax(0,1fr)}}
 .hl415-listpane{display:flex;flex-direction:column;gap:0;min-width:0;overflow:hidden}
-/* §7: rows must shrink to the list column, not overflow into the detail pane.
-   An auto grid column would size to nowrap min-content (measured 443px in a
-   320px column) and bleed ~120px into the detail view. Flex column + min-width:0
-   lets each row's title/meta ellipsize inside the column instead. */
 .hl415-listpane .wr-row{min-width:0;width:100%;box-sizing:border-box}
-/* §7: the detail is flat workspace content — NO card chrome. A bordered,
-   darker box this large reads as a floating slab obstructing the page
-   (user report 2026-11-29); the workspace itself is the container. */
 .hl415-detail,.hl415-detail article{border:0;background:transparent;border-radius:0;padding:0;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
 .hl415-detail-title{margin:0;font-size:16px;font-weight:600;color:var(--hl-text)}
-/* §7 plan detail header: concise title over its project, tone-coded status badge to the right */
 .hl415-plan-head{align-items:flex-start}
 .hl415-title-block{display:flex;flex-direction:column;gap:2px;min-width:0}
 .hl415-plan-project{font-size:var(--hl-meta);font-weight:600;color:var(--hl-text-2)}
-/* §7 plan detail: structured sections under Overview/Steps/Evidence/Verification */
 .hl415-plan-section{display:grid;gap:6px;min-width:0}
 .hl415-plan-h{margin:0;font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--hl-text-2)}
 .hl415-plan-body{display:grid;gap:6px;min-width:0}
 .hl415-plan-steps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .hl415-plan-step{display:flex;gap:8px;align-items:baseline;font-size:var(--hl-body);color:var(--hl-text)}
 .hl415-plan-step-mark{flex:0 0 auto;color:var(--hl-accent)}
-/* A retired legacy card must stay retired even against author display rules. */
 #workview-plans .hl413-hide-legacy{display:none!important}
 #workview-builds .hl413-hide-legacy{display:none!important}
-/* §9 Builds: compact run table — Run | Project | Verification | Review | Updated */
 #app #hl415-build .hl415-builds-row{display:grid;grid-template-columns:110px minmax(120px,1fr) 150px 170px 90px;align-items:center;gap:10px;min-height:44px;padding:4px 6px;border-bottom:1px solid var(--hl-border);box-sizing:border-box}
 #app #hl415-build .hl415-builds-row-clickable{cursor:pointer}
 #app #hl415-build .hl415-builds-row:hover{background:var(--hl-hover)}
@@ -75,7 +64,6 @@
 .hl415-builds-cell{color:var(--hl-text-2);font-size:var(--hl-meta);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hl415-builds-verified{color:var(--hl-success);font-size:var(--hl-meta)}
 .hl415-filter{width:auto;min-width:130px;max-width:200px;padding:5px 8px;font-size:var(--hl-meta);color:var(--hl-text);background:var(--hl-bg);border:1px solid var(--hl-border);border-radius:6px}
-/* §9: build detail is flat workspace content (same treatment as §7 plans). */
 #app #hl415-build .hl415-detail{border:0;background:transparent;border-radius:0;padding:0}
 .hl415-settings summary{cursor:pointer;color:var(--hl-text-2);font-size:var(--hl-meta);font-weight:600}
 .hl415-settings[open] summary{margin-bottom:8px}

@@ -13,10 +13,8 @@ from hermes_life.verification import VERIFY_GUEST
 
 IDENT = 'eed8f347-4863-4fca-b441-82475db65bd2'
 
-
 def test_verify_guest_compiles():
     compile(VERIFY_GUEST, '<guest>', 'exec')
-
 
 def run_guest(tmp_path, checks, project=None):
     guest = (VERIFY_GUEST
@@ -29,7 +27,6 @@ def run_guest(tmp_path, checks, project=None):
                             text=True, capture_output=True, timeout=180)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
-
 
 def workspace(tmp_path):
     experiments = tmp_path / 'experiments'
@@ -54,10 +51,8 @@ def workspace(tmp_path):
     (venv / 'python').symlink_to(sys.executable)
     return experiments
 
-
 def by_ordinal(payload):
     return {c['ordinal']: c for c in payload['checks']}
-
 
 def test_every_check_kind_executes_and_records_evidence(tmp_path):
     workspace(tmp_path)
@@ -86,20 +81,19 @@ def test_every_check_kind_executes_and_records_evidence(tmp_path):
     got = by_ordinal(payload)
     assert payload['status'] == 'ok'
     assert [got[n]['status'] for n in range(1, 13)] == [
-        'pass',   # pytest runs in the candidate
-        'pass',   # needle present
-        'fail',   # needle absent from the baseline copy
-        'pass',   # search proves absence
-        'pass',   # search proves presence
-        'pass',   # both JSON keys present
-        'fail',   # a required key is missing
-        'pass',   # table exists, row count read
-        'fail',   # table absent
-        'pass',   # size recorded
-        'pass',   # contents recorded
-        'error',  # not a git repository is not 'clean'
+        'pass',
+        'pass',
+        'fail',
+        'pass',
+        'pass',
+        'pass',
+        'fail',
+        'pass',
+        'fail',
+        'pass',
+        'pass',
+        'error',
     ]
-    # Evidence is recorded, not summarised away.
     assert got[1]['command'] and 'pytest' in got[1]['command'] and got[1]['exit_code'] == 0
     assert '2 passed' in got[1]['output'] or '1 passed' in got[1]['output']
     assert got[1]['duration_ms'] >= 0 and got[1]['output_sha256']
@@ -107,7 +101,6 @@ def test_every_check_kind_executes_and_records_evidence(tmp_path):
     assert got[5]['output'] == 'matches: ["main.py"]'
     assert 'NEEDLE_CANDIDATE' in got[5]['detail'] and 'matches=1' in got[5]['detail']
     assert 'read 34 bytes' in got[11]['detail'] or 'sha256' in got[11]['detail']
-
 
 def test_guest_treats_an_absent_target_as_a_failed_check(tmp_path):
     workspace(tmp_path)
@@ -120,7 +113,6 @@ def test_guest_treats_an_absent_target_as_a_failed_check(tmp_path):
     assert got[1]['status'] == 'fail' and 'absent' in got[1]['output']
     assert got[2]['status'] == 'fail'
 
-
 def test_guest_rejects_paths_outside_the_workspace(tmp_path):
     workspace(tmp_path)
     payload = run_guest(tmp_path, [
@@ -131,8 +123,7 @@ def test_guest_rejects_paths_outside_the_workspace(tmp_path):
     got = by_ordinal(payload)
     assert got[1]['status'] == 'error' and 'could not run' in got[1]['output']
     assert got[2]['status'] == 'error'
-    assert got[3]['status'] in ('pass', 'fail')  # a bounded search is allowed
-
+    assert got[3]['status'] in ('pass', 'fail')
 
 def test_guest_rejects_an_unknown_kind_and_a_bad_project_name(tmp_path):
     workspace(tmp_path)
@@ -146,7 +137,6 @@ def test_guest_rejects_an_unknown_kind_and_a_bad_project_name(tmp_path):
     got = by_ordinal(payload)
     assert got[1]['status'] == 'error'
     assert got[2]['status'] == 'pass'
-    # A traversal attempt in the project name fails that check only; the guest stays bounded.
     escaped = run_guest(tmp_path, [
         {'ordinal': 1, 'kind': 'file_read', 'root': 'project', 'path': 'main.py'}], project='../escape')
     assert by_ordinal(escaped)[1]['status'] == 'error'

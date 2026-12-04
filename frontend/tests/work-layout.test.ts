@@ -1,12 +1,6 @@
-/**
- * UUX-004F — Layout and scrolling after isolation (structural gate).
- *
- * Static checks over the shipped CSS/HTML that encode the acceptance
- * criteria: one canonical .work-grid, per-panel scroll scoping, no
- * superseded .work-management stack, context stays accessible at
- * narrow widths (not display:none), composer pinned, and the five
- * exclusive workview panels in the document.
- */
+// Tests the Work layout CSS and DOM: a single grid rule, independent scrolling columns, pinned composer, narrow and mobile behavior, exclusive panels, and Command Centre identity.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,12 +12,12 @@ const css = readFileSync(join(here, '../src/unified-layout.css'), 'utf8');
 const html = readFileSync(join(here, '../index.html'), 'utf8');
 
 test('exactly one canonical .work-grid rule remains (no superseded duplicates)', () => {
-    // Strip @media blocks: responsive overrides may legitimately restate
-    // the selector; the base definition must exist exactly once.
+
+
     const base = css.replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g, '');
     const definitions = base.match(/\.work-grid\s*\{/g) ?? [];
     assert.equal(definitions.length, 1, `expected one base .work-grid definition, found ${definitions.length}`);
-    // And it is scoped to the Tasks panel — never a bare #app-wide rule.
+
     assert.doesNotMatch(base, /#app \.work-grid \{/);
     assert.match(css, /#workview-tasks \.work-grid \{/);
 });
@@ -75,7 +69,7 @@ test('nine exclusive workview panels + outlet exist in the document', () => {
     for (const id of ['workview-outlet', 'workview-overview', 'workview-portfolio', 'workview-discoveries', 'workview-goals', 'workview-plans', 'workview-tasks', 'workview-builds', 'workview-reviews', 'workview-results']) {
         assert.match(html, new RegExp(`id="${id}"`), `missing #${id}`);
     }
-    // Only the Tasks panel ships visible by default; the rest are hidden.
+
     const panels = html.match(/<section id="workview-[a-z]+" class="workview-panel"[^>]*>/g) ?? [];
     assert.equal(panels.length, 9);
     const hiddenCount = panels.filter(p => p.includes('hidden')).length;
@@ -83,7 +77,7 @@ test('nine exclusive workview panels + outlet exist in the document', () => {
 });
 
 test('Work shell: vertical grouped sidebar + one main column (redesign §2/§3)', () => {
-    // Sidebar nav is INSIDE the aside; the main column wraps header + outlet.
+
     const asideAt = html.indexOf('<aside id="work-sidebar"');
     const navAt = html.indexOf('<nav id="work-subnav"');
     const mainAt = html.indexOf('<div id="work-main"');
@@ -92,16 +86,16 @@ test('Work shell: vertical grouped sidebar + one main column (redesign §2/§3)'
     assert.ok(mainAt !== -1, 'main column exists');
     assert.ok(navAt > asideAt && navAt < mainAt, 'nav lives inside the sidebar, before the main column');
     assert.ok(outletAt > mainAt, 'the outlet lives inside the main column');
-    // §2 groups present in the sidebar, in order.
+
     const sidebar = html.slice(asideAt, mainAt);
     const groups = ['Intelligence', 'Planning', 'Execution', 'Outcomes'].map(g => sidebar.indexOf(`>${g}</div>`));
     assert.ok(groups.every(g => g !== -1), 'all four group labels exist');
     assert.ok(groups.every((g, i) => i === 0 || g > groups[i - 1]), 'groups appear in Intelligence→Planning→Execution→Outcomes order');
-    // Every §2 destination is a data-workview button in the sidebar.
+
     for (const view of ['overview', 'portfolio', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results']) {
         assert.match(sidebar, new RegExp(`data-workview="${view}"`), `sidebar missing ${view}`);
     }
-    // §3 shared toolbar row exists and starts hidden (populated in phase 4).
+
     assert.match(html, /<div id="work-toolbar" class="work-toolbar" hidden>/);
 });
 

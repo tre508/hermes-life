@@ -26,14 +26,11 @@ import uuid
 
 from .store import now
 
-
 class RetrievalAudit:
     """Records and reads request-level retrieval audits."""
 
     def __init__(self, store):
         self.store = store
-
-    # ---------------------------------------------------------------- write
 
     def record(self, *, request_id=None, task_id=None, audience=None,
                identity_revision=None, prompt=None, entries=None, status='ok',
@@ -59,8 +56,6 @@ class RetrievalAudit:
                 'evidence_class': entry.get('evidence_class'),
                 'source': entry.get('source'),
                 'source_anchor': entry.get('source_anchor'),
-                # MEM-AT-09: who said it — an assistant claim must be
-                # visible in the audit, not just in the context block.
                 'origin': entry.get('origin'),
             }
         layers = sorted({str(e.get('source')) for e in entries if e.get('source')})
@@ -86,8 +81,6 @@ class RetrievalAudit:
             'selected': len(selected_ids), 'status': status,
             'duration_ms': duration_ms}, origin='retrieval_audit')
         return {'id': ident, 'request_id': request_id, 'selected_ids': selected_ids}
-
-    # ----------------------------------------------------------------- read
 
     def recent(self, limit=50, task_id=None, request_id=None):
         """Most recent audits, newest first."""
@@ -127,9 +120,6 @@ class RetrievalAudit:
             return self.store.connection.execute(
                 'SELECT COUNT(*) FROM hl_retrieval_audit').fetchone()[0]
 
-
-# ===================================================================== labels
-
 def provenance_label(entry):
     """One-line provenance label for an injected memory.
 
@@ -152,7 +142,6 @@ def provenance_label(entry):
         parts.append(f'at={str(stamp)[:10]}')
     return '[' + '; '.join(parts) + ']'
 
-
 class timed:
     """Context manager that measures wall time in milliseconds."""
 
@@ -167,7 +156,6 @@ class timed:
     def __exit__(self, exc_type, exc, tb):
         self.duration_ms = int((time.perf_counter() - self.start) * 1000)
         return False
-
 
 def add_retrieval_audit_routes(app, runtime):
     """Read the retrieval audit."""

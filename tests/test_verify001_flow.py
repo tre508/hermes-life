@@ -29,7 +29,6 @@ CHECK_RESULTS = [
      'detail': 'read 12 bytes', 'duration_ms': 3},
 ]
 
-
 class Adapter:
     """Serves the criteria compiler and the coding agent; records every prompt."""
     transport = 'ssh'
@@ -55,7 +54,6 @@ class Adapter:
     def coding_calls(self):
         return [p for p in self.prompts if 'Implement this REVIEWED plan' in p]
 
-
 def build(tmp_path, changed_files):
     adapter = Adapter()
     app = create_app(tmp_path / 'flow.db', adapter=adapter)
@@ -69,7 +67,6 @@ def build(tmp_path, changed_files):
                                  'acceptance_criteria': CRITERIA}),))
         con.commit()
     verifier = app.state.verifier
-    # This file exercises the acceptance gate; automatic revision has its own test file.
     verifier.set_auto_revision(False)
     verifier.compile_criteria('plan')
     verifier.reviewer._snapshot = lambda ident: {
@@ -79,12 +76,10 @@ def build(tmp_path, changed_files):
     verifier._guest = lambda payload: {'status': 'ok', 'checks': CHECK_RESULTS}
     return app, adapter
 
-
 def start_run(client):
     response = client.post('/api/implementations/from-plan/plan', json={'project': 'demo'})
     assert response.status_code == 201, response.text
     return response.json()
-
 
 def test_acceptance_requires_verification_and_reverification_needs_no_agent(tmp_path):
     app, adapter = build(tmp_path, changed_files=0)
@@ -97,7 +92,6 @@ def test_acceptance_requires_verification_and_reverification_needs_no_agent(tmp_
         run_id = run['id']
         assert run['state'] == 'candidate_passed'
 
-        # 1. Automatic verification ran with the build and reports the missing deliverable.
         report = client.get(f'/api/implementations/{run_id}/verification').json()
         assert report['disposition'] == 'failed'
         assert report['deliverable_class'] == 'code_change'
@@ -105,17 +99,14 @@ def test_acceptance_requires_verification_and_reverification_needs_no_agent(tmp_
         assert all('changed 0 files' in c['reason'] for c in report['criteria'])
         assert [c['status'] for c in report['checks']] == ['pass', 'pass']
 
-        # 2. Acceptance is refused while the disposition is not 'verified'.
         refused = client.post(f'/api/implementations/{run_id}/review', json={
             'decision': 'accepted', 'snapshot_sha256': 'sha',
             'criteria': [True, True], 'feedback': ''})
         assert refused.status_code == 409, refused.text
         assert 'verification disposition is failed' in refused.text
 
-        # 3. Verification never mutates the run itself.
         assert client.get(f'/api/implementations/{run_id}').json()['state'] == 'candidate_passed'
 
-        # 4. Re-verify after the deliverable exists: the checks decide, the agent is not called.
         app.state.verifier.reviewer._snapshot = lambda ident: {
             'snapshot_sha256': 'sha', 'changed_files': 1,
             'files': [{'path': 'main.py', 'change': 'modified'}], 'diff': '--- a\n+++ b'}
@@ -126,7 +117,6 @@ def test_acceptance_requires_verification_and_reverification_needs_no_agent(tmp_
         assert again.json()['attempt'] == 2
         assert len(adapter.coding_calls()) == coding_before, 're-verification must not re-implement'
 
-        # 5. With a verified disposition the human decision goes through.
         accepted = client.post(f'/api/implementations/{run_id}/review', json={
             'decision': 'accepted', 'snapshot_sha256': 'sha',
             'criteria': [True, True], 'feedback': ''})
@@ -134,7 +124,6 @@ def test_acceptance_requires_verification_and_reverification_needs_no_agent(tmp_
         assert accepted.json()['decision'] == 'accepted'
         assert accepted.json()['host_modified'] is False
         assert client.get(f'/api/implementations/{run_id}/review-state').json()['decision'] == 'accepted'
-
 
 def test_verification_report_is_empty_for_an_unverified_run(tmp_path):
     app, adapter = build(tmp_path, changed_files=1)

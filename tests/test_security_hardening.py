@@ -13,28 +13,23 @@ from starlette.websockets import WebSocketDisconnect
 
 from hermes_life.app import create_app, terminal_environ
 
-
 def _client(tmp_path):
     client = TestClient(create_app(database=tmp_path / 'hardening.db'))
     client.__enter__()
     return client
 
-
 def test_health_is_liveness_only(tmp_path):
     body = _client(tmp_path).get('/health').json()
     assert body == {'status': 'ok'}
-
 
 def test_worker_topology_moved_behind_gated_route(tmp_path, monkeypatch):
     monkeypatch.setattr('hermes_life.hermes_adapter.HermesAdapter.available',
                         lambda self: True)
     client = _client(tmp_path)
     detail = client.get('/api/health/detail').json()
-    # HL-WORKER contract preserved — it moved behind the gate, it did not go away.
     assert detail['status'] == 'ok'
     assert isinstance(detail['worker'], dict) and detail['worker']
     assert 'worker' not in client.get('/health').json()
-
 
 def test_terminal_ws_refused_when_disabled(tmp_path, monkeypatch):
     monkeypatch.delenv('HERMES_LIFE_ENABLE_TERMINAL', raising=False)
@@ -43,7 +38,6 @@ def test_terminal_ws_refused_when_disabled(tmp_path, monkeypatch):
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_text()
     assert exc.value.code == 4403
-
 
 def test_terminal_environ_strips_secrets():
     base = {
@@ -58,7 +52,6 @@ def test_terminal_environ_strips_secrets():
     for secret in ('sk-canary-openrouter', 'pbkdf2_sha256$canary',
                    'canary-cookie', 'canary-token'):
         assert secret not in env.values()
-
 
 def test_terminal_ws_shell_env_cannot_carry_secrets(tmp_path, monkeypatch):
     """Integration: run the real PTY shell and prove the leak canary is absent.
@@ -86,5 +79,5 @@ def test_terminal_ws_shell_env_cannot_carry_secrets(tmp_path, monkeypatch):
         t.start()
         t.join(timeout=5)
     output = ''.join(chunks)
-    assert 'PATH=' in output  # the shell really ran and printed its environment
+    assert 'PATH=' in output
     assert 'leak-canary-123' not in output

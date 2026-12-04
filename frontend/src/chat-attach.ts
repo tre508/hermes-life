@@ -1,23 +1,6 @@
-/** Chat composer attachments (user brief hermashauigoalexplained.md §5):
- *  the chat is NOT pre-attached to any project, and attaching a hosted file or
- *  directory does NOT require registering it as a project. The ＋ Attach button
- *  opens a menu (Browse the host…, Images…, Paste image, URL…) and each pick
- *  becomes a chip above the composer; on send the chips compose into a reference
- *  block prepended to the prompt. File/folder chips are PATH references — the
- *  worker has real filesystem reach and reads them with its tools, mirroring the
- *  CLI. The host picker browses through /api/fs/list, which serves only paths
- *  inside the configured permitted roots, so the affordance adds reach beyond a
- *  registered project but never beyond the deployment's boundary.
- *  Images and pasted images upload WITHOUT any registered project (policy
- *  decision 2026-11-27, review.md D6): the server stores them under
- *  <primary permitted root>/hermes-uploads/<date>/ and the returned absolute
- *  host path becomes an ordinary file reference chip.
- *
- *  Contract used by hermes-chat.ts:
- *    initChatAttach()      — wire the menu once (idempotent, safe on re-import)
- *    chatAttachmentBlock() — the block to prepend to the current prompt ('' if none)
- *    clearChatAttachments()— after a successful send.
- */
+// Manages chat attachment chips (files, folders, URLs, host paths) with a host file-picker dialog plus image paste/upload. Exports attachment state helpers for the composer.
+
+
 type Chip={kind:'file'|'folder'|'url';value:string;uploaded?:boolean};
 
 const chips:Chip[]=[];
@@ -32,21 +15,19 @@ function renderChips(){
   host.hidden=false;
   host.replaceChildren(...chips.map((c,i)=>{
     const chip=document.createElement('span');chip.className='hc-attach-chip';chip.dataset.kind=c.kind;
-    if(c.uploaded)chip.dataset.uploaded='true'; // HA-037: provenance is visible
+    if(c.uploaded)chip.dataset.uploaded='true'; 
     const glyph=document.createElement('span');glyph.className='hc-attach-chip-glyph';glyph.textContent=c.uploaded?'⬆':c.kind==='file'?'📄':c.kind==='folder'?'📁':'🔗';glyph.setAttribute('aria-hidden','true');
     const label=document.createElement('span');label.className='hc-attach-chip-label';label.textContent=c.value;label.title=c.value+' — click to preview';
-    label.addEventListener('click',(e)=>{e.stopPropagation();showChipPreview(c,label)}); // HA-039
+    label.addEventListener('click',(e)=>{e.stopPropagation();showChipPreview(c,label)}); 
     const rm=document.createElement('button');rm.type='button';rm.className='hc-attach-chip-rm';rm.textContent='✕';
     rm.setAttribute('aria-label','Remove '+c.value);rm.title='Remove';
     rm.onclick=(e)=>{e.stopPropagation();chips.splice(i,1);renderChips()};
     chip.append(glyph,label,rm);
     return chip;
   }));
-  persistChips(); // HA-038: chips survive reloads and conversation switches
+  persistChips(); 
 }
 
-/** A small prompt dialog for one path/URL value. Resolves the trimmed value or
- *  null on cancel. A real <dialog> keeps Escape/ focustrap for free. */
 function askValue(title:string,placeholder:string,validate?:(v:string)=>string|null):Promise<string|null>{
   return new Promise(resolve=>{
     const dlg=document.createElement('dialog');dlg.className='hc-attach-dialog';
@@ -71,8 +52,6 @@ function askValue(title:string,placeholder:string,validate?:(v:string)=>string|n
   });
 }
 
-/** Absolute-path validation: the worker reads host paths, so a relative guess
- *  would silently reference nothing. Require the leading slash up front. */
 const absPath=(v:string)=>v.startsWith('/')?null:'Use an absolute path (starts with /) — the worker reads host paths.';
 const nonEmpty=(v:string)=>v?null:'Enter a value.';
 
@@ -83,14 +62,6 @@ async function addUrl(){
   chips.push({kind:'url',value:v});renderChips();
 }
 
-/* ---- §5: the hosted-filesystem picker ---------------------------------------
- *  Registration and attachment are separate operations (user brief §5): a file
- *  or directory can be attached WITHOUT first becoming a project. This browses
- *  the host one level at a time through /api/fs/list, which enforces the same
- *  configured-root containment the project reader uses — so the picker offers
- *  more reach than a registered project, never more than the deployment allows.
- *  Registered projects appear as shortcuts; anything under a permitted root is
- *  reachable by navigating. */
 
 type FsEntry={name:string;path:string;type:'dir'|'file';size?:number|null};
 type FsListing={path:string;parent:string|null;roots:string[];entries:FsEntry[]};
@@ -149,8 +120,6 @@ function openHostPicker():Promise<void>{
       b.textContent=label;b.title=title;b.onclick=()=>void go(path);return b;
     };
 
-    // Registered projects are a SHORTCUT, not a requirement — the roots are the
-    // real boundary, and every directory beneath them is reachable by navigating.
     async function buildShortcuts(roots:string[]){
       const bits=roots.map(r=>mkShortcut('⌂ '+shortName(r),r,'Permitted root: '+r));
       try{
@@ -192,8 +161,8 @@ function openHostPicker():Promise<void>{
         listEl.replaceChildren(...data.entries.map(row));
         if(!shortcutsBuilt){shortcutsBuilt=true;void buildShortcuts(data.roots)}
       }catch(err){
-        // Never fail silently: the refusal reason (outside the permitted roots,
-        // not a directory) is the useful part.
+
+
         noteEl.textContent='Cannot list that folder — '+(err as Error).message;
       }
     }
@@ -201,7 +170,7 @@ function openHostPicker():Promise<void>{
     const finish=()=>{if(dlg.open)dlg.close();else{dlg.remove();resolve()}};
     (dlg.querySelector('.hc-fs-close') as HTMLButtonElement).onclick=finish;
     (dlg.querySelector('.hc-fs-cancel') as HTMLButtonElement).onclick=finish;
-    dlg.addEventListener('cancel',ev=>{ev.preventDefault();finish()}); // Escape
+    dlg.addEventListener('cancel',ev=>{ev.preventDefault();finish()}); 
     dlg.addEventListener('close',()=>{dlg.remove();resolve()});
     upEl.onclick=()=>{const p=upEl.dataset.parent;if(p)void go(p)};
     pathEl.addEventListener('keydown',ev=>{
@@ -226,16 +195,10 @@ function openHostPicker():Promise<void>{
   });
 }
 
-/** Images (file picker or paste) upload WITHOUT any registered project (policy
- *  decision 2026-11-27, review.md D6): the server picks the destination inside
- *  the permitted root (<root>/hermes-uploads/<date>/) and returns the absolute
- *  host path, which becomes an ordinary file reference chip — the worker reads
- *  it with its file tools, exactly like a browsed attachment. No permission is
- *  granted and no task is submitted by uploading. */
 async function uploadImage(file:File){
   const buf=await file.arrayBuffer();
   let binary='';const bytes=new Uint8Array(buf);
-  // Chunked String.fromCharCode — spread on a large file overflows the call stack.
+
   for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
   const r=await fetch('/api/fs/upload',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,content_base64:btoa(binary)})});
   if(!r.ok){let detail='';try{detail=JSON.stringify(await r.json())}catch{}alert('Upload failed: HTTP '+r.status+' '+detail);return}
@@ -255,8 +218,8 @@ function imageInput(){
 }
 
 async function pasteImage(){
-  // Read whatever image is on the clipboard right now (the menu click already
-  // consumed the user's gesture, so the read permission is the only gate).
+
+
   const items=navigator.clipboard.read?await navigator.clipboard.read().catch(()=>[]):[];
   for(const item of items)for(const type of item.types)if(type.startsWith('image/')){
     void item.getType(type).then(b=>void uploadImage(new File([b],'pasted-image.'+type.split('/')[1],{type})));
@@ -295,19 +258,13 @@ export function initChatAttach(){
   document.addEventListener('keydown',(ev)=>{if(ev.key==='Escape'&&!menu.hidden)close()});
   mountScopeChip();
   mountAttachMode();
-  restoreChips(); // HA-038: chips are per-conversation and survive reloads
+  restoreChips(); 
   window.addEventListener('hc-conversation-changed',()=>restoreChips());
 }
 
-/** The block prepended to the prompt on send. File/folder refs are stated as
- *  host paths the worker can open with its tools (mode-A language, without the
- *  project wrapper); URLs are plain references. */
 export function chatAttachmentBlock():string{
   if(!chips.length)return '';
-  // HA-037: uploads are distinguished from references to original hosted
-  // resources (ex-build-spec §4.2 — doc removed; workspace-ownership contract:
-  // HL-BUILD-001, engineering-contracts.md §10.1) — both are ordinary host paths
-  // for the worker.
+
   const uploaded=chips.filter(c=>c.kind!=='url'&&c.uploaded).map(c=>c.value);
   const hosted=chips.filter(c=>c.kind!=='url'&&!c.uploaded).map(c=>c.value);
   const urls=chips.filter(c=>c.kind==='url').map(c=>c.value);
@@ -321,19 +278,11 @@ export function chatAttachmentBlock():string{
 
 export function clearChatAttachments(){chips.length=0;renderChips()}
 
-/** D9 (review.md): Projects-side "Send file reference to chat". The path
- *  becomes an ordinary reference chip above the canonical composer — it is
- *  included with the NEXT message and NEVER sends anything by itself. */
+
 export function addExternalRef(value:string){
   if(!chips.some(c=>c.value===value)){chips.push({kind:'file',value});renderChips()}
 }
 
-// ── HA-008: per-conversation @project scope ────────────────────────────────
-// The scope is an explicit user choice, remembered per conversation (spec
-// §4.4: "switching projects must not silently change a conversation's scope").
-// The Projects tab selection NEVER writes this map implicitly — only the chip
-// below does. Contract: project-tab.ts reads getConversationScope()
-// when composing the @project line instead of its own live IDE selection.
 const SCOPE_MAP_KEY='hermes-life-project-by-conversation';
 const SCOPE_CONV_KEY='hermes-life-chat-conversation';
 
@@ -362,7 +311,7 @@ function renderScopeChip():void{
   }).catch(()=>{/* keep the bare chip when the project list is unavailable */});
 }
 
-/** HA-008: mount the scope chip into the composer tools row (idempotent). */
+
 export function mountScopeChip():void{
   const tools=document.querySelector('.hc-composer-tools');
   if(!tools)return;
@@ -382,7 +331,7 @@ export function mountScopeChip():void{
   renderScopeChip();
 }
 
-// ── HA-038: chips persist per conversation (drafts already did; chips must) ──
+
 const CHIPS_KEY='hermes...hips';
 function persistChips():void{
   try{
@@ -401,7 +350,7 @@ function restoreChips():void{
   renderChips();
 }
 
-// ── HA-039: chip preview popover (thumbnail/text where a reader exists) ────
+
 async function resolveProject(value:string):Promise<{name:string;path:string}|null>{
   try{
     const d=await fetch('/api/projects').then(r=>r.ok?r.json():null) as {projects?:{name:string;host_path:string}[]}|null;
@@ -446,7 +395,7 @@ function showChipPreview(c:Chip,anchor:HTMLElement):void{
   setTimeout(()=>document.addEventListener('click',onDoc,true),0);
 }
 
-// ── Artifacts… picker: recent generated files from the durable event store ──
+
 function openArtifactsPicker():Promise<void>{
   return new Promise(resolve=>{
     const dlg=document.createElement('dialog');dlg.className='hc-fs-picker';
@@ -490,10 +439,6 @@ function openArtifactsPicker():Promise<void>{
   });
 }
 
-// ── Workspace access mode control (moved out of the IDE stage, HA-011) ──────
-// Contract with project-tab.ts attachMode(name): the same
-// localStorage map {projectSlug:'A'|'B'|'C'}, keyed by the conversation's
-// scope project ('' when unscoped). Default 'A'.
 const MODE_KEY='hermes...ode';
 type AttachMode='A'|'B'|'C';
 function modeMap():Record<string,AttachMode>{

@@ -24,16 +24,13 @@ import uuid
 from . import memory_scope as scope
 from .store import now
 
-#: Memory families the controls understand.
 KINDS = ('semantic', 'episodic', 'relational', 'note')
 
-#: Table per family, for row-level suppression.
 _TABLES = {
     'semantic': ('hl_memories', 'content'),
     'episodic': ('hl_episodic_memories', 'summary'),
     'relational': ('hl_relational_memories', 'context'),
 }
-
 
 class MemoryControls:
     """Suppression/deletion/restoration for every memory family."""
@@ -43,8 +40,6 @@ class MemoryControls:
         self.episodic = episodic
         self.relational = relational
         self.notes = notes
-
-    # ---- ledger -------------------------------------------------------
 
     def _ledger(self, kind, target_id, scope_kind, scope_id, action, reason, actor):
         ident = str(uuid.uuid4())
@@ -72,8 +67,6 @@ class MemoryControls:
                 'SELECT * FROM hl_memory_suppressions WHERE restored_at IS NULL').fetchall()
         return [dict(r) for r in rows]
 
-    # ---- policy -------------------------------------------------------
-
     def excluded_by_policy(self, kind, conversation_id=None, task_id=None, project_id=None):
         """Is this work excluded by a scope-level suppression?
 
@@ -100,8 +93,6 @@ class MemoryControls:
                 if row.get('kind') == kind and row.get('target_id') == target_id:
                     return row
         return None
-
-    # ---- row-level control --------------------------------------------
 
     def suppress(self, kind, target_id, reason=None, actor='user'):
         """Suppress a memory: hidden from retrieval, indexes and projections.
@@ -184,8 +175,6 @@ class MemoryControls:
             'kind': kind, 'id': target_id, 'actor': actor}, origin='memory_controls')
         return {'kind': kind, 'id': target_id, 'status': 'active'}
 
-    # ---- scope-level control ------------------------------------------
-
     def suppress_scope(self, scope_kind, scope_id, reason=None, actor='user'):
         """Suppress a whole conversation, task, project or the user's memory use."""
         if scope_kind not in ('conversation', 'task', 'project', 'user'):
@@ -207,8 +196,6 @@ class MemoryControls:
         self.store.emit('memory.scope_restored', {
             'scope_kind': scope_kind, 'scope_id': scope_id, 'actor': actor}, origin='memory_controls')
         return {'scope_kind': scope_kind, 'scope_id': scope_id, 'status': 'active'}
-
-    # ---- inspection ----------------------------------------------------
 
     def inspect(self, kind, target_id):
         """What is remembered about this record, including its control state."""
@@ -269,8 +256,6 @@ class MemoryControls:
         results.sort(key=lambda r: r['preview'].lower().find(needle))
         return results[:max(1, min(int(limit), 200))]
 
-    # ---- projections (vault mirrors) -----------------------------------
-
     def _retract_projection(self, kind, target_id, status, reason):
         """Keep the vault projection in step with the record (MEM-AUD-03).
 
@@ -285,8 +270,6 @@ class MemoryControls:
         except Exception as exc:  # noqa: BLE001 — a projection failure must not lose the control
             self.store.emit('memory.projection_update_failed', {
                 'kind': kind, 'id': target_id, 'error': str(exc)[:300]}, origin='memory_controls')
-
-    # ---- vault notes ----------------------------------------------------
 
     def _suppress_note(self, note_id, reason, actor):
         if self.notes is None:
@@ -322,7 +305,6 @@ class MemoryControls:
             'kind': 'note', 'id': note_id, 'actor': actor}, origin='memory_controls')
         return {'kind': 'note', 'id': note_id, 'status': 'active', 'note': result}
 
-
 def add_memory_control_routes(app, runtime):
     """User-facing memory controls (MEM-AUD-03)."""
     controls: MemoryControls = runtime.memory_controls
@@ -339,11 +321,6 @@ def add_memory_control_routes(app, runtime):
             from fastapi import HTTPException
             raise HTTPException(404, str(exc))
 
-    # MEM-AUD-03: the STRUCTURED memory search lives on its own path. It used
-    # to share '/api/memory/search' with the vault-note search; FastAPI
-    # resolves the first registered route, so the vault search silently won
-    # and this endpoint was dead code — the memory-search UI was rendering
-    # vault notes as memory rows.
     @app.get('/api/memory/records/search')
     def memory_records_search(q: str, limit: int = 50, project: str | None = None):
         return {'results': controls.search(q, limit, project_scope=project)}

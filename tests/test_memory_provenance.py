@@ -35,7 +35,6 @@ LONG_USER = (USER + ' Also always run the full test suite before you say a chang
 OLD = 'Prefer verbose explanations with exhaustive background.'
 NEW = 'Prefer terse answers that lead with the answer.'
 
-
 class FakeStore:
     """Minimal store per tests/test_project_file_ops.py — what the memory managers touch."""
 
@@ -55,7 +54,6 @@ class FakeStore:
     def emit(self, kind, payload, task_id=None, **links):
         self.events.append((kind, payload))
 
-
 class Scripted:
     """Extraction adapter that answers with a canned proposal object."""
 
@@ -70,7 +68,6 @@ class Scripted:
 
     def cancel(self, task_id):
         return True
-
 
 class FormationAdapter:
     """Answers the episodic and relational formation prompts with canned candidates."""
@@ -90,7 +87,6 @@ class FormationAdapter:
     def cancel(self, task_id):
         return True
 
-
 class IdleAdapter:
     """A worker that answers nothing: the correction flow is the behaviour under test."""
 
@@ -103,7 +99,6 @@ class IdleAdapter:
     def cancel(self, task_id):
         return True
 
-
 def seed_turn(store, task_id='t1', user=USER, answer=ANSWER):
     with store.lock:
         con = store.connection
@@ -114,7 +109,6 @@ def seed_turn(store, task_id='t1', user=USER, answer=ANSWER):
                         " VALUES('c1',?,?,?,?)", (task_id, role, content, when))
         con.commit()
 
-
 def run_extraction(tmp_path, result, user=USER, answer=ANSWER, task_id='t1'):
     """VaultMemory over the fake store; returns (store, count of memories stored)."""
     store = FakeStore()
@@ -123,12 +117,10 @@ def run_extraction(tmp_path, result, user=USER, answer=ANSWER, task_id='t1'):
     vault.vault = tmp_path / 'no-vault-here'
     return store, vault.extract_completed('c1', task_id)
 
-
 def run_note(store, task_id='t1'):
     row = store.connection.execute(
         'SELECT note FROM hl_memory_extraction_runs WHERE task_id=?', (task_id,)).fetchone()
     return json.loads(row['note'])
-
 
 def autonomous(tmp_path, episodic=(), relational=(), user=USER, answer=ANSWER, task_id='t1'):
     store = FakeStore()
@@ -137,15 +129,11 @@ def autonomous(tmp_path, episodic=(), relational=(), user=USER, answer=ANSWER, t
                               adapter=FormationAdapter(episodic, relational))
     return store, memory
 
-
 def formation_summary(store, task_id='t1'):
     matches = [payload for kind, payload in store.events
                if kind == 'autonomous_memory.formation_summary' and payload['task_id'] == task_id]
     assert matches, 'no formation summary was recorded'
     return matches[-1]
-
-
-# ---- provenance at write ----------------------------------------------------
 
 def test_extraction_populates_confidence_and_origin_at_write(tmp_path):
     result = {'candidates': [
@@ -169,16 +157,12 @@ def test_extraction_populates_confidence_and_origin_at_write(tmp_path):
     assert explicit['confidence'] > inferred['confidence'], \
         'a user statement with a self-supporting quote must outrank an inference on a short one'
 
-
 def test_the_confidence_heuristic_is_bounded_and_never_certain():
     assert evidence_confidence('explicit', 'x' * 80, 'c') == 0.90
     assert evidence_confidence('explicit', 'short quote', 'c') == 0.80
     assert evidence_confidence('inferred', 'x' * 80, 'c') == 0.65
     assert evidence_confidence('inferred', 'short quote', 'c') == 0.55
     assert evidence_confidence('inferred', '', '') == 0.55
-
-
-# ---- validator tuning against the recorded rejection breakdown --------------
 
 def test_the_extraction_prompt_demands_character_for_character_quotes(tmp_path):
     """HA-030 follow-up: the live corpus showed 59 evidence_not_verbatim + 56 task_lesson_evidence
@@ -206,7 +190,6 @@ def test_the_extraction_prompt_demands_character_for_character_quotes(tmp_path):
     assert 'return no candidate' in prompt, \
         'the prompt must offer the no-candidate escape instead of a fabricated quote'
 
-
 def test_a_decorated_quote_is_still_verbatim_but_a_paraphrase_is_not(tmp_path):
     result = {'candidates': [
         {'kind': 'preference', 'memory': 'Prefer ripgrep over grep for repository searches.',
@@ -224,7 +207,6 @@ def test_a_decorated_quote_is_still_verbatim_but_a_paraphrase_is_not(tmp_path):
         'a reworded quote must still be rejected — verbatim is the quality gate'
     row = store.connection.execute('SELECT evidence_excerpt FROM hl_memories').fetchone()
     assert 'always use ripgrep instead of grep for repo searches' in row['evidence_excerpt']
-
 
 def test_loosened_length_bounds_admit_reasonable_material_but_not_junk(tmp_path):
     sentence = ('Prefer ripgrep over grep for repository searches because it respects '
@@ -245,7 +227,6 @@ def test_loosened_length_bounds_admit_reasonable_material_but_not_junk(tmp_path)
     row = store.connection.execute('SELECT content, confidence FROM hl_memories').fetchone()
     assert row['content'] == long_statement and row['confidence'] is not None
 
-
 def test_a_task_lesson_accepts_a_short_summary_and_a_decorated_quote(tmp_path):
     result = {'candidates': [], 'task_lesson': {
         'summary': 'All 120 tests pass', 'evidence': '"120 tests passed"'}}
@@ -256,7 +237,6 @@ def test_a_task_lesson_accepts_a_short_summary_and_a_decorated_quote(tmp_path):
     assert review['candidate'] == 'All 120 tests pass'
     assert run_note(store)['reviews'] == 1
 
-
 def test_a_task_lesson_with_paraphrased_evidence_is_still_rejected(tmp_path):
     result = {'candidates': [], 'task_lesson': {
         'summary': 'Verified the build and the suite', 'evidence': 'the build passed all checks'}}
@@ -264,9 +244,6 @@ def test_a_task_lesson_with_paraphrased_evidence_is_still_rejected(tmp_path):
     assert made == 0
     assert store.connection.execute('SELECT COUNT(*) FROM hl_memory_reviews').fetchone()[0] == 0
     assert run_note(store)['rejected'] == {'task_lesson_evidence': 1}
-
-
-# ---- episodic / relational yield with honest accounting --------------------
 
 EPISODIC = {'kind': 'shared_discovery', 'title': 'ripgrep migration discovery',
             'summary': 'We found that ripgrep respects gitignore and cut repo search time '
@@ -280,7 +257,6 @@ RELATIONAL = {'category': 'collaborative_pattern', 'title': 'Verify before claim
               'significance': 'Builds trust in reported results.',
               'retrieval_triggers': ['verify']}
 
-
 def test_autonomous_formation_stores_episodic_and_relational_from_task_evidence(tmp_path):
     bad = {'kind': 'not-a-kind', 'title': 'noise', 'summary': 'noise' * 10}
     store, memory = autonomous(tmp_path, episodic=[EPISODIC, bad], relational=[RELATIONAL])
@@ -293,7 +269,6 @@ def test_autonomous_formation_stores_episodic_and_relational_from_task_evidence(
         'a rejected candidate must be counted, not silently dropped'
     assert summary['relational']['stored'] == 1 and summary['relational']['reinforced'] == 0
     assert summary['relational']['rejected'] == {}
-
 
 def test_a_second_task_still_forms_relational_memory_and_trims_long_summaries(tmp_path):
     """Regression: with one relational row present, the dedup pass used to raise KeyError on a
@@ -322,9 +297,6 @@ def test_a_second_task_still_forms_relational_memory_and_trims_long_summaries(tm
     assert summary['relational']['stored'] == 1, 'a new pattern must form beside an existing one'
     assert not [e for e in store.events if e[0] == 'autonomous_memory.relational_failed']
 
-
-# ---- the correction flow ---------------------------------------------------
-
 def test_the_supersede_path_writes_an_audit_row_and_marks_the_memory():
     store = FakeStore()
     recall = Recall(store)
@@ -342,7 +314,6 @@ def test_the_supersede_path_writes_an_audit_row_and_marks_the_memory():
     assert (row['action'], row['actor'], row['new_memory_id']) == ('supersede', 'gayzer', new['id'])
     assert row['rationale'] == 'the user restated their preference'
     assert marked['status'] == 'superseded' and marked['superseded_by'] == new['id']
-
 
 def test_the_correction_route_writes_an_audit_row_and_marks_the_memory(tmp_path):
     client = TestClient(create_app(database=tmp_path / 'life.db', adapter=IdleAdapter()))

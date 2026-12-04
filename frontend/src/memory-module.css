@@ -1,6 +1,4 @@
-/* HL-PERS-001 §5F — the learned-profile surface.
-   Rows keep evidence visually distinct from the statement it supports: the claim and its support are
-   never the same weight, so a memory with no evidence is visibly weaker. */
+/* Styles for the memory section rows, metadata labels and correction form. */
 #memory-section .memory-row{border-top:1px solid rgba(255,255,255,.08);padding:.55rem 0;display:grid;gap:.3rem}
 #memory-section .memory-row:first-child{border-top:0}
 #memory-section .memory-meta{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:#8EB2B8;margin:0}

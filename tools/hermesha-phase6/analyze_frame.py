@@ -1,3 +1,4 @@
+# Compute pixel-level luminance and colour statistics from a phase6 live-frame screenshot for visual analysis.
 import statistics
 try:
     from PIL import Image
@@ -29,7 +30,6 @@ for x in range(w):
     if s > thr:
         cov += 1
 print("horizontal coverage of scene in mid band: %.1f%%" % (100*cov/w))
-# edge-band darkness vs center (framing: is the facility centered?)
 band = im.convert("L")
 bl = band.load()
 edge = sum(bl[x,y] for x in range(w//6) for y in range(h//6))

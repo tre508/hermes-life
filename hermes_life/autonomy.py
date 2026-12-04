@@ -10,11 +10,8 @@ class Autonomy:
         self.store = runtime.store
         self.stop_event = threading.Event()
         self.worker = None
-        # Injected by create_app after the planning engine exists (avoids a cycle).
         self.planner = None
         self.study = None
-        # HL-AUTO-001 Phase 4: portfolio selection runs INSIDE this single tick loop;
-        # it never runs its own worker thread.
         self.portfolio = None
 
     def settings(self):
@@ -87,13 +84,11 @@ class Autonomy:
     def tick(self):
         if not self.settings()['enabled'] or not self.runtime.adapter.available():
             return False
-        # HL-STUDY-004: advance study units under the single-scheduler rule.
         if self.study:
             try:
                 self.study.tick(self)
             except Exception as exc:
                 self.store.emit('study.tick_error', {'error': str(exc)[:300]})
-        # Only one in-flight task for manual and autonomous calls.
         if not self.runtime.active.acquire(blocking=False):
             return False
         handed_off = False
@@ -101,18 +96,13 @@ class Autonomy:
             with self.store.lock:
                 goal=self.store.connection.execute("SELECT * FROM goals WHERE state='pending' ORDER BY priority DESC,created_at ASC LIMIT 1").fetchone()
                 if goal is None and self.portfolio is not None:
-                    # No user/queued goal: let the portfolio offer ONE bounded background
-                    # action (enqueued at background priority in this same queue).
                     self.portfolio.select_next()
                     goal=self.store.connection.execute("SELECT * FROM goals WHERE state='pending' ORDER BY priority DESC,created_at ASC LIMIT 1").fetchone()
                 if goal is None:return False
                 goal=dict(goal)
-                # Re-check the flag under the same database lock used for selection.
                 enabled=self.store.connection.execute('SELECT enabled FROM autonomy_settings WHERE id=1').fetchone()['enabled']
                 if not enabled:return False
                 task=self.store.create_task(goal['prompt'])
-                # HL-CONV-001 gap 3: autonomous tasks get a conversation too,
-                # so conversation_for_task() resolves and the UI has a thread.
                 try:
                     conv = self.runtime.conversations.add_user_turn(goal['prompt'], task_id=task['id'])
                     task = dict(task); task['conversation_id'] = conv
@@ -124,12 +114,11 @@ class Autonomy:
             self.store.emit('task.queued',{'task_id':task['id'],'source':'autonomy'},task['id'])
             def runner():
                 try:
-                    self.runtime.run_task(task['id']) # releases active lock itself
+                    self.runtime.run_task(task['id'])
                 finally:
                     outcome=self.store.task(task['id'])
                     status='completed' if outcome and outcome['state']=='completed' else 'failed'
                     self.update(goal['id'],status,error=outcome['error'] if outcome else 'Task missing')
-                    # HL-FLOW-001: advance a completed investigation into planning.
                     self._advance_lifecycle(goal['id'], status)
                     if self.portfolio is not None:
                         try:
@@ -142,8 +131,6 @@ class Autonomy:
         except Exception:
             raise
         finally:
-            # Keep active lock held while the Hermes thread is running.
-            # The 'return False' path and early exception path must release it.
             if not handed_off:
                 self.runtime.active.release()
 
@@ -166,8 +153,7 @@ class Autonomy:
                 "SELECT id FROM formulated_goals WHERE goal_id=? AND state='approved'",
                 (goal_id,)).fetchone()
         if f is None:
-            return  # manual goal with no approved formulation: nothing to plan
-        # Retry briefly on scheduler contention so a handoff is never silently dropped.
+            return
         for attempt in range(5):
             try:
                 planner.plan(f['id'])
@@ -176,6 +162,6 @@ class Autonomy:
                 if 'busy' in str(exc).lower() and attempt < 4:
                     time.sleep(0.3 * (attempt + 1))
                     continue
-                return  # duplicate or ineligible: idempotent no-op
+                return
             except Exception:
-                return  # environment error: non-fatal to the autonomy loop
+                return

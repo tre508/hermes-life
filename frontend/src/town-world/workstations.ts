@@ -1,18 +1,6 @@
-/**
- * The seven stations.
- *
- * The report's central complaint about the workstations was that they were one desk in seven colours
- * (§2): a library that looks like an office desk, an archive with nothing to store, a development
- * studio with no screens. Each builder below composes its own furniture, storage, equipment and
- * lighting so the department is identifiable with every label hidden, while still sharing the prop
- * vocabulary, the palette and the proportional system.
- *
- * Local frame: the group sits at the station's position and is rotated so local **+z faces the command
- * centre**. The resident stands at the local origin; the desk is in front of them, storage is at the
- * rear corners and the permanent sign is to one side — deliberately never directly behind the figure,
- * because for half of the ring that direction is the camera's (§12: furniture must not swallow a
- * resident).
- */
+// Builds the per-role workstation groups (research lab, dev studio, verification lab and more) on shared base components.
+
+
 import * as THREE from 'three';
 
 import type { Role } from '../town-model';
@@ -27,7 +15,7 @@ import {
 
 interface StationOptions { b: Builders; plan: StationPlan; track: Track }
 
-/** The department's floor plate: its own tiling in the area's tone, edged in the role's accent. */
+
 function zonePad({ b, plan }: StationOptions): THREE.Group {
   const node = group();
   const { width, depth, height } = SCALE.pad;
@@ -40,18 +28,18 @@ function zonePad({ b, plan }: StationOptions): THREE.Group {
   for (const dx of [-1, 1]) {
     put(node, b.g.box(0.06, 0.035, depth), b.m.glow(plan.role), dx * (width / 2 - 0.05), height + 0.01, 0);
   }
-  // A low acoustic screen in the department's tone: the print of its identity (§6, §8).
+
   put(node, b.g.bevel(width - 0.5, 1.15, 0.07), b.m.panelTone(kit.panel), 0, 0.65, -depth / 2 + 0.07);
   put(node, b.g.box(width - 0.56, 0.055, 0.082), b.m.accent(plan.role), 0, 1.22, -depth / 2 + 0.07);
   return node;
 }
 
-/** A cabinet in the department's own painted tone: storage that belongs to its area (§6). */
+
 function store(b: Builders, plan: StationPlan, opts: { width?: number; height?: number; depth?: number }): THREE.Group {
   return cabinet(b, { width: opts.width, height: opts.height, depth: opts.depth, body: b.m.paint(KIT[plan.role].body) });
 }
 
-/** One glazed side partition, so departments have edges without becoming closed rooms (§8). */
+
 function sideScreen(options: StationOptions, side: 1 | -1): THREE.Group {
   const node = partition(options.b, 2.3, { height: 1.55 });
   node.position.set(side * (SCALE.pad.width / 2 - 0.1), 0.07, -0.35);
@@ -59,7 +47,7 @@ function sideScreen(options: StationOptions, side: 1 | -1): THREE.Group {
   return node;
 }
 
-/** Shared groundwork: pad, glazing, the desk and chair every station needs, and the floor contact. */
+
 function base(options: StationOptions, opts: { deskWidth: number; deskTop?: THREE.Material }): THREE.Group {
   const { b, plan, track } = options;
   const node = group();
@@ -71,26 +59,24 @@ function base(options: StationOptions, opts: { deskWidth: number; deskTop?: THRE
   work.position.set(0, 0.07, 0.78);
   node.add(work);
 
-  // The chair stands at the end of the desk, turned to face along it, on the side the camera can see: a
-  // resident seated behind its own monitor would be invisible from the isometric eye (§7, §10).
   const seatPlace = seatTurnFor(plan.yaw);
   const seat = chair(b, plan.role, { yaw: seatPlace.turn });
   seat.position.set(seatPlace.x, 0.07, seatPlace.z);
   node.add(seat);
 
-  // Contact shading under the workstation: what connects furniture to the floor (§3).
+
   const grounding = contactPatch(b, 1.35);
   grounding.position.set(0, 0.085, 0.35);
   node.add(grounding);
 
-  // Department signage painted into the plate's front edge: architectural, never over the equipment.
+
   const decal = floorDecal(track, plan.label, str(plan), 2.5);
   decal.position.set(0, SCALE.pad.height + 0.02, SCALE.pad.depth / 2 - 0.45);
   node.add(decal);
   return node;
 }
 
-/** The accent colour for a station's signage, from the role that owns it. */
+
 function str(plan: StationPlan): string {
   return ACCENTS[plan.role];
 }
@@ -100,9 +86,6 @@ const ACCENTS: Readonly<Record<Role, string>> = Object.freeze({
   tester: '#e8d45c', archivist: '#c9a37a', reviewer: '#8fd48f',
 });
 
-// ------------------------------------------------------------------------------------ the stations
-
-/** Research Laboratory: shelves of sources, a reading table, an information display. */
 function researchLab(options: StationOptions): THREE.Group {
   const { b, plan } = options;
   const node = base(options, { deskWidth: 1.8 });
@@ -118,7 +101,7 @@ function researchLab(options: StationOptions): THREE.Group {
   return node;
 }
 
-/** Strategy Room: a planning board covered in work items, and a table to argue around. */
+
 function strategyRoom(options: StationOptions): THREE.Group {
   const { b, plan } = options;
   const node = base(options, { deskWidth: 1.7, deskTop: b.m.wood });
@@ -130,7 +113,7 @@ function strategyRoom(options: StationOptions): THREE.Group {
   return node;
 }
 
-/** Development Studio: a multi-screen build bench, a tower, a tool wall and crates. */
+
 function devStudio(options: StationOptions): THREE.Group {
   const { b, plan } = options;
   const node = base(options, { deskWidth: 2.2 });
@@ -145,13 +128,13 @@ function devStudio(options: StationOptions): THREE.Group {
   return node;
 }
 
-/** Verification Laboratory: an instrument bench, a unit under test, probes and readouts. */
+
 function verificationLab(options: StationOptions): THREE.Group {
   const { b, plan } = options;
   const node = base(options, { deskWidth: 2.0 });
   node.add(place(monitor(b, plan.role, { width: 0.66 }), -0.55, 0.07, 0.78));
   node.add(place(monitor(b, plan.role, { width: 0.5, height: 0.34 }), 0.45, 0.07, 0.78));
-  // A raised test bench with a device under test and a rack of instrumentation.
+
   const bench = group(0.05, 0.07, -0.75);
   put(bench, b.g.box(1.2, 0.08, 0.7), b.m.deskTop, 0, 0.98, 0);
   for (const dx of [-1, 1]) put(bench, b.g.box(0.08, 0.98, 0.62), b.m.deskFrame, dx * 0.54, 0.49, 0);
@@ -166,7 +149,7 @@ function verificationLab(options: StationOptions): THREE.Group {
   return node;
 }
 
-/** Knowledge Archive: drawer stacks, reference shelving and a catalogue terminal. */
+
 function knowledgeArchive(options: StationOptions): THREE.Group {
   const { b, plan } = options;
   const node = base(options, { deskWidth: 1.6 });
@@ -175,7 +158,7 @@ function knowledgeArchive(options: StationOptions): THREE.Group {
   node.add(place(drawerUnit(b, { width: 0.9, height: 1.2, role: plan.role }), 1.25, 0.07, -1.0));
   node.add(place(shelfUnit(b, { width: 1.2, height: 1.45, rows: 3, role: plan.role }), 0, 0.07, -1.05));
   node.add(place(store(b, plan, { width: 0.75, height: 0.8, depth: 0.4 }), -1.3, 0.07, 0.6));
-  // Reference drums, stacked where the archivist works.
+
   for (const [dx, dz] of [[1.3, 0.55], [1.3, 0.15], [1.42, 0.35]] as const) {
     const drum = new THREE.Group();
     put(drum, b.g.cylinder(0.14, 0.14, 0.36, 12), b.m.tint(0xb08a5e), 0, 0.18, 0);
@@ -186,14 +169,14 @@ function knowledgeArchive(options: StationOptions): THREE.Group {
   return node;
 }
 
-/** Review & Approval: an inspection desk, a decision display and the records being judged. */
+
 function reviewOffice(options: StationOptions): THREE.Group {
   const { b, plan } = options;
   const node = base(options, { deskWidth: 1.9 });
   node.add(place(monitor(b, plan.role, { width: 0.7 }), 0.5, 0.07, 0.78));
   node.add(place(documentTray(b), -0.5, SCALE.desk + 0.05, 0.7));
   node.add(place(documentTray(b), -0.5, SCALE.desk + 0.12, 0.7));
-  // The approval board: a decision display on a stand, with its own lit header.
+
   const board = boardStand(b, plan.role, { width: 1.4, height: 0.9 });
   board.position.set(0, 0.07, -1.0);
   node.add(board);
@@ -209,7 +192,7 @@ const BUILDERS: Readonly<Record<Exclude<Role, 'coordinator'>, (options: StationO
   tester: verificationLab, archivist: knowledgeArchive, reviewer: reviewOffice,
 });
 
-/** Build the station for a plan entry. The coordinator's is the command centre (facility.ts). */
+
 export function buildStation(options: StationOptions): THREE.Group {
   const builder = BUILDERS[options.plan.role as Exclude<Role, 'coordinator'>] ?? researchLab;
   const node = builder(options);
@@ -218,7 +201,7 @@ export function buildStation(options: StationOptions): THREE.Group {
   return node;
 }
 
-/** Place a sub-group in station-local coordinates. */
+
 function place(node: THREE.Object3D, x: number, y: number, z: number): THREE.Object3D {
   node.position.set(x, y, z);
   return node;

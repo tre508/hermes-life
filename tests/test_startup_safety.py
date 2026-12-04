@@ -1,3 +1,4 @@
+# Tests startup safety: importing never opens or modifies the DB, a read-only constructor preserves active state, and recovery happens only on lifespan startup.
 import os, subprocess, sys
 from fastapi.testclient import TestClient
 from hermes_life.store import Store

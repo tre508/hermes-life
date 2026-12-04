@@ -1,8 +1,6 @@
 <!doctype html>
-<!-- Inspector collapse guard — redesign §1/§3 (the quarter-page empty strip).
-   Asserts the REAL shell stylesheet: #contextual-panel[hidden] collapses to
-   zero grid width and the drag grip disappears, while the manual
-   .inspector-collapsed path and the visible state keep working. -->
+<!-- Guard harness for the inspector collapse: verifies that collapsing the contextual panel does not change the workspace grid display. -->
+
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -26,12 +24,12 @@
     const app = document.getElementById('app');
     const grid = (el) => getComputedStyle(el).display;
     const before = grid(panel);
-    panel.hidden = true;                       // what context-inspector does with no selection
+    panel.hidden = true;                       
     const hiddenDisplay = grid(panel);
     const gripHidden = getComputedStyle(document.getElementById('inspector-grip')).display;
     panel.hidden = false;
     const restored = grid(panel);
-    app.classList.add('inspector-collapsed');  // the manual collapse path still works
+    app.classList.add('inspector-collapsed');  
     const manualCollapsed = getComputedStyle(app).gridTemplateColumns;
     app.classList.remove('inspector-collapsed');
     document.getElementById('result').textContent = JSON.stringify({

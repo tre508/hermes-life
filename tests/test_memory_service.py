@@ -14,7 +14,6 @@ from fastapi.testclient import TestClient
 
 from hermes_life.app import create_app
 
-
 @pytest.fixture()
 def vault(tmp_path):
     v = tmp_path / 'vault'
@@ -29,7 +28,6 @@ def vault(tmp_path):
         '---\nhermes_memory_id: "mem_legacy01"\ntitle: "Legacy memory"\n---\n\nOld extraction note.\n')
     return v
 
-
 @pytest.fixture()
 def client(tmp_path, vault, monkeypatch):
     monkeypatch.setenv('HERMES_LIFE_OBSIDIAN_VAULT', str(vault))
@@ -37,7 +35,6 @@ def client(tmp_path, vault, monkeypatch):
     app = create_app(database=tmp_path / 'test.db')
     with TestClient(app) as test_client:
         yield test_client
-
 
 def wait_for_index(client, minimum=3):
     for _ in range(50):
@@ -47,7 +44,6 @@ def wait_for_index(client, minimum=3):
         time.sleep(0.05)
     return client.get('/api/memory/reindex').json()
 
-
 def test_health_reports_vault_state(client, vault):
     data = client.get('/api/memory/health').json()
     assert data['reachable'] is True
@@ -55,7 +51,6 @@ def test_health_reports_vault_state(client, vault):
     assert data['index']['notes'] >= 3
     assert data['watcher']['running'] is True
     assert data['errors'] == []
-
 
 def test_search_returns_stable_ids_and_citation_anchor(client):
     wait_for_index(client)
@@ -66,16 +61,13 @@ def test_search_returns_stable_ids_and_citation_anchor(client):
     assert top['citation_anchor'] == top['path']
     assert 'excerpt' in top
 
-
 def test_get_note_by_id_includes_backlinks_and_revision(client):
     wait_for_index(client)
     note = client.get('/api/memory/notes/note_alpha001').json()
     assert note['title'] == 'Alpha note'
     assert 'Beta note' in note['outgoing_links']
-    # Legacy hermes_memory_id notes are first-class citizens.
     legacy = client.get('/api/memory/notes/mem_legacy01').json()
     assert legacy['title'] == 'Legacy memory'
-
 
 def test_create_note_then_conflict_rejected_on_stale_patch(client, vault):
     wait_for_index(client)
@@ -87,17 +79,14 @@ def test_create_note_then_conflict_rejected_on_stale_patch(client, vault):
     note_id = created.json()['note_id']
     path = vault / created.json()['path']
     assert path.exists()
-    # Correct revision edits fine.
     fresh = client.get(f'/api/memory/notes/{note_id}').json()
     ok = client.patch(f'/api/memory/notes/{note_id}',
                       json={'expected_revision': fresh['revision'], 'body': 'Updated body.'})
     assert ok.status_code == 200
-    # A stale revision (Obsidian edited underneath us) is rejected, not clobbered.
     stale = client.patch(f'/api/memory/notes/{note_id}',
                          json={'expected_revision': fresh['revision'], 'body': 'Clobber attempt.'})
     assert stale.status_code == 409
     assert client.get(f'/api/memory/notes/{note_id}').json()['body'].strip() == 'Updated body.'
-
 
 def test_duplicate_create_and_traversal_rejected(client):
     wait_for_index(client)
@@ -107,7 +96,6 @@ def test_duplicate_create_and_traversal_rejected(client):
     escape = client.post('/api/memory/notes', json={'folder': '../../escape', 'title': 'evil', 'body': 'x'})
     assert escape.status_code == 400
     assert not (Path(os.environ['HERMES_LIFE_OBSIDIAN_VAULT']).parent / 'escape').exists()
-
 
 def test_unmounted_vault_degrades_to_health_error(tmp_path, monkeypatch):
     monkeypatch.setenv('HERMES_LIFE_OBSIDIAN_VAULT', str(tmp_path / 'not-mounted'))

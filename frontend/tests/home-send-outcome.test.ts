@@ -1,7 +1,6 @@
-/**
- * Home must report the real outcome of a send. A refused send (e.g. HTTP 409
- * "Agent is busy") is not "Sent", and the typed text is given back.
- */
+// Tests refused send handling: the chat announces refusals, and Home restores the text and reports the refusal.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

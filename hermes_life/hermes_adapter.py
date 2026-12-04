@@ -1,6 +1,5 @@
 """Hermes CLI adapter: local CLI or isolated SSH guest transport.
 
-
 """
 import json
 import os
@@ -17,29 +16,18 @@ from pathlib import Path
 
 from .guest_env import GUEST_HOME, HERMES_BIN
 
-
 class HermesError(RuntimeError):
     pass
 
-
-#: Kept as a module constant (tests and guest-script assertions import it); the value comes from
-#: guest_env so the worker's home is configured in one place.
 GUEST_HERMES = HERMES_BIN
 
-#: Toolset for a scope that must not acquire shell or code-execution capability.
-#: Every shipped toolset containing ``read_file`` also ships ``write_file`` and
-#: ``patch``, so "read but never write" cannot be expressed; this is the narrowest
-#: set that still lets an investigation inspect source.
 READ_ONLY_TOOLSETS = 'file,web,vision'
 
-#: Scope -> explicit toolset pin (None = the deployment's own default).
 PROFILES = {
     'interactive': None,
     'read_only': READ_ONLY_TOOLSETS,
 }
 
-#: Reads the prompt from stdin into a guest-side temp file; nothing is
-#: shell-interpreted, so quotes, $(...) and backticks arrive verbatim.
 _SCRIPT_HEAD = """set -eu
 umask 077
 prompt_file=$(mktemp /tmp/hermes-life-prompt.XXXXXXXX)
@@ -47,13 +35,8 @@ trap 'rm -f "$prompt_file"' EXIT
 cat > "$prompt_file"
 """
 
-
 def _agent_command(toolsets=None, provider=None, model=None, resume=None):
     command = f'{GUEST_HERMES} chat --query-file "$prompt_file" --format stream-json'
-    # convo-redesign.md §10: continue the conversation's previous CLI session.
-    # `--resume` is accepted by `hermes chat` (id, or 'latest'); the id is the
-    # one the CLI reported on the previous turn and Hermes Life stored on the
-    # task row. Quoted because a title may be used in place of an id.
     if resume:
         command += ' --resume ' + shlex.quote(str(resume))
     if toolsets:
@@ -64,7 +47,6 @@ def _agent_command(toolsets=None, provider=None, model=None, resume=None):
         command += ' --model ' + shlex.quote(model)
     return command
 
-
 _RESOLVED_MODEL_SNIPPET = """
 effective_model=$({hermes} config get model.default 2>/dev/null || true)
 case "$effective_model" in
@@ -72,7 +54,6 @@ case "$effective_model" in
   *) printf '{{"type":"system","subtype":"resolved_model","model":"%s"}}\\n' "$effective_model" ;;
 esac
 """
-
 
 def remote_script(profile='interactive', provider=None, model=None, resume=None):
     """Build the guest shell script that runs exactly one Hermes turn."""
@@ -82,22 +63,6 @@ def remote_script(profile='interactive', provider=None, model=None, resume=None)
     return (_SCRIPT_HEAD + resolve
             + _agent_command(PROFILES[profile], provider, model, resume) + '\n')
 
-
-#: Read the CLI's OWN session record, read-only, and print it as one JSON line.
-#: This is where the authoritative numbers live: `model` is populated even for a
-#: turn whose init event was blank, `_usage_anchor.prompt_tokens` is the size of
-#: the LAST request's prompt (i.e. the context actually occupied, which the
-#: cumulative stream counter can never give), and the CLI has already priced the
-#: session from the provider's model list (`cost_source: provider_models_api`).
-#: `api_call_count` is what makes the cumulative figure intelligible: one real
-#: task made 69 calls, so its "input" was the sum of 69 prompts, not a context.
-#: The program is fed on STDIN, never interpolated into a command line, and the
-#: session id is bound as a SQL parameter.
-#:
-#: NOTE the two token conventions, which differ: the CLI's `input_tokens` EXCLUDES
-#: cache reads, while the stream's `tokens.input` INCLUDES them
-#: (stream input == input_tokens + cache_read_tokens + cache_write_tokens, verified
-#: exactly on a real session). Anything comparing the two must normalise.
 WORKER_SESSION_SCRIPT = r'''
 import json, os, sqlite3, sys
 path = os.path.expanduser('~/.hermes/state.db')
@@ -125,11 +90,6 @@ for row in rows:
     print(json.dumps(record))
 '''
 
-#: Durable trace read: the CLI's messages table already records every reasoning
-#: block and every tool call in order. Reading it back makes the chat's
-#: reasoning/tool trace survive a reload without a second place storing
-#: history. Same transport discipline as WORKER_SESSION_SCRIPT: the program
-#: travels on STDIN and the id is bound as a SQL parameter.
 WORKER_TRACE_SCRIPT = r'''
 import json, os, sqlite3, sys
 path = os.path.expanduser('~/.hermes/state.db')
@@ -159,13 +119,10 @@ for row in rows:
     print(json.dumps(record))
 '''
 
-#: Session ids look like `local-<hex>`; anything else is refused before it can
-#: reach a shell or a query.
 _SESSION_ID = re.compile(r'^[A-Za-z0-9._:-]{1,200}$')
 
 _RESULT_KEYS = ('output', 'content', 'stdout', 'result', 'text', 'error')
 _MAX_STEPS = 200
-
 
 def _result_text(content):
     """The tool row's content column → the result string the UI summarises.
@@ -192,7 +149,6 @@ def _result_text(content):
         return parsed[:4000]
     return json.dumps(parsed)[:4000]
 
-
 def _trace_steps(rows):
     """Map CLI transcript rows into the chat trace's ordered steps.
 
@@ -207,7 +163,7 @@ def _trace_steps(rows):
             final_index = index
 
     steps = []
-    pending = []  # tool steps awaiting their result row, in call order
+    pending = []
 
     def extend_thought(text):
         if not text:
@@ -227,14 +183,10 @@ def _trace_steps(rows):
     for index, row in enumerate(rows[:_MAX_STEPS if final_index is None else final_index + 1]):
         role = row.get('role')
         if index == final_index:
-            # The answer bubble owns this row's CONTENT — but the same row can
-            # also carry the turn's reasoning (a tool-less one-shot answer is
-            # exactly this shape: user, then assistant[reasoning + answer]).
-            # Break AFTER the reasoning is taken; the content stays out.
             reasoning = row.get('reasoning')
             if isinstance(reasoning, str) and reasoning.strip():
                 extend_thought(reasoning.strip())
-            break  # the answer bubble owns this text; trace stops before it
+            break
         if role == 'assistant':
             reasoning = row.get('reasoning')
             if isinstance(reasoning, str) and reasoning.strip():
@@ -285,12 +237,6 @@ def _trace_steps(rows):
                 target['ms'] = max(0.0, done - target['startedAt'])
             target['result'] = _result_text(row.get('content'))
 
-    # Trailing narration is the answer's own lead-in, and the answer is already
-    # the turn's bubble. A turn can end with a short post-answer exchange (the
-    # CLI replying to a background notification), which makes "the last row" the
-    # wrong anchor for the answer above — so drop trailing text steps outright
-    # rather than trusting that anchor. Mid-turn narration (text followed by
-    # more tool work) is kept; only the tail is trimmed.
     while steps and steps[-1].get('kind') == 'text':
         steps.pop()
 
@@ -299,7 +245,6 @@ def _trace_steps(rows):
         if step.get('startedAt') is None:
             step.pop('startedAt', None)
     return steps
-
 
 class HermesAdapter:
     def __init__(self, executable='hermes', timeout_seconds=1800, transport=None,
@@ -331,7 +276,6 @@ class HermesAdapter:
                     'ssh transport is configured without a worker address; set '
                     + ', '.join(missing)
                     + ' (source config/hermes-life-lenovo.env) or use HERMES_LIFE_TRANSPORT=local')
-        # Registry of running processes: task_id -> (pgid, proc)
         self._running = {}
         self._running_lock = threading.Lock()
 
@@ -368,17 +312,12 @@ class HermesAdapter:
         if not self.available():
             raise HermesError(f'Hermes unavailable via {self.transport} transport')
         if self.transport == 'ssh':
-            # The prompt is sent over stdin, not a command-line argument or a host-side file.
             command = self._ssh_base() + ['sh -c ' + shlex.quote(remote_script(self.profile, provider, model, resume))]
         else:
-            # A restricted scope is enforced by the guest's session toolset; the legacy
-            # local transport cannot apply it, so it refuses rather than running with
-            # more capability than the scope authorised.
             if PROFILES[self.profile]:
                 raise HermesError(
                     f'Capability profile {self.profile!r} requires the isolated work-machine transport')
             import tempfile
-            # Local path retained for backwards compatibility.
             with tempfile.TemporaryDirectory(prefix='hermes-life-') as tmp:
                 file = Path(tmp) / 'prompt.txt'
                 file.write_text(prompt, encoding='utf-8')
@@ -401,9 +340,6 @@ class HermesAdapter:
             try:
                 usage = self.session_usage(session_id)
             except Exception:  # noqa: BLE001
-                # Asking the worker for its session record happens AFTER a
-                # successful turn. Telemetry must never turn a finished task into a
-                # failed one, so any failure here costs the numbers, not the run.
                 usage = None
             if usage:
                 event_callback('hermes.session_usage', usage)
@@ -491,7 +427,6 @@ class HermesAdapter:
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, bufsize=1, start_new_session=True)
         pgid = proc.pid
-        # Register running process for cancellation
         if task_id:
             with self._running_lock:
                 self._running[task_id] = (pgid, proc)
@@ -517,7 +452,6 @@ class HermesAdapter:
                     ready = selector.select(timeout=min(remaining, 0.5))
                     if not ready:
                         if proc.poll() is not None:
-                            # Drain any remaining stdout on process exit.
                             pass
                         continue
                     line = proc.stdout.readline()
@@ -547,7 +481,6 @@ class HermesAdapter:
             proc.wait()
             raise
         finally:
-            # Deregister running process
             if task_id:
                 with self._running_lock:
                     self._running.pop(task_id, None)
@@ -561,11 +494,9 @@ class HermesAdapter:
             return False
         pgid, proc = entry
         try:
-            # Try graceful termination first
             os.killpg(pgid, signal.SIGTERM)
             proc.wait(timeout=5)
         except (ProcessLookupError, subprocess.TimeoutExpired):
-            # Escalate to SIGKILL
             try:
                 if proc.poll() is None:
                     os.killpg(pgid, signal.SIGKILL)

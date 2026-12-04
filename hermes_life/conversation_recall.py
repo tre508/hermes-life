@@ -40,14 +40,11 @@ def setup(db):
     );
     ''')
     db.commit()
-    # HL-PERS-001 §5B: databases created before v30 need the provenance columns too, because this
-    # module is imported and used on its own (tests, tooling) without running schema.migrate.
     columns = {r[1] for r in db.execute('PRAGMA table_info(hl_memories)')}
     for name, ddl in (('evidence_excerpt', 'TEXT'), ('origin', 'TEXT'), ('confidence', 'REAL'),
                       ('expires_at', 'TEXT'), ('rationale', 'TEXT'), ('decided_by', 'TEXT')):
         if columns and name not in columns:
             db.execute(f'ALTER TABLE hl_memories ADD COLUMN {name} {ddl}')
-    # HL-PERS-001 §5F: who corrected a learned memory, why, and when.
     db.execute('''CREATE TABLE IF NOT EXISTS hl_memory_corrections (
         id INTEGER PRIMARY KEY AUTOINCREMENT, memory_id TEXT NOT NULL,
         action TEXT NOT NULL CHECK(action IN ('supersede','delete','merge')),
@@ -75,9 +72,6 @@ class Recall:
         content=content.strip()
         if not (4 <= len(content) <= 1600):
             raise ValueError('Memory must contain between 4 and 1600 characters')
-        # MEM-AUD-14: a credential is never stored as a memory. The semantic
-        # path had NO screen at all, so a password pasted into the chat could
-        # be remembered and injected into a later prompt.
         if secret_screen.contains_secret(content):
             raise ValueError('Refusing to store a memory containing a credential')
         if evidence_excerpt and secret_screen.contains_secret(evidence_excerpt):
@@ -95,12 +89,6 @@ class Recall:
                 if row is None:raise ValueError('Memory to supersede is not active or does not exist')
             table_columns = {r[1] for r in db.execute('PRAGMA table_info(hl_memories)')}
             scope_values = scope.scope_values(self.store, 'hl_memories', project_scope)
-            # MEM-AUD-13: the record says HOW it is known (evidence_class,
-            # origin) and whether it has been VERIFIED (verification_status).
-            # The `confidence` column stays for extraction provenance (the
-            # HA-030 evidence heuristic, which is mechanical rather than a
-            # per-case model guess) — but it is no longer the only signal, and
-            # nothing writes an arbitrary score into a note.
             if verification_status is None:
                 verification_status = ('source_anchored'
                                        if (evidence and origin == 'explicit')
@@ -113,16 +101,11 @@ class Recall:
                            (decided_by or '').strip()[:120] or None]
             columns = base_columns + list(scope_values)
             values = base_values + list(scope_values.values())
-            # MEM-AUD-05: a memory records HOW it is known. An explicit user
-            # statement is user_stated; model inference is inference; anything
-            # else stays unknown rather than being guessed.
             evidence_class = 'user_stated' if origin == 'explicit' else (
                 'inference' if origin == 'inferred' else 'unknown')
             if 'evidence_class' in table_columns:
                 columns.append('evidence_class')
                 values.append(evidence_class)
-            # MEM-AUD-13: the verification status says whether the record has
-            # been checked, instead of a numeric confidence score.
             if 'verification_status' in table_columns:
                 columns.append('verification_status')
                 values.append(verification_status)
@@ -132,15 +115,13 @@ class Recall:
             if supersedes:
                 db.execute('UPDATE hl_memories SET status="superseded",superseded_by=?,updated_at=? WHERE id=?',(ident,stamp(),supersedes))
             db.commit()
-        # MEM-AUD-05: anchor the message the memory came from, and flag an
-        # unresolved contradiction as DISPUTED (never silently resolve it).
         try:
             evidence_service = mem_evidence.MemoryEvidence(self.store)
             if turn_id is not None:
                 evidence_service.add_source('semantic', ident, 'message', str(turn_id), evidence)
             evidence_service.detect_contradiction('semantic', ident, content)
         except Exception:
-            pass  # source/dispute tables may be absent on minimal databases
+            pass
         return {'id':ident,'content':content,'kind':kind,'supersedes':supersedes,
                 'origin':origin,'evidence_excerpt':evidence,
                 'verification_status':verification_status}
@@ -193,11 +174,6 @@ class Recall:
         if len(query)<2:return []
         with self.store.lock:
             db=self.store.connection
-            # MEM-AUD-03: suppressed memories never reach the model context.
-            # MEM-AUD-04: scope + suppression are enforced before anything can
-            # enter the model context. A project-scoped memory is visible only
-            # in that project's context; user-global memories are visible
-            # everywhere; another user's memory never is.
             scope_sql, scope_params = scope.scope_clause(project_scope)
             memories=[dict(r) for r in db.execute(
                 'SELECT id,content,kind,evidence_class,dispute_state,updated_at,'
@@ -205,19 +181,11 @@ class Recall:
                 " WHERE status='active' AND suppressed_at IS NULL"
                 f' AND {scope_sql}'
                 ' ORDER BY updated_at DESC LIMIT 500', scope_params)]
-            # MEM-AUD-07: the source anchor of each memory (the message /
-            # event / note it came from) travels with the entry.
             anchors={}
             for row in db.execute(
                     'SELECT memory_id,source_kind,source_id FROM hl_memory_sources'):
                 anchors.setdefault(row['memory_id'],
                                    f'{row["source_kind"]}:{row["source_id"] or "?"}')
-            # Earlier conversations: only assistant/user pairs with a completed task.
-            # Exclude revised original turns so corrections take precedence.
-            # MEM-AUD-11: the recall scan is BOUNDED. It used to pull 450 past
-            # turns (up to ~290k characters) into every prompt with no budget
-            # at all; the budget now decides how much of that reaches the
-            # model, and the scan itself is capped.
             rows=[dict(r) for r in db.execute('''
               SELECT t.id,t.content,t.role,t.conversation_id,t.created_at FROM hl_conversation_turns t
               WHERE t.conversation_id != COALESCE(?, '')
@@ -227,8 +195,6 @@ class Recall:
         for m in memories:
             overlap=len(query & tokens(m['content']))
             if overlap>=2:
-                # MEM-AUD-05: the evidence class and a dispute marker travel
-                # with the memory into the prompt.
                 text=m['content'][:1000]
                 if m.get('dispute_state')=='disputed':
                     text=('[DISPUTED — unresolved conflict; do not treat as established] '
@@ -255,8 +221,6 @@ class Recall:
             normalized=' '.join(entry['text'].lower().split())
             if normalized in seen:continue
             cost=budget.estimate_tokens(entry['text'])
-            # MEM-AUD-11: the recalled block obeys the same budget as the rest
-            # of the prompt; nothing unbounded is injected.
             if max_tokens is not None and used + cost > max_tokens:
                 continue
             entries.append(entry);seen.add(normalized)

@@ -1,11 +1,6 @@
-/**
- * UI-VIS-003 D4: the static fallback.
- *
- * Used when the client cannot run the 3D renderer (no WebGL2). It is a plain, keyboard-reachable list
- * of the seven residents and their real state — no canvas, no clock, nothing inferred. It is also the
- * honest text view of the same model, which is why its content is a pure function that a test can
- * assert without a DOM.
- */
+// Accessible static fallback renderer that lists resident rows and places as buttons, mirroring the 3D view.
+
+
 import {
   ROLES, ROSTER, TOWN_LOCATIONS, emptyTown,
   type Activity, type LocationId, type Role, type TownState,
@@ -19,13 +14,13 @@ export interface StaticRow {
   name: string;
   title: string;
   state: Activity;
-  /** The semantic state word. `unknown` reads as "Status unknown", never as an invented action. */
+
   stateWord: string;
   location: LocationId;
   locationName: string;
 }
 
-/** Pure: exactly what the fallback shows, in `ROLES` order. */
+
 export function staticRows(state: TownState): StaticRow[] {
   return ROLES.map(role => {
     const resident = state.residents[role];
@@ -41,7 +36,7 @@ export function staticRows(state: TownState): StaticRow[] {
   });
 }
 
-/** The one line under a resident's name: what the backend says, plus where they are. */
+
 export function staticRowDetail(row: StaticRow, label: string): string {
   return `${row.stateWord} — ${label} · ${row.locationName}`;
 }
@@ -76,7 +71,7 @@ export function createStaticRenderer(host: HTMLElement, _opts: { motion: boolean
     }
   };
 
-  // One station heading per place, so a click can still reach the building detail.
+
   const places = document.createElement('div');
   places.className = 'town-static-places';
   for (const location of Object.keys(TOWN_LOCATIONS) as LocationId[]) {
@@ -96,7 +91,7 @@ export function createStaticRenderer(host: HTMLElement, _opts: { motion: boolean
     setMotion() { /* motionless by construction */ },
     resize() { /* no canvas to measure */ },
     positions(): RendererPoint[] {
-      // No geometry to report; the rows are DOM, and their order is `ROLES` (see `staticRows`).
+
       return [];
     },
     frames() { return 0; },

@@ -63,7 +63,6 @@ CREATE TABLE IF NOT EXISTS hl_memory_job_attempts (
 CREATE INDEX IF NOT EXISTS idx_memory_job_attempts_job ON hl_memory_job_attempts(job_id);
 """
 
-
 class MemoryJobStore:
     """Durable store for memory-formation jobs."""
 
@@ -72,8 +71,6 @@ class MemoryJobStore:
         with store.lock:
             store.connection.executescript(JOBS_SCHEMA)
             store.connection.commit()
-
-    # ---- enqueue -------------------------------------------------------
 
     def enqueue(self, kind, conversation_id=None, task_id=None, key=None, max_attempts=3):
         """Create a job, or return the existing one for the same idempotency key.
@@ -103,8 +100,6 @@ class MemoryJobStore:
             'job_id': ident, 'kind': kind, 'task_id': task_id}, origin='memory_jobs')
         return self.get(ident)
 
-    # ---- worker protocol -----------------------------------------------
-
     def claim(self):
         """Atomically take the next pending job. Returns the job dict or None."""
         with self.store.lock:
@@ -120,7 +115,6 @@ class MemoryJobStore:
                    WHERE id=? AND status='pending'""",
                 (stamp, stamp, row['id']))
             if cursor.rowcount != 1:
-                # Another worker won the race — let it take the job.
                 return None
             attempt = row['attempts'] + 1
             self.store.connection.execute(
@@ -216,8 +210,6 @@ class MemoryJobStore:
             self.store.emit('memory.jobs_recovered', {'count': len(rows)}, origin='memory_jobs')
         return len(rows)
 
-    # ---- reads ---------------------------------------------------------
-
     def get(self, job_id):
         with self.store.lock:
             row = self.store.connection.execute(
@@ -255,7 +247,6 @@ class MemoryJobStore:
         counts = {r['status']: r['n'] for r in rows}
         counts['total'] = sum(counts.values())
         return counts
-
 
 class MemoryJobWorker(threading.Thread):
     """Bounded background worker: one job at a time, retries, no silent drops."""
@@ -318,7 +309,6 @@ class MemoryJobWorker(threading.Thread):
             else:
                 self.jobs.complete(job['id'], result)
             processed += 1
-
 
 def add_memory_job_routes(app, runtime):
     """Observability + manual control for the formation job queue."""

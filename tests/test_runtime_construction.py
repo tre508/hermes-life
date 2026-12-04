@@ -8,10 +8,8 @@ again hide behind fixture errors.
 """
 from hermes_life.app import Runtime
 
-
 def test_runtime_constructs_and_wires_personality(tmp_path):
     runtime = Runtime(tmp_path / 'runtime.db')
-    # First use (PersonalityAdapter at construction) must follow assignment.
     assert runtime.personality is not None
     assert runtime.retrieval is not None
     assert runtime.adapter is runtime.adapters['interactive']

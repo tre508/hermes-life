@@ -1,3 +1,4 @@
+# Tests the decision scan: opt-in persistence of curiosity-driven decisions and that a busy engine prevents scanning.
 import json
 from unittest.mock import patch
 from fastapi.testclient import TestClient

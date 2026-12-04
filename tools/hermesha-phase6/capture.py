@@ -50,13 +50,9 @@ def main() -> None:
 
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    # Never accept a previous screenshot as evidence of this run.
     if output.exists():
         output.unlink()
 
-    # Snap Chromium is confined: ~/.cache is not a writable profile location
-    # from inside its sandbox. Its documented persistent writable data lives
-    # under ~/snap/chromium/common; the usual Chrome variants use ~/.cache.
     is_chromium_snap = ("/snap/" in str(Path(binary).resolve())
                         or str(binary).startswith("/snap/bin/chromium")
                         or Path(binary).name in ("chromium", "chromium-browser")
@@ -74,8 +70,6 @@ def main() -> None:
             f"--window-size={args.width},{args.height}",
             f"--screenshot={output}", args.url
         ]
-        # Chromium can retain renderer/WebSocket children after writing the file.
-        # A completed PNG is success; do not require the browser to terminate itself.
         proc = subprocess.Popen(
             command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
             start_new_session=True

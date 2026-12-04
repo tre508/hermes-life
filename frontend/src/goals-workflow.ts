@@ -1,8 +1,6 @@
-/** Phase 4.13.2 — readable Goals and Planning, using existing Hermes Life APIs.
- *
- * HL-UI-STATE-001: status labels come from the backend workflow resolver, and refreshing has a
- * visible lifecycle (loading / updated / up to date / failed) instead of silently re-rendering.
- */
+// Renders the goals workflow view: fetches goals and plans, groups them by state into tabs, and wires the planning board and inspector.
+
+
 import './goals-workflow.css';
 import { makeRefresh } from './refresh-feedback.ts';
 import { registerKindRenderer, setInspectorSelection } from './context-inspector.ts';
@@ -15,7 +13,7 @@ import {
   emptyState, toolbarRow, refreshButton, actionButton, titleLine,
 } from './work-records.ts';
 type Obj=Record<string,unknown>;
-/** §6 buckets: one classification per goal — never a misleading generic Running. */
+
 type Group='decision'|'waiting'|'running'|'blocked'|'completed'|'accepted'|'stopped'|'all';
 const el=(id:string)=>document.getElementById(id);
 const str=(v:unknown)=>typeof v==='string'?v:String(v??'');
@@ -34,7 +32,7 @@ async function api(path:string,method='GET',body?:unknown){
  if(!r.ok)throw new Error(`${r.status}: ${typeof value==='object'&&value&&'detail' in value?str((value as Obj).detail):str(value).slice(0,220)}`);
  return value;
 }
-// ---- workflow status (HL-UI-STATE-001) -------------------------------------
+
 const wf=(r:Obj)=>(r.workflow&&typeof r.workflow==='object'?r.workflow as Obj:null);
 const status=(r:Obj)=>str(wf(r)?.status||r.state||'unknown');
 const reason=(r:Obj)=>str(wf(r)?.reason||'');
@@ -44,14 +42,14 @@ const recordState=(r:Obj)=>str(r.state||'unknown').toLowerCase();
 function group(r:Obj):Exclude<Group,'all'>{
  const s=status(r).toLowerCase();
  const action=nextAction(r).toLowerCase();
- // §6 ordering: a pending human decision outranks everything; "accepted" means the
- // candidate is approved but NOT applied to the host — a distinct resting state, not done.
+
+
  if(action==='approve_plan'||s.includes('plan ready')||s.includes('awaiting approval'))return 'decision';
  if(s.includes('accepted')||s.includes('awaiting build'))return 'accepted';
  if(s.includes('blocked'))return 'blocked';
  if(s.includes('queued'))return 'waiting';
  if(s.includes('failed')||s.includes('rejected')||s.includes('interrupted')||s.includes('cancelled'))return 'stopped';
- // A superseded goal is finished work (a later duplicate did it), never "running".
+
  if(s==='investigation complete'||s==='completed'||s.includes('superseded'))return 'completed';
  return 'running';
  }
@@ -61,31 +59,29 @@ function group(r:Obj):Exclude<Group,'all'>{
  function setBusy(node:HTMLButtonElement,promise:Promise<unknown>,after:()=>void,notify:(msg:string)=>void){
  node.disabled=true;void promise.then(()=>{after()}).catch(e=>notify(str(e))).finally(()=>{node.disabled=false});
 }
-// Redesign §6: Goals become a compact issue-management list (shared Work record
-// kit). Presentation-only restructure — the data ownership, endpoints, derived
-// helpers and every capability below are unchanged.
+
 const GROUP_LABEL:Record<Exclude<Group,'all'>,string>={
  decision:'Needs decision',waiting:'Waiting',running:'Active',blocked:'Blocked',
  completed:'Completed investigations',accepted:'Accepted — not applied',stopped:'Failed / stopped'};
-/** §6 tab set; the two resting buckets (decision, accepted) are visible under All. */
+
 const GROUP_ORDER:Exclude<Group,'all'>[]=['decision','running','waiting','blocked','completed','accepted','stopped'];
 const TAB_GROUPS:Exclude<Group,'all'>[]=['running','waiting','blocked','completed','stopped'];
 function setupGoals(){
  const legacy=el('goal-list');if(!legacy||el('hl413-goals'))return false;
  const pane=txt('section','') as HTMLElement;pane.id='hl413-goals';pane.className='hl413-goals';legacy.insertAdjacentElement('beforebegin',pane);
  legacy.hidden=true;legacy.classList.add('hl413-hide-legacy');
- // Default to All: opening on an empty "Waiting" list while 22 goals exist reads as "nothing here".
+
  let data:Obj[]=[],filter:Group='all',query='',priority='',project='',notice='',selectedId='';
  let chains:Record<string,Chain>={},projByDiscovery=new Map<string,string>();
- // §6 wireframe: workspace header owns the title; [+ New goal] opens the real form.
+
  const head=txt('div','','hl413-goals-head');
  const toolbar=txt('div','','hl413-goals-toolbar');
  const tabs=txt('div','','hl413-goals-tabs');
  const statusNode=txt('p','','hl413-goals-status');
  const entries=txt('div','','hl413-goals-list');
  pane.append(head,toolbar,tabs,statusNode,entries);
- // Keep the original goal creation form and handlers, but put them behind a disclosure
- // that the [+ New goal] header action opens.
+
+
  const form=el('goal-form');let createDetails:HTMLDetailsElement|null=null;
  if(form&&!form.closest('#hl413-create-goal')){
   createDetails=document.createElement('details');createDetails.id='hl413-create-goal';createDetails.className='hl413-create';
@@ -95,33 +91,28 @@ function setupGoals(){
   load:()=>api('/goals'),
   apply:(d)=>{data=records(d,['goals','items'])},
   count:(d)=>records(d,['goals','items']).length, noun:'goals', onChange:()=>render()});
- // Project column (§6) from real linkage only: goal → chain → discovery → project.
+
  const goalProject=(g:Obj):string=>{
   const chain=chains[str(g.id)];
   const dId=chain?(chain.discovery_id||''):'';
   return (dId&&projByDiscovery.get(dId))||'';
  };
- // PHASE-DEPTH: goal inspector card — state, origin prompt, next actions.
+
  registerKindRenderer('goal',(sel,body)=>{
   const g=data.find(x=>str(x.id)===sel.id);
   if(!g){body.append(txt('p','This goal is not loaded right now (it may have been removed).'));return}
   body.append(txt('strong',str(g.title)||`Goal ${sel.id.slice(0,8)}`));
-  // §13: the goal's connected lifecycle, resolved from the shared chain index.
+
   const stripHost=txt('div','','lc-strip-host');void mountLifecycleStrip(stripHost,sel.id);body.append(stripHost);
-  // Spec §10: the same questions the Goals list cards answer, from the same
-  // records and the same derived-status helpers — no second truth.
+
+
   body.append(fqLine(FQ.status,`${str(g.state)} · priority ${str(g.priority)} · created ${date(g.created_at)}`));
   const p=str(g.prompt);
   body.append(fqLine(FQ.why,p?p.length>300?p.slice(0,300)+'…':p:'no goal prompt recorded'));
   body.append(fqLine(FQ.evidence,`derived status: ${status(g)}${reason(g)?` — ${reason(g)}`:''}`));
   body.append(button('Open in Goals',()=>openWorkView('goals')));
  });
- // UI-01: the controls this tab keeps visible must actually act. The previous main.ts wired
- // #goals-refresh, #autonomy-toggle and #goal-form; the per-tab refactor kept the markup and lost
- // the handlers, so a goal could not be created and the scheduler could not be operated. Nothing
- // here may display a state it has not read.
- // The pane renders its own Refresh (with a visible lifecycle), so the legacy duplicate is hidden
- // rather than wired twice — the same treatment Planning/Build give their legacy refresh buttons.
+
  const legacyRefresh=el('goals-refresh');
  if(legacyRefresh){legacyRefresh.style.display='none';legacyRefresh.setAttribute('aria-hidden','true');}
  const schedulerNodes=['autonomy-status','overview-autonomy-status'].map(el).filter(Boolean) as HTMLElement[];
@@ -158,11 +149,11 @@ function setupGoals(){
   else void api('/goals','POST',{title,prompt,priority:priorityValue}).then(added).catch(e=>failed(str(e)));
  });
  paintScheduler();void readScheduler();
- // The search box is built once and reparented into the toolbar on re-render,
- // so typing keeps focus (rebuilding it per keystroke would blur the field).
+
+
  const search=searchInput('Search goals…',q=>{query=q;renderList()});
- // §6 filters. Priority reads the real numeric field; Project reads the chain
- // linkage (goal → discovery). Origin has NO backend field — not fabricated.
+
+
  const priorityRank=(g:Obj)=>Number(g.priority)||0;
  const priorityWord=(g:Obj)=>priorityRank(g)>=67?'High':priorityRank(g)>33&&priorityRank(g)<67?'Normal':priorityRank(g)>0?'Low':'—';
  const priorityMatch=(g:Obj)=>!priority
@@ -183,7 +174,7 @@ function setupGoals(){
  const visible=(g:Obj)=>(filter==='all'||group(g)===filter)
   &&priorityMatch(g)&&projectMatch(g)
   &&(!query||[str(g.title),str(g.prompt),str(g.id),goalProject(g)].join(' ').toLowerCase().includes(query));
- // §6 wireframe glyphs: one mark per bucket, matching the lifecycle marks.
+
  const GLYPH:Record<Exclude<Group,'all'>,string>={decision:'◉',running:'●',waiting:'◌',blocked:'⊘',completed:'✓',accepted:'✓',stopped:'■'};
  const goalRow=(goal:Obj)=>{
   const id=str(goal.id);
@@ -198,7 +189,7 @@ function setupGoals(){
   row.append(txt('span',goalProject(goal)||'—','hl413-goals-cell'));
   row.append(txt('span',priorityWord(goal),'hl413-goals-cell'));
   row.append(badge(status(goal)));
-  // Capabilities stay on the row (hover-revealed); the wireframe keeps rows clean.
+
   const actions:HTMLElement[]=[];
   if(goal.task_id)actions.push(actionButton('View answer & evidence',()=>taskOpen(str(goal.task_id))));
   const action=nextAction(goal);
@@ -216,7 +207,7 @@ function setupGoals(){
    });actions.push(b);
   }
   if(actions.length){const cell=txt('div','','hl413-goals-actions');for(const a of actions)cell.append(a);row.append(cell)}
-  // §13 per-row linked lifecycle, resolved from the shared chain index.
+
   const stripHost=txt('div','','lc-strip-host hl413-goals-strip');
   void mountLifecycleStrip(stripHost,id);
   row.append(stripHost);
@@ -267,7 +258,7 @@ function setupGoals(){
   renderList();
  }
  render();void refresh.run();
- // §6 Project column: resolve chains + discovery projects, then re-render with them.
+
  void (async()=>{try{
   const [chainMap,discoveries]=await Promise.all([loadChains(true),api('/discoveries')]);
   chains=chainMap;projByDiscovery=new Map(records(discoveries,['discoveries','items','records']).map(d=>[str(d.id),str(d.project)]));
@@ -280,7 +271,7 @@ function setupGoals(){
 function setupPlanning(){
 const legacy=el('plans-list');if(!legacy||el('hl413-plans'))return false;
 const pane=txt('section','') as HTMLElement;pane.id='hl413-plans';pane.className='hl413-flow';legacy.insertAdjacentElement('beforebegin',pane);
-// Retain the old plan list for legacy 'Create plan' actions, but move it into disclosure.
+
 const old=document.createElement('details');old.className='hl413-create';old.append(txt('summary','Manual plan creation / older controls'));
 legacy.parentElement?.insertBefore(old,legacy);old.append(legacy);
 let plans:Obj[]=[],filter:'attention'|'approved'|'all'='attention',notice='';

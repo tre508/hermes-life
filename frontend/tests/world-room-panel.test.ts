@@ -1,10 +1,6 @@
-/**
- * World room/resident popovers must be dismissible (user report: the room
- * popup with the description was persistent and would not close).
- *
- * Real rooms now render in the contextual inspector; the floating
- * #world-room-panel is reserved for the presentation-only Break Room.
- */
+// Tests the World room panel: close/clear/camera restore, Escape dismissal, honest hiding, a single room surface, and dismissal when leaving the World.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -32,14 +28,12 @@ test('Escape dismisses whichever World popover is open', () => {
 });
 
 test('the resident card Close actually hides it (not just empties it)', () => {
-    // HA-032: the card moved into the contextual Inspector and the floating
-    // popover is retired — dismissal now clears the inspector selection (the
-    // same behavior: the card is GONE, not emptied).
+
     assert.match(townView, /hideResidentCard = \(\) => setInspectorSelection\(null\)/);
 });
 
 test('a real room pick does NOT open the floating panel (one room surface)', () => {
-    // showBuilding hides the panel and drives the inspector instead.
+
     const show = townView.slice(townView.indexOf('function showBuilding'));
     const body = show.slice(0, show.indexOf('\n}'));
     assert.match(body, /panel\.hidden = true/);

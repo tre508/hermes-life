@@ -21,7 +21,6 @@ FAILING = [{'ordinal': 1, 'kind': 'pytest', 'status': 'fail', 'command': 'pytest
             'exit_code': None, 'output': 'print("hi")', 'output_sha256': 'r1', 'detail': 'read 12 bytes',
             'duration_ms': 3}]
 
-
 class Compiler:
     transport = 'ssh'
 
@@ -36,7 +35,6 @@ class Compiler:
 
     def cancel(self, task_id):
         return True
-
 
 def build(tmp_path, changed_files=1, baseline_status='passed'):
     app = create_app(tmp_path / 'auto.db')
@@ -65,19 +63,16 @@ def build(tmp_path, changed_files=1, baseline_status='passed'):
     verifier.revisions.queue.return_value = {'id': 'attempt-1', 'attempt': 1}
     return app, verifier
 
-
 def events(app):
     with app.state.runtime.store.lock:
         rows = app.state.runtime.store.connection.execute('SELECT type,payload FROM events').fetchall()
     return [(r['type'], json.loads(r['payload'])) for r in rows]
-
 
 def review_row(app):
     with app.state.runtime.store.lock:
         row = app.state.runtime.store.connection.execute(
             'SELECT * FROM implementation_reviews WHERE run_id=?', (RUN,)).fetchone()
     return dict(row) if row else None
-
 
 def test_a_failed_disposition_requests_a_targeted_revision(tmp_path):
     app, verifier = build(tmp_path)
@@ -89,7 +84,6 @@ def test_a_failed_disposition_requests_a_targeted_revision(tmp_path):
     assert row['decision'] == 'revision_requested' and row['decided_by'] == 'verifier'
     assert row['evidence_sha256'] == 'sha'
     assert row['criteria_json'] == '[false, true]'
-    # The request names the exact failed criterion and its evidence.
     assert 'Automatic revision request from independent verification' in row['feedback']
     assert 'criterion 1: pytest passes in the candidate.' in row['feedback']
     assert 'pytest exit 1' in row['feedback']
@@ -97,7 +91,6 @@ def test_a_failed_disposition_requests_a_targeted_revision(tmp_path):
     recorded = [e for e in events(app) if e[0] == 'implementation.revision_requested']
     assert recorded and recorded[-1][1]['decided_by'] == 'verifier'
     assert recorded[-1][1]['criteria'] == [1]
-
 
 def test_insufficient_evidence_never_queues_a_revision(tmp_path):
     app, verifier = build(tmp_path)
@@ -112,7 +105,6 @@ def test_insufficient_evidence_never_queues_a_revision(tmp_path):
     assert review_row(app) is None
     verifier.revisions.queue.assert_not_called()
 
-
 def test_the_operator_can_turn_automatic_revision_off(tmp_path):
     app, verifier = build(tmp_path)
     app.state.verifier.set_auto_revision(False)
@@ -122,22 +114,20 @@ def test_the_operator_can_turn_automatic_revision_off(tmp_path):
     assert review_row(app) is None
     verifier.revisions.queue.assert_not_called()
 
-
 def test_the_engine_stops_when_the_same_criteria_fail_again(tmp_path):
     app, verifier = build(tmp_path)
     app.state.verifier.set_auto_revision(False)
-    verifier.run(RUN)                      # attempt 1: records the failure, requests nothing
+    verifier.run(RUN)
     app.state.verifier.set_auto_revision(True)
     app.state.runtime.store.connection.execute('DELETE FROM implementation_reviews')
     app.state.runtime.store.connection.commit()
-    report = verifier.run(RUN)             # attempt 2: identical failure set
+    report = verifier.run(RUN)
     assert report['attempt'] == 2
     assert report['auto_revision'] == {'requested': False, 'stopped': 'no_progress', 'criteria': [1]}
     assert review_row(app) is None
     verifier.revisions.queue.assert_not_called()
     assert any(e[0] == 'verification.auto_revision_stopped' and e[1]['reason'] == 'no_progress'
                for e in events(app))
-
 
 def test_the_machine_request_budget_is_enforced(tmp_path):
     app, verifier = build(tmp_path)
@@ -154,7 +144,6 @@ def test_the_machine_request_budget_is_enforced(tmp_path):
     assert review_row(app) is None
     verifier.revisions.queue.assert_not_called()
 
-
 def test_a_human_decision_is_never_overridden(tmp_path):
     app, verifier = build(tmp_path)
     with app.state.runtime.store.lock:
@@ -167,7 +156,6 @@ def test_a_human_decision_is_never_overridden(tmp_path):
     assert review_row(app)['decision'] == 'rejected'
     verifier.revisions.queue.assert_not_called()
 
-
 def test_a_pending_machine_request_is_not_stacked(tmp_path):
     app, verifier = build(tmp_path)
     verifier.run(RUN)
@@ -178,7 +166,6 @@ def test_a_pending_machine_request_is_not_stacked(tmp_path):
     report = verifier.run(RUN)
     assert report['auto_revision']['stopped'] == 'revision_already_requested'
     verifier.revisions.queue.assert_called_once_with(RUN)
-
 
 def test_the_setting_round_trips_through_the_api(tmp_path):
     app, verifier = build(tmp_path)

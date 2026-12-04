@@ -17,9 +17,6 @@ from typing import Optional
 from .store import now
 from .guest_env import EXPERIMENTS_ROOT, for_worker
 
-#: Guest script to enumerate the experiments root with sizes and metadata.
-#: Mirrors containment checks from guest_env.pathlib usage. The literal home is rewritten from
-#: guest_env so the worker's location is defined once.
 EXPERIMENTS_INVENTORY_GUEST = for_worker(r'''
 import json,os,pathlib,re,sys,time
 EXPERIMENTS_ROOT="/home/hermes/experiments"
@@ -56,17 +53,16 @@ for entry in root.iterdir():
 print(json.dumps(results))
 ''')
 
-# Classification per §18.1 table
 @dataclass
 class ExperimentEntry:
     name: str
-    kind: str  # candidate, baseline, env, revision, revision-backup, revision-failed, unrecognized
+    kind: str
     run_id: Optional[str]
     path: str
     size_bytes: int
     mtime: float
     age_days: float
-    classification: str  # eligible, excluded, orphan, blocked
+    classification: str
     reason: str
     owner_run_id: Optional[str] = None
     owner_attempt_id: Optional[str] = None
@@ -143,7 +139,6 @@ class MaintenanceService:
             mtime = raw['mtime']
             age_days = (time.time() - mtime) / 86400 if mtime > 0 else 0
 
-            # Default values
             classification = 'orphan'
             reason = 'Unrecognized or unmatched directory'
             owner_run_id = run_id
@@ -182,7 +177,6 @@ class MaintenanceService:
                     classification = 'eligible'
                     reason = f'Revision attempt {run_id} is terminal and older than {older_than_days} days'
                 owner_attempt_id = run_id
-                # Find the parent run_id for the attempt
                 with self.store.lock:
                     row = self.store.connection.execute(
                         "SELECT run_id FROM implementation_revisions WHERE id=?", (run_id,)
@@ -255,11 +249,9 @@ class MaintenanceService:
 
         for entry in eligible:
             try:
-                # Run deletion on the work machine
                 adapter = self.runtime.adapter
                 if getattr(adapter, 'transport', None) != 'ssh':
                     raise ValueError('Work-machine SSH transport required')
-                # Use rm -rf via SSH
                 command = adapter._ssh_base() + ['rm -rf ' + shlex.quote(entry.path)]
                 p = subprocess.run(command, capture_output=True, text=True, timeout=60)
                 if p.returncode:
@@ -273,7 +265,6 @@ class MaintenanceService:
                     'path': entry.path,
                 })
 
-                # Emit audit event
                 self.store.emit('maintenance.deleted', {
                     'name': entry.name,
                     'kind': entry.kind,
@@ -287,7 +278,6 @@ class MaintenanceService:
             except Exception as exc:
                 errors.append({'name': entry.name, 'error': str(exc)[:300]})
 
-        # Also emit a summary event
         self.store.emit('maintenance.prune_completed', {
             'older_than_days': older_than_days,
             'deleted_count': len(deleted),

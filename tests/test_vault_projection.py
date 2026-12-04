@@ -18,7 +18,6 @@ import time
 
 import pytest
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -27,7 +26,6 @@ def _store():
     migrate(store.connection)
     return store
 
-
 @pytest.fixture()
 def vault(tmp_path, monkeypatch):
     root = tmp_path / 'vault'
@@ -35,13 +33,11 @@ def vault(tmp_path, monkeypatch):
     monkeypatch.setenv('HERMES_LIFE_OBSIDIAN_VAULT', str(root))
     return root
 
-
 def _memories(store, vault):
     from hermes_life.extended_memory import EpisodicMemory, RelationalMemory
     from hermes_life.vault_writer import VaultWriter
     writer = VaultWriter(store, root=vault)
     return EpisodicMemory(store, writer=writer), RelationalMemory(store, writer=writer), writer
-
 
 def test_mirror_is_written_through_the_writer_and_recorded(vault):
     store = _store()
@@ -51,7 +47,6 @@ def test_mirror_is_written_through_the_writer_and_recorded(vault):
         summary='The greeting method was debugged and now returns a stable answer.',
         kind='significant_conversation',
         retrieval_triggers=['greeting', 'method'])
-    # record() mirrors the memory as part of the write
     projection = writer.projection(memory['id'])
     assert projection
     assert projection
@@ -60,9 +55,7 @@ def test_mirror_is_written_through_the_writer_and_recorded(vault):
     note = vault / projection['path']
     assert note.is_file()
     assert 'hermes_memory_id' in note.read_text()
-    # a second mirror attempt leaves the projection alone
     assert episodic._mirror(memory['id']) == 'unchanged'
-
 
 def test_read_only_mirror_note_is_never_overwritten(vault):
     store = _store()
@@ -71,7 +64,6 @@ def test_read_only_mirror_note_is_never_overwritten(vault):
         title='Hand locked memory',
         summary='A memory whose projection the human locked read-only in Obsidian.',
         kind='significant_conversation')
-    # the human locks the generated projection read-only in Obsidian
     note = next(vault.rglob(f"{memory['id']}.md"))
     os.chmod(note, 0o444)
     try:
@@ -80,7 +72,6 @@ def test_read_only_mirror_note_is_never_overwritten(vault):
         assert 'locked' in note.read_text()
     finally:
         os.chmod(note, 0o644)
-
 
 def test_superseding_a_memory_moves_its_projection(vault):
     store = _store()
@@ -99,7 +90,6 @@ def test_superseding_a_memory_moves_its_projection(vault):
     assert result['status'] == 'superseded'
     note = next(vault.rglob(f"{old['id']}.md"))
     assert 'status: "superseded"' in note.read_text()
-
 
 def test_consolidation_supersede_moves_the_projection(vault):
     store = _store()
@@ -121,7 +111,6 @@ def test_consolidation_supersede_moves_the_projection(vault):
     note = next(vault.rglob(f"{old['id']}.md"))
     assert 'status: "superseded"' in note.read_text()
 
-
 def test_external_edit_becomes_a_correction_candidate(vault):
     store = _store()
     episodic, _relational, writer = _memories(store, vault)
@@ -139,9 +128,7 @@ def test_external_edit_becomes_a_correction_candidate(vault):
     edits = writer.external_edits(memory_id=memory['id'])
     assert edits
     assert edits[0]['status'] == 'candidate'
-    # the human edit is still on disk — it was not clobbered
     assert 'hand written addition' in note.read_text()
-
 
 def test_writer_refuses_to_clobber_an_external_edit(vault):
     store = _store()
@@ -160,7 +147,6 @@ def test_writer_refuses_to_clobber_an_external_edit(vault):
     assert 'hand written addition' in note.read_text()
     assert writer.external_edits(memory_id=memory['id'])
 
-
 def test_memory_service_uses_the_same_writer(vault):
     store = _store()
     from hermes_life.memory_service import MemoryService
@@ -171,7 +157,6 @@ def test_memory_service_uses_the_same_writer(vault):
     note = service.create_note('Notes', 'Service note', 'body text')
     path = vault / note['path']
     assert path.is_file()
-    # a human-locked note is refused by the shared writer too
     os.chmod(path, 0o444)
     try:
         with pytest.raises(PermissionError):

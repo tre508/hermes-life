@@ -1,18 +1,6 @@
-/** Phase 4.13.1r: replaces legacy Discover presentation within its own tab.
- *
- * HL-UI-STATE-001: the displayed lifecycle comes from the backend resolver (`workflow` on every
- * record), not from the record's own `state` column. Approval is not completion, and a finding
- * whose downstream work finished leaves the attention view without being deleted.
- *
- * Redesign §5: the page is ONE compact findings inbox built from the shared Work record kit
- * (src/work-records.ts) — a single merged record table (findings + curiosity questions), one set
- * of counts on the tab strip, search plus a project filter, scan as the header action and every
- * other action inside a ⋯ menu, errors shown as one sanitized line, and all technical detail
- * (scan JSON, worker target, schedule) demoted to a collapsible diagnostics footer. Presentation-
- * only: every capability (quality gate, superseded dedupe, unseen tracking, refresh lifecycle,
- * scan and decision actions, all mutate buttons, the 30s interval and the inspector renderer)
- * is kept.
- */
+// Renders the discoveries work view: fetches discovery records and workflow stages, applies filters and groups them into sections with diagnostics.
+
+
 import './discoveries.css';
 import { makeRefresh } from './refresh-feedback.ts';
 import { openWorkView, openTask } from './navigation-state.ts';
@@ -33,20 +21,20 @@ const when=(x:unknown)=>{if(!x)return 'Time unavailable';const d=new Date(val(x)
 const records=(data:unknown,fields:string[]):R[]=>{if(Array.isArray(data))return data as R[];if(data&&typeof data==='object')for(const k of fields){const a=(data as R)[k];if(Array.isArray(a))return a as R[]}return []};
 const node=(tag:string,cls='',t?:string)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(t!==undefined)n.textContent=t;return n};
 const endpoint=async(path:string,method='GET')=>{const res=await fetch('/api'+path,{method});const raw=await res.text();if(!res.ok)throw Error(`${method} ${path}: ${res.status} ${raw.slice(0,250)}`);return raw?JSON.parse(raw):{}};
-/** Which machine the backend actually drives; gated operator endpoint (HA-019). */
+
 const workerInfo=async():Promise<{target?:string;guest_home?:string;transport?:string}|null>=>{try{const res=await fetch('/api/health/detail');return res.ok?await res.json().then((h:{worker?:{target?:string;guest_home?:string;transport?:string}})=>h?.worker??null):null}catch{return null}};
 const stamp=(r:R)=>text(r.updated_at)||text(r.created_at);
 const order=(a:R,b:R)=>Date.parse(stamp(b)) - Date.parse(stamp(a))||0;
-/** One-line readable transport error: tags stripped, whitespace collapsed, cut short. */
+
 const readable=(s:string)=>titleLine(s.replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/gi,' ').replace(/\s+/g,' ').trim(),180);
-// ---- workflow status (HL-UI-STATE-001) -------------------------------------
+
 const wf=(r:R)=>(r.workflow&&typeof r.workflow==='object'?r.workflow as R:null);
 const stage=(r:R)=>text(wf(r)?.stage)||'in_progress';
 const wfStatus=(r:R)=>text(wf(r)?.status)||text(r.state)||'Unknown';
 const wfReason=(r:R)=>text(wf(r)?.reason);
 const wfNext=(r:R)=>text(wf(r)?.next_action)||'none';
 const superseded=(r:R)=>wfStatus(r)==='Superseded';
-/** 'Attention' = the two stages where a human still has to act: proposed and in flight. */
+
 const active=(r:R)=>['active','in_progress'].includes(stage(r));
 const SEEN='hermes-life:discover:last-seen:v2';
 type Filter='attention'|'new'|'planning'|'build'|'history'|'all';
@@ -56,7 +44,7 @@ function install(){
  if(ids.some(id=>!$(id)))return false;
  const scanButton=$('decision-scan')!,discovery=$('discovery-list')!,curiosity=$('curiosity-list')!;
  let panel=common(scanButton,discovery);if(panel)panel=common(panel,curiosity);
- // Never replace the entire page or its navigation, even if markup has changed.
+
  if(!panel||panel===document.body||panel===document.documentElement||panel.querySelector('#game,canvas,#chat-panel,#chat-input')){
    console.warn('UI-413-01r: Discover boundary uncertain; keeping original interface.');return true;
  }
@@ -72,7 +60,7 @@ function install(){
    const quality=r.quality as string|undefined;
    if(quality==='excluded'||quality==='missing')return false;
    if(quality==='eligible')return true;
-   // Fallback for records without quality field (legacy records)
+
    const path=text(r.path).toLowerCase();
    const parts=path.split('/');const filename=parts[parts.length-1]||'';
    if(parts.some(p=>['tests','__tests__','fixtures','node_modules','.venv','dist','build'].includes(p))||filename.startsWith('test_')||/\.(test|spec)\.(ts|js)$/.test(filename))return false;
@@ -85,7 +73,7 @@ function install(){
    :filter==='attention'?(active(r)&&qualityCheck(r))
    :filter==='history'?(stage(r)==='history'||!qualityCheck(r))
    :(stage(r)===filter&&qualityCheck(r));
- /** Free-text search across the columns the inbox shows (title, project, source). */
+
  const searchable=(r:R,curiosityMode:boolean)=>`${curiosityMode?text(r.question):text(r.note)||text(r.proposed_prompt)} ${text(r.project)} ${text(r.path)} ${text(r.category)}`.toLowerCase();
  const rowProject=(r:R,curiosityMode:boolean)=>curiosityMode?(text(r.category)||'Curiosity'):(text(r.project)||'Unknown project');
  const heading=(t:string)=>node('span','hl413r-hgroup',t);
@@ -105,16 +93,14 @@ const refresh=makeRefresh({
  noun:'findings & questions',
  onChange:()=>render(),
 });
- // PHASE-DEPTH: discovery inspector card - provenance, evidence, next action.
+
  registerKindRenderer('discovery',(sel,body)=>{
   const dsc=ds.find(x=>val(x.id)===sel.id);
   if(!dsc){body.append(node('p','hl413r-muted','This discovery is not loaded right now (it may have been removed).'));return}
   body.append(node('strong','',val(dsc.title)||`Discovery ${sel.id.slice(0,8)}`));
-  // §13: the finding's connected lifecycle, resolved from the shared chain index.
+
   const stripHost=node('div','','lc-strip-host');void mountLifecycleStrip(stripHost,sel.id);body.append(stripHost);
-  // Spec §10: the same questions the dashboard cards answer, with the same
-  // derived-state helpers — and the same real next operations, not just a
-  // pointer to the view that owns them.
+
   body.append(fqLine(FQ.status,`${val(dsc.state)} · ${stage(dsc)}`));
   body.append(fqLine(FQ.why,val(dsc.project)?`project ${val(dsc.project)}`:'no project recorded'));
   const ev=val(dsc.evidence||dsc.excerpt||dsc.summary);if(ev)body.append(fqLine(FQ.evidence,ev.length>400?ev.slice(0,400)+'...':ev));
@@ -136,8 +122,8 @@ function render(){
    history:ds.filter(r=>stage(r)==='history').length,
    all:ds.length+qs.filter(r=>!superseded(r)).length};
  const tabs:Array<[Filter,string,number]>=[['attention','Attention',counts.attention],['new','New',counts.new],['planning','Investigating',counts.planning],['build','Planning build',counts.build],['history','History',counts.history],['all','All',counts.all]];
- // §5: scan stays as the header action; everything else lives in the ⋯ menu so
- // the toolbar carries one primary control, not four buttons.
+
+
  const more=node('details','hl413r-more');
  const moreSummary=node('summary','','···');moreSummary.setAttribute('aria-label','More actions');
  const moreBody=node('div','hl413r-more-body');
@@ -147,7 +133,7 @@ function render(){
  moreBody.append(mark,decisionBtn,refreshBtn);more.append(moreSummary,moreBody);
  message.textContent=refresh.error?`Refresh failed: ${readable(refresh.error)} — showing the previous data.`:notice;
  message.className='hl413r-message'+(refresh.error?' error':'');
- // §5: project filter derived from the loaded records; no invented categories.
+
  const projects=[...new Set([...ds.map(r=>text(r.project)),...qs.map(r=>text(r.category))].filter(Boolean))].sort();
  const projectSelect=document.createElement('select');
  projectSelect.className='wr-search hl413r-project';
@@ -171,8 +157,8 @@ function render(){
    finish();
    return;
  }
- // §5: ONE merged record table — findings and curiosity questions in the same
- // list, superseded curiosity duplicates excluded rather than double-shown.
+
+
  const supersededHidden=qs.filter(superseded).length;
  const notInvestigable=ds.filter(r=>active(r)&&!qualityCheck(r)).length;
  const list=node('div','hl413r-rows');
@@ -212,7 +198,7 @@ function render(){
        b.disabled=!r.id||command===state(r);actions.push(b);
      }
      if(investigation||quality==='excluded'){
-       // The reason rides in the meta line, one level up — keep rows to two lines.
+
        metaBits.splice(metaBits.length-1,0,investigation?`Investigation: ${investigation}`:'Needs review: '+qualityReason);
      }
    }else{
@@ -222,7 +208,7 @@ function render(){
        b.disabled=!r.id||state(r)===command;actions.push(b);
      }
    }
-   // §13 per-row linked lifecycle, resolved from the shared chain index.
+
      const strip=node('div','lc-strip-host');void mountLifecycleStrip(strip,String(r.id??''));
      list.append(recordRow({
        title:titleLine(titleText),
@@ -239,7 +225,7 @@ function render(){
  sections.append(head,list);
  finish(supersededHidden,notInvestigable);
 }
-/** Shared footer + diagnostics: one muted line on the surface, technical detail collapsed. */
+
 function finish(supersededHidden=0,notInvestigable=0){
  const feedback=refresh.statusText();
  const trailing:string[]=[];

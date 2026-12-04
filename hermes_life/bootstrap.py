@@ -13,14 +13,11 @@ from uuid import uuid4
 from .store import now
 from .project_workspaces import SLUG
 
-
 class BootstrapError(ValueError):
     pass
 
-
 def _quoted_file(path, content):
     return f"printf '%s' {shlex.quote(content)} > {shlex.quote(path)}"
-
 
 def _bootstrap_script(name, remote_path, spec, manifest):
     """Idempotent-safe: refuses to touch an existing path; returns the new base commit."""
@@ -37,12 +34,11 @@ git -c user.email=hermes-life@localhost -c user.name='Hermes Life' commit -q -m 
 git rev-parse HEAD
 '''
 
-
 class ProjectBootstrapper:
     def __init__(self, store, policy, workspaces=None, ssh=None):
         self.store = store
         self.policy = policy
-        self._workspaces = workspaces  # ProjectWorkspaces, used only for its transport
+        self._workspaces = workspaces
         self._ssh_override = ssh
         self.lock = store.lock
 
@@ -53,7 +49,6 @@ class ProjectBootstrapper:
             raise BootstrapError('No work-machine transport available for bootstrap')
         return self._workspaces._ssh(script)
 
-    # -- validation ---------------------------------------------------------------
     def _check_allowlist(self, remote_path):
         allowlist = self.policy.settings()['allowlist']
         if not allowlist:
@@ -97,7 +92,6 @@ class ProjectBootstrapper:
             self.store.connection.commit()
         return self._record(bootstrap_id)
 
-    # -- bootstrap ----------------------------------------------------------------
     def bootstrap(self, proposal_id, project_name, remote_path, specification=None,
                   manifest=None):
         """Bootstrap an approved proposal into a fresh, isolated work-machine repository."""
@@ -112,11 +106,9 @@ class ProjectBootstrapper:
         if proposal is None:
             return None
         if proposal['status'] != 'approved':
-            # Denied/unapproved proposal: no work-machine write, no registration — fail closed.
             raise BootstrapError(
                 f"Proposal is '{proposal['status']}'; only an approved proposal may"
                 ' bootstrap a project')
-        # Idempotency: one bootstrap per proposal.
         with self.lock:
             existing = self.store.connection.execute(
                 'SELECT id, status FROM project_bootstraps WHERE proposal_id=?',
@@ -129,8 +121,6 @@ class ProjectBootstrapper:
                 raise BootstrapError(
                     'Bootstrap is in recovery_required; resolve the ambiguous work-machine state'
                     ' before any retry')
-            # A rolled_back or failed attempt left no project behind: supersede it so the
-            # proposal is not deadlocked, and keep the ledger auditable via events.
             with self.lock:
                 self.store.connection.execute(
                     'DELETE FROM project_bootstraps WHERE id=?', (existing['id'],))
@@ -138,9 +128,7 @@ class ProjectBootstrapper:
             self.store.emit('project.bootstrap_superseded',
                             {'bootstrap_id': existing['id'],
                              'previous_status': existing['status']})
-        # Policy gate — evaluated BEFORE any work-machine write.
         self.policy.require('create_project_repo', project_id=project_name)
-        # Scope gate — also before any work-machine write.
         self._check_allowlist(remote_path)
         spec = (specification or proposal['specification'])
         manifest = manifest or json.dumps({'specs': [], 'inputs': {}, 'files': [],
@@ -165,12 +153,9 @@ class ProjectBootstrapper:
         except Exception as exc:  # noqa: BLE001 — every failure path must be classified
             message = str(exc)
             if 'EXISTS' in message:
-                # The path pre-existed and was NOT touched: nothing to roll back.
                 self._set_status(bootstrap_id, 'failed', steps=['precheck'],
                                  error='Target path already exists; nothing was modified')
             else:
-                # Ambiguous mid-flight failure: mark recovery, attempt bounded cleanup only
-                # of a path this run created. Never delete blindly on unknown state.
                 rolled_back = 'unknown'
                 try:
                     probe = self._ssh(
@@ -204,7 +189,6 @@ class ProjectBootstrapper:
                                  ' recovery_required')
         self._set_status(bootstrap_id, 'active', steps=['provision', 'commit'],
                          spec_sha=spec_sha, base_commit=base_commit)
-        # Register the autonomous project identity.
         project_id = str(uuid4())
         with self.lock:
             self.store.connection.execute(

@@ -1,19 +1,5 @@
-/**
- * UI-VIS-002: one logical system, seven visible roles.
- *
- * This module is the whole presentation mapping and it is deliberately pure: no DOM, no Phaser,
- * no network. The town is a *projection* of backend records and backend events — the backend
- * stays the source of truth, avatars carry no permissions, prompts, queues or authority, and a
- * role is only ever shown as working when an authoritative record or event says so.
- *
- * Rules that keep the picture honest:
- *  - Server records decide the baseline. Terminal records (completed / failed / superseded work)
- *    never animate: a resident with no in-flight operation is idle.
- *  - Live events are an overlay with an explicit, hand-written event table. An event that is not
- *    in the table marks the area "unknown" instead of guessing.
- *  - The overlay expires (working TTL) and terminal acknowledgements are short flashes, so a
- *    lost completion cannot leave a resident pretending to work forever.
- */
+// Shared town data model: roles, roster, locations and activities, plus backend-event rules that map events to role, activity and location.
+
 
 export type Role = 'coordinator' | 'researcher' | 'planner' | 'builder' | 'tester' | 'archivist' | 'reviewer';
 
@@ -29,11 +15,11 @@ export interface TownLocation {
   id: LocationId;
   name: string;
   purpose: string;
-  /** Existing dashboard view this building opens — no new destination is invented. */
+
   view: string;
 }
 
-/** One location per role, stable ids, drawn once and reused by the scene and the static fallback. */
+
 export const TOWN_LOCATIONS: Readonly<Record<LocationId, TownLocation>> = Object.freeze({
   town_square: { id: 'town_square', name: 'Town Square', purpose: 'Coordination and dispatch: what Hermes is doing right now.', view: 'overview' },
   library: { id: 'library', name: 'Library', purpose: 'Discovery scans, curiosity questions and investigation research.', view: 'discovery' },
@@ -46,7 +32,7 @@ export const TOWN_LOCATIONS: Readonly<Record<LocationId, TownLocation>> = Object
 
 export interface ResidentBlueprint {
   role: Role;
-  /** Display name only. Names identify an *area of the same system*, never a separate agent. */
+
   name: string;
   title: string;
   location: LocationId;
@@ -70,7 +56,7 @@ export interface Resident {
   role: Role;
   name: string;
   state: Activity;
-  /** Short factual phrase, e.g. "Implementing hermes-life". Never a claim about unseen work. */
+
   label: string;
   location: LocationId;
   project: string | null;
@@ -84,16 +70,16 @@ export interface Resident {
 
 export interface TownState {
   connection: Connection;
-  /** True while a chat task is executing: the only time tool events may animate the coordinator. */
+
   taskRunning: boolean;
   residents: Record<Role, Resident>;
   counts: { working: number; waiting: number; finished: number; failed: number };
-  /** Event types the table does not know about: shown, never guessed at. */
+
   unknownEvents: string[];
   observedAt: number | null;
   serverAt: string | null;
   lastSequence: number | null;
-  /** Record-derived rows kept alongside the live overlay so an expiring claim has a fallback. */
+
   baseline?: Record<Role, Resident>;
 }
 
@@ -105,7 +91,7 @@ export interface BackendEvent {
   payload?: Record<string, unknown>;
 }
 
-/** Raw read-only rows. Loose typing on purpose: the backend shapes are broader than the town needs. */
+
 export interface Row { [key: string]: any }
 
 export interface Signals {
@@ -115,29 +101,20 @@ export interface Signals {
   plans?: Row[] | null;
   runs?: Row[] | null;
   memoryReviews?: Row[] | null;
-  /** review-state of the most recent run (authoritative adjudication status). */
+
   latestReview?: Row | null;
-  /** verification row of the most recent run, when one exists. */
+
   latestVerification?: Row | null;
 }
 
-/** How long an event-derived "working" claim may stand without a newer authoritative signal. */
+
 export const WORKING_TTL_MS = 180_000;
-/** Terminal outcomes are acknowledged briefly, then the record-derived state returns. */
+
 export const TERMINAL_FLASH_MS = 9_000;
-/**
- * A reconnect re-streams the event log from the last cursor. Events older than the snapshot the
- * town just read are history, not activity: they may advance the cursor but must never animate.
- */
+
 export const REPLAY_GRACE_MS = 5_000;
 export const UNKNOWN_LIMIT = 4;
 
-// --------------------------------------------------------------------------- event table
-
-/**
- * Event-name → area of the system. Written from the real emitted vocabulary
- * (grep 'emit(' over hermes_life/*.py), not from a generic guess.
- */
 const EVENT_RULES: ReadonlyArray<[RegExp, Role]> = [
   [/^task\./, 'coordinator'],
   [/^(autonomy|decision|maintenance)\./, 'coordinator'],
@@ -153,23 +130,8 @@ const EVENT_RULES: ReadonlyArray<[RegExp, Role]> = [
   [/^(memory|reflection|personality)\./, 'archivist'],
 ];
 
-/**
- * Agent-runtime stream events. They describe the tool/text output of a running task and are
- * consumed by the existing status strip (main.ts eventStatus). They belong to no workflow stage,
- * so they are deliberately excluded rather than reported as "unmapped".
- *
- * `session_usage` is the CLI's per-turn usage/telemetry record (tokens, context anchor,
- * cost). It is consumed live by the chat composer's metrics toolbar, so it is handled by
- * design too — leaving it out made the status strip report a permanently "unmapped event".
- */
 const RUNTIME_EVENTS = /^hermes\.(text|system|tool_use|tool_result|result|session_usage)$/;
 
-/**
- * Which building the coordinator is working in, from the tool that is running right now. Only the
- * tool NAME is read (never the payload contents), and an unrecognised tool keeps him where he is
- * rather than inventing a destination. This is what makes the town move while a task executes:
- * a real tool call is a real activity, so it is shown at the building that activity belongs to.
- */
 const TOOL_LOCATIONS: ReadonlyArray<[RegExp, LocationId]> = [
   [/read_file|read|grep|glob|search|docs|doc|web|browse|fetch|arxiv|source|study|cat$|ls$|find/i, 'library'],
   [/write_file|edit|patch|apply|git|compile|build|make|npm|cargo|revision|write/i, 'workshop'],
@@ -195,7 +157,7 @@ const QUEUED_SUFFIX = /(queued|requested|created|proposed|selected|enabled|reope
 const FAILED_SUFFIX = /(failed|error|blocked|interrupted|recovery_required|rolled_back|stopped)$/;
 const COMPLETED_SUFFIX = /(completed|summary|recorded|decided|applied|compiled|ready|passed|corrected|pruned|deleted|resumed|hydrated)$/;
 
-/** Suffix → activity. Unknown suffixes are 'unknown': the town does not invent activity. */
+
 export function stateForEventType(type: string): Activity {
   const tail = type.split('.').pop() || '';
   if (WORKING_SUFFIX.test(tail)) return 'working';
@@ -205,11 +167,11 @@ export function stateForEventType(type: string): Activity {
   return 'unknown';
 }
 
-/** Which area acts on this event. `autonomousTask` is true when the event's task belongs to a goal. */
+
 export function roleForEvent(type: string, payload: Record<string, unknown> = {}, autonomousTask = false): Role | null {
   if (type.startsWith('task.')) {
-    // A read-only task is an investigation (the Researcher's work); an interactive task is the
-    // user's chat task (the Coordinator's work). Both are emitted as task.*.
+
+
     const scope = typeof payload.scope === 'string' ? payload.scope : '';
     if (scope === 'read_only' || (scope === '' && autonomousTask)) return 'researcher';
     return 'coordinator';
@@ -237,7 +199,7 @@ const EVENT_LABELS: Readonly<Record<string, string>> = Object.freeze({
   'verification.failed': 'Verification failed', 'verification.criteria_compiled': 'Criteria compiled',
   'verification.auto_revision_queued': 'Automatic revision queued',
   'memory.extraction_summary': 'Memory extracted', 'memory.extraction_failed': 'Memory extraction failed',
-  // MEM-AUD-12: vault events describe real external activity only.
+
   'memory.vault_changed': 'Vault note changed',
   'memory.projection_written': 'Memory note written',
   'memory.projection_status': 'Memory note updated',
@@ -264,8 +226,6 @@ function truncate(value: unknown, limit = 46): string {
   const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
   return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
 }
-
-// --------------------------------------------------------------------------- construction
 
 function resident(role: Role, state: Activity, label: string, now: number,
                  extra: Partial<Resident> = {}): Resident {
@@ -294,10 +254,6 @@ function byNewest(rows: Row[]): Row[] {
 
 const IN_FLIGHT = ['queued', 'running', 'pending', 'retry', 'preparing', 'testing_baseline', 'implementing', 'evaluating', 'drafting'];
 
-/**
- * Baseline from persisted records only. Every in-flight state here is backed by a row that says
- * so; everything else is idle. Completed history produces no motion.
- */
 export function deriveFromRecords(signals: Signals, now = Date.now()): Record<Role, Resident> {
   const tasks = signals.tasks || [];
   const goals = signals.goals || [];
@@ -306,7 +262,7 @@ export function deriveFromRecords(signals: Signals, now = Date.now()): Record<Ro
   const reviews = signals.memoryReviews || [];
   const out = {} as Record<Role, Resident>;
 
-  // Coordinator — the user's own task, i.e. anything that is not an investigation goal's task.
+
   const agent = signals.agent || {};
   const currentId = typeof agent.current_task === 'string' ? agent.current_task : null;
   const current = currentId ? tasks.find(t => t.id === currentId) || null : null;
@@ -324,7 +280,7 @@ export function deriveFromRecords(signals: Signals, now = Date.now()): Record<Ro
       { taskId: current && owns(current) ? current.id : null });
   }
 
-  // Researcher — autonomous goals and their investigations.
+
   const open = goals.filter(g => IN_FLIGHT.includes(String(g.state)));
   const running = open.find(g => g.state === 'running');
   if (running) {
@@ -338,7 +294,7 @@ export function deriveFromRecords(signals: Signals, now = Date.now()): Record<Ro
     out.researcher = resident('researcher', 'idle', 'No open investigation', now);
   }
 
-  // Planner — a drafted plan is a human gate, not activity.
+
   const proposed = plans.filter(p => p.state === 'proposed');
   const drafting = plans.find(p => IN_FLIGHT.includes(String(p.state)) && p.state !== 'proposed');
   if (drafting) {
@@ -351,7 +307,7 @@ export function deriveFromRecords(signals: Signals, now = Date.now()): Record<Ro
     out.planner = resident('planner', 'idle', 'No plan in progress', now);
   }
 
-  // Builder / Tester / Reviewer all read the same most-recent implementation run.
+
   const run = runs[0] || null;
   if (!run) {
     out.builder = resident('builder', 'idle', 'No candidate build', now);
@@ -413,7 +369,7 @@ export function deriveFromRecords(signals: Signals, now = Date.now()): Record<Ro
     }
   }
 
-  // Archivist — pending memory reviews are a gate; extraction itself is only observable by event.
+
   const pending = reviews.filter(r => ['pending', 'open', 'proposed'].includes(String(r.state || r.status || '')));
   out.archivist = pending.length
     ? resident('archivist', 'waiting_approval', pending.length + ' memory review(s) pending', now)
@@ -422,7 +378,7 @@ export function deriveFromRecords(signals: Signals, now = Date.now()): Record<Ro
   return out;
 }
 
-/** A chat task is executing: the coordinator is the resident on duty for it. */
+
 export function chatTaskRunning(signals: Signals): boolean {
   const agent = signals.agent || {};
   if (agent.state !== 'executing') return false;
@@ -448,7 +404,7 @@ export function countsFor(signals: Signals, residents: Record<Role, Resident>,
 
 export interface SignalsAndMeta { signals: Signals; serverAt?: string | null }
 
-/** Full baseline from the server. `previous` keeps the connection banner and unknown-event list. */
+
 export function projectServerState(signals: Signals, now = Date.now(), previous?: TownState | null,
                                    connection: Connection = previous?.connection || 'live'): TownState {
   const residents = deriveFromRecords(signals, now);
@@ -464,16 +420,10 @@ export function projectServerState(signals: Signals, now = Date.now(), previous?
   };
 }
 
-// --------------------------------------------------------------------------- event overlay
-
 function flashUntil(state: Activity): number {
   return state === 'working' ? WORKING_TTL_MS : TERMINAL_FLASH_MS;
 }
 
-/**
- * Apply one authoritative event. Out-of-order and duplicate events are ignored; terminal
- * acknowledgements expire on their own so the record-derived baseline comes back.
- */
 export function applyEvent(state: TownState, event: BackendEvent, autonomousTask = false,
                            now = Date.now()): TownState {
   if (typeof event?.sequence !== 'number' || !event.type) return state;
@@ -484,14 +434,12 @@ export function applyEvent(state: TownState, event: BackendEvent, autonomousTask
   const activity = stateForEventType(event.type);
   const next: TownState = { ...state, residents: { ...state.residents }, lastSequence: event.sequence };
 
-  // History, not activity: the event log replays on every reconnect, and a stale
-  // `task.started` must not put the coordinator to work hours later.
   const at = event.timestamp ? Date.parse(event.timestamp) : Number.NaN;
   if (state.observedAt && Number.isFinite(at) && at < state.observedAt - REPLAY_GRACE_MS) return next;
 
   if (RUNTIME_EVENTS.test(event.type)) {
-    // Tool output only means something while a task is genuinely executing; the record baseline
-    // already covers an executing chat task, and tool events move him to the building he is in.
+
+
     if (!next.taskRunning) return next;
     if (event.type === 'hermes.tool_use' || event.type === 'hermes.tool_result') {
       const name = toolName(payload);
@@ -499,9 +447,7 @@ export function applyEvent(state: TownState, event: BackendEvent, autonomousTask
       next.residents.coordinator = {
         ...state.residents.coordinator,
         state: 'working',
-        // Don't set a generic label here — the bubble system (UI-VIS-007) owns activity
-        // narration with meaningful, event-derived descriptions. The resident label stays
-        // as a minimal operational indicator (e.g., "Working").
+
         label: 'Working',
         location,
         eventType: event.type, sequence: event.sequence, observedAt: now, source: 'event',
@@ -512,7 +458,7 @@ export function applyEvent(state: TownState, event: BackendEvent, autonomousTask
     }
     return next;
   }
-  // Task lifecycle decides whether tool traffic is allowed to animate the coordinator.
+
   if (event.type === 'task.queued' || event.type === 'task.started') next.taskRunning = true;
   if (event.type === 'task.completed' || event.type === 'task.failed' || event.type === 'task.cancelled') {
     next.taskRunning = false;
@@ -537,7 +483,7 @@ export function applyEvent(state: TownState, event: BackendEvent, autonomousTask
   return next;
 }
 
-/** The overlay decays: a working claim expires, then the server baseline shows through again. */
+
 export function expireOverlays(state: TownState, now = Date.now()): TownState {
   let changed = false;
   const residents = { ...state.residents };
@@ -564,15 +510,15 @@ function recount(residents: Record<Role, Resident>): Pick<TownState['counts'], '
 export function withBaseline(state: TownState, signals: Signals, now = Date.now()): TownState {
   const baseline = deriveFromRecords(signals, now);
   const residents = { ...baseline } as Record<Role, Resident>;
-  // Records decide the baseline, but a refresh must not wipe live detail they do not carry: while
-  // a chat task runs, only the event stream knows which building the current tool belongs to.
+
+
   for (const role of ROLES) {
     const live = state.residents[role];
     if (!live || live.source !== 'event') continue;
-    if (now - live.observedAt >= flashUntil(live.state)) continue;              // overlay expired
+    if (now - live.observedAt >= flashUntil(live.state)) continue;              
     const records = baseline[role];
-    // Only an actively working role keeps its live detail: once the records go quiet, the record
-    // state (home station, idle) is the truth and the overlay is dropped.
+
+
     if (records.state !== 'working') continue;
     residents[role] = {
       ...records,
@@ -587,21 +533,19 @@ export function withBaseline(state: TownState, signals: Signals, now = Date.now(
   };
 }
 
-/** True when this event type is handled by design and must not be reported as unmapped. */
+
 export function isRuntimeEvent(type: string): boolean { return RUNTIME_EVENTS.test(type); }
 
 export function setConnection(state: TownState, connection: Connection): TownState {
   return state.connection === connection ? state : { ...state, connection };
 }
 
-// --------------------------------------------------------------------------- presentation text
-
 export const ACTIVITY_WORDS: Readonly<Record<Activity, string>> = Object.freeze({
   idle: 'idle', queued: 'queued', working: 'working', waiting_approval: 'waiting for you',
   completed: 'finished', failed: 'failed', blocked: 'blocked', unknown: 'unknown',
 });
 
-/** One bounded sentence for the status strip: what Hermes is doing, and what waits on a human. */
+
 export function summarize(state: TownState): string {
   const busy = ROLES.map(r => state.residents[r]).filter(r => r.state === 'working' || r.state === 'queued');
   const waiting = ROLES.map(r => state.residents[r]).filter(r => r.state === 'waiting_approval');
@@ -621,7 +565,7 @@ export function busyResident(state: TownState): Resident | null {
   return null;
 }
 
-/** Where a resident walks to: its own building, plus the square when it has nothing to do. */
+
 export function idleLocation(role: Role): LocationId {
   return role === 'coordinator' ? 'town_square' : ROSTER[role].location;
 }

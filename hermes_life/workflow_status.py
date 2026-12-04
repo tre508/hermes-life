@@ -17,16 +17,6 @@ from .store import now
 
 STAGES = ('active', 'in_progress', 'planning', 'build', 'history')
 
-#: §11 standalone outcome classes. A task that has no run (not an implementation), no
-#: goal/plan chain (not an investigation) and no recorded provenance still has to be
-#: classified so the Results library can show more than one bucket. These are derived
-#: from real markers in the stored prompt/result, never a guess:
-#:   - 'research': a directed-study outcome (STUDY WORKFLOW header / study subsystem ref).
-#:   - 'artifact': the outcome PRODUCED a concrete file/export/commit (a production verb
-#:                 next to a file, or a line-count change). Read-only, verification and
-#:                 inspection outcomes are explicitly excluded so a report that merely
-#:                 quotes a path is never called an artifact.
-#:   - 'report': the conservative fallback (analysis, status, test report, answer).
 _STUDY_MARK = re.compile(
     r'study workflow|study_sources|study_units|directed study', re.IGNORECASE)
 _VERIFY_ONLY = re.compile(
@@ -44,7 +34,6 @@ _PRODUCED = re.compile(
 _LINECOUNT = re.compile(
     r'\b(?:went\s+)?from\s+\d+\s*(?:lines?)?\s+to\s+\d+\s*(?:lines?)?\b',
     re.IGNORECASE)
-
 
 def classify_standalone(task):
     """§11 outcome class for a standalone task (no run, no goal/plan chain).
@@ -66,12 +55,9 @@ def classify_standalone(task):
         return 'artifact'
     return 'report'
 
-#: Canonical selection inside a duplicate group: the furthest-along record wins, and an
-#: explicit human decision outranks work that has not been decided on yet.
 PROGRESS_RANK = {'active': 1, 'in_progress': 2, 'planning': 3, 'build': 4,
                  'decided': 5, 'integrated': 6}
 
-#: Run state -> (stage, status label, what the user should do next).
 RUN_STATES = {
     'preparing': ('build', 'Building', 'await'),
     'testing_baseline': ('build', 'Testing baseline', 'await'),
@@ -85,11 +71,6 @@ RUN_STATES = {
 }
 
 REVIEW_DECISIONS = {
-    # HA-012: an accepted candidate is NOT an applied host change (ex-build-spec
-    # §4.4 — doc removed; surviving contract HL-BUILD-005, engineering-contracts.md
-    # §10.6).
-    # 'Completed'/'integrated' are reserved for runs that actually reached the
-    # host — state='applied' (see the review branch of _derive).
     'accepted': ('history', 'Accepted — not yet applied to host', 'open_apply'),
     'rejected': ('history', 'Rejected', 'none'),
     'revision_requested': ('build', 'Revision in progress', 'await'),
@@ -97,15 +78,12 @@ REVIEW_DECISIONS = {
 
 DISMISSED_DISCOVERY_STATES = ('dismissed', 'deferred', 'superseded')
 
-
 class WorkflowStatus:
     """Derive display state from the chain. Read-only by construction."""
 
     def __init__(self, runtime):
         self.runtime = runtime
         self.store = runtime.store
-
-    # ------------------------------------------------------------------ reading
 
     def _rows(self):
         """Every record the chain needs, in one pass. No writes, no locks held long."""
@@ -161,8 +139,6 @@ class WorkflowStatus:
             'verifications': {r['run_id']: r for r in data['verifications']},
         }
 
-    # ------------------------------------------------------------------ deriving
-
     @staticmethod
     def _derive(discovery, index):
         """The chain-derived status of one discovery, before duplicate grouping."""
@@ -209,13 +185,11 @@ class WorkflowStatus:
             chain['verification'] = {'disposition': verification.get('disposition'),
                                     'blocker': verification.get('blocker'),
                                     'attempt': verification.get('attempt')}
-        # Terminal human decisions first: they outrank any in-flight state.
         if review:
             stage, status, action = REVIEW_DECISIONS.get(
                 review['decision'], ('history', str(review['decision']).capitalize(), 'none'))
             if (review['decision'] == 'accepted' and run is not None
                     and (run.get('state') == 'applied' or run.get('applied_at'))):
-                # HA-012: completed only once the host actually has the changes.
                 stage, status, action = ('history', 'Completed', 'none')
             return {**chain, 'stage': stage, 'status': status,
                     'reason': 'review decision recorded: ' + str(review['decision']),
@@ -241,7 +215,6 @@ class WorkflowStatus:
             return {**chain, 'stage': 'planning', 'status': 'Plan ready',
                     'reason': 'a plan exists and awaits approval',
                     'next_action': 'approve_plan', 'verification': None}
-        # No plan. Either the investigation is still running, or it finished without one.
         if goal:
             goal_state = (goal.get('state') or '').lower()
             if goal_state in ('pending', 'queued'):
@@ -319,9 +292,6 @@ class WorkflowStatus:
         discoveries = {}
         for discovery in data['discoveries']:
             annotation = self._derive(discovery, index)
-            # Group by the canonical identity (project + path + normalised note), not by the
-            # stored column: 19 legacy rows carry a line-numbered fingerprint that bypasses
-            # both the dedup contract and the insert-time uniqueness check.
             annotation['fingerprint'] = Discovery.fingerprint(
                 discovery.get('project') or '', discovery.get('path') or '', discovery.get('note') or '')
             annotation['stored_fingerprint'] = discovery.get('fingerprint')
@@ -373,7 +343,6 @@ class WorkflowStatus:
                 'curiosity': curiosity, 'goals': goals, 'plans': plans, 'runs': runs,
                 'chains': chains, 'tasks': task_annotations}
 
-    # ------------------------------------------------------------------ chains (redesign §13)
     CHAIN_KEYS = ('discovery_id', 'curiosity_id', 'formulation_id', 'goal_id',
                   'task_id', 'plan_id', 'run_id')
 
@@ -420,15 +389,13 @@ class WorkflowStatus:
                 if rid:
                     chains.setdefault(str(rid), chain)
 
-        # 1. Discovery-derived chains are complete: _derive already resolved the links.
         for annotation in discoveries.values():
             if annotation.get('duplicate_of'):
-                continue  # superseded members share the canonical chain
+                continue
             chain = self._empty_chain(**{k: annotation.get(k) for k in self.CHAIN_KEYS},
                                       verification=annotation.get('verification'))
             register(self._finish_chain(chain, index, data))
 
-        # 2. Orphan goals (user/chat-created): goal -> formulation -> plan -> run.
         covered_goals = {c['goal_id'] for c in chains.values() if c.get('goal_id')}
         for goal in data['goals']:
             gid = goal['id']
@@ -447,7 +414,6 @@ class WorkflowStatus:
                         chain['verification'] = self._verification_of(index, run['id'])
             register(self._finish_chain(chain, index, data))
 
-        # 3. Orphan plans: plan -> formulation -> goal -> task.
         for plan in data['plans']:
             pid = plan['id']
             if pid in chains:
@@ -467,7 +433,6 @@ class WorkflowStatus:
                 chain['verification'] = self._verification_of(index, run['id'])
             register(self._finish_chain(chain, index, data))
 
-        # 4. Orphan runs: run -> plan -> formulation -> goal -> task.
         for run in data['runs']:
             rid = run['id']
             if rid in chains:
@@ -487,9 +452,6 @@ class WorkflowStatus:
                         chain['task_id'] = goal.get('task_id')
             register(self._finish_chain(chain, index, data))
 
-        # 5. Per-task annotation (§11): class from the chain, 'report' when the
-        # task stands alone. Standalone tasks get a task-only chain registered
-        # so any task surface can ask for its (possibly empty) lifecycle.
         task_annotations = {}
         for task in data['tasks']:
             tid = task['id']
@@ -565,8 +527,6 @@ class WorkflowStatus:
                 'verification': {'disposition': verification.get('disposition'),
                                  'blocker': verification.get('blocker')} if verification else None,
                 'duplicate_of': None, 'group_size': 1}
-
-    # ------------------------------------------------------------------ consuming
 
     def annotate(self, kind, rows, snapshot=None):
         """Attach the resolver's verdict to a list of API rows, verbatim otherwise."""

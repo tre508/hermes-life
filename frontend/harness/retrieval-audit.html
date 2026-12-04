@@ -1,20 +1,6 @@
 <!doctype html>
-<!--
-  Retrieval audit harness — MEM-AT-20.
+<!-- Retrieval-audit harness (MEM-AT-20): renders populated, empty, error and disputed memory-audit states via ?mode= with POSTs logged to a wire log. -->
 
-  Mounts the REAL knowledge-workspace.ts against a stubbed fetch so the
-  new "Retrieval audit" panel can be inspected WITHOUT the gate and
-  WITHOUT live data:
-
-      http://127.0.0.1:5173/harness/retrieval-audit.html?mode=populated
-      http://127.0.0.1:5173/harness/retrieval-audit.html?mode=empty
-      http://127.0.0.1:5173/harness/retrieval-audit.html?mode=error
-      http://127.0.0.1:5173/harness/retrieval-audit.html?mode=disputed
-
-  The stub feeds /api/memory/retrieval-audit, /api/memory/suppressions and
-  /api/memory/records/search. Buttons that POST land in the wire log
-  instead of mutating anything.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -109,9 +95,9 @@
     { id: 'mem-4444', kind: 'workflow', title: 'Use ripgrep for repo search', preview: 'Always use ripgrep instead of grep for repository searches.' }
   ];
 
-  // The Correct control asks for the replacement text and the rationale.
-  // Headless has no prompt dialog, so the harness answers it — the POST that
-  // follows is the real code path.
+
+
+
   window.prompt = (message, fallback) => {
     log.textContent += `PROMPT ${message}\n`;
     return fallback === undefined ? 'corrected text from the harness' : fallback;
@@ -143,9 +129,9 @@
 </script>
 <script type="module">
   await import('/src/knowledge-workspace.ts');
-  // The module loads its panels on navigation into Knowledge. The harness has
-  // no navigation, so the REAL refresh button is clicked instead — same code
-  // path, no test-only shortcut.
+
+
+
   setTimeout(() => {
     document.getElementById('retrieval-audit-refresh')?.click();
     document.getElementById('memory-controls-refresh')?.click();

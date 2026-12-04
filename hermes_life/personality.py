@@ -46,21 +46,12 @@ def _load_persona():
         'soul.md not found next to the hermes_life package; the persona is '
         'defined there (single source of truth) and cannot be synthesised')
 
-
 PERSONA = _load_persona()
 
-#: HL-PERS-001 §2 layer 2 / §3 Experience: an "experience" is a terminal, user-facing task outcome.
-#: 'stopped' is not a task state in this system (it is an internal verification reason), so it is absent.
 TERMINAL_TASK_STATES = ('completed', 'failed', 'cancelled')
 
-#: Upper bound for one identity revision. The canonical persona (soul.md) is the
-#: single source of truth and is ~15k chars, so the old 8000 cap blocked
-#: activating it outright. The bound still exists so a runaway document cannot
-#: be injected into every prompt.
 MAX_IDENTITY_CHARS = 24000
 
-#: MEM-AUD-01: one versioned identity store. A single active revision is
-#: enforced by a partial unique index; history is retained for audit/revert.
 IDENTITY_SCHEMA = """
 CREATE TABLE IF NOT EXISTS hl_identity_revisions (
     id TEXT PRIMARY KEY,
@@ -76,15 +67,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_identity_single_active
     ON hl_identity_revisions(status) WHERE status='active';
 """
 
-
 class Personality:
     def __init__(self, store, episodic_memory=None, relational_memory=None, retrieval=None):
         self.store = store
         with store.lock:
             store.connection.executescript(IDENTITY_SCHEMA)
-            # Seed revision 1 from the built-in persona exactly once: existing
-            # deployments keep their behaviour bit-for-bit, and the seeded row
-            # gives the approval/revert flow an auditable baseline.
             empty = store.connection.execute(
                 'SELECT COUNT(*) FROM hl_identity_revisions').fetchone()[0] == 0
             if empty:
@@ -97,14 +84,11 @@ class Personality:
             store.connection.commit()
         self.reflection = Reflection(store)
         self.technical_memory = TechnicalMemory(store)
-        self.recall = Recall(store)  # User preferences, corrections, decisions, workflows
-        self.episodic_memory = episodic_memory  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
-        self.relational_memory = relational_memory  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
-        self.retrieval = retrieval  # memory-and-identity.md §5.3 (retrieval)
-        # MEM-AUD-07: request-level retrieval audit (schema v50).
+        self.recall = Recall(store)
+        self.episodic_memory = episodic_memory
+        self.relational_memory = relational_memory
+        self.retrieval = retrieval
         self.retrieval_audit = RetrievalAudit(store)
-
-    # ------------------------------------------------------------- identity (MEM-AUD-01)
 
     def active_identity(self):
         """The one active approved identity revision (or None before seeding)."""
@@ -123,9 +107,6 @@ class Personality:
     def create_identity_revision(self, content, note=None, actor='user'):
         """Stage a DRAFT identity revision. Nothing active changes until approve_identity."""
         content = (content or '').strip()
-        # 24000 (not 8000): the canonical persona is soul.md, currently ~15k chars
-        # including its non-negotiables/flavor/boundaries sections. The old 8000
-        # cap made the single source of truth impossible to activate at all.
         if not (20 <= len(content) <= MAX_IDENTITY_CHARS):
             raise ValueError(
                 f'Identity content must be between 20 and {MAX_IDENTITY_CHARS} characters')
@@ -257,10 +238,8 @@ class Personality:
         """Retrieve relevant learned memories for a task prompt."""
         return self.recall.retrieve(prompt, conversation_id, limit)
 
-
 PROFILE_LIMITS = {'preference': 5, 'correction': 5, 'decision': 3, 'workflow': 3}
 PROFILE_LABELS = {'preference': 'Preference', 'correction': 'Correction', 'decision': 'Decision', 'workflow': 'Workflow'}
-
 
 def injected_profile_memories(learned_profile):
     """The learned memories a prompt actually receives, in the order they are printed.
@@ -273,7 +252,6 @@ def injected_profile_memories(learned_profile):
         selected += [m for m in learned_profile if m.get('kind') == kind][:cap]
     return selected
 
-
 def task_context(profile, learned_profile=None, task_knowledge=None):
     """Build the personality preamble including core identity and learned behavioral profile."""
     lines = ['[Hermes Life persona: fixed identity]', profile['persona'], '[/Hermes Life persona]']
@@ -281,7 +259,6 @@ def task_context(profile, learned_profile=None, task_knowledge=None):
     if learned_profile:
         injected = injected_profile_memories(learned_profile)
         if injected:
-            # Provenance is labelled so the model can weigh an explicit statement above an inference.
             def line(label, memory):
                 origin = memory.get('origin') if isinstance(memory, dict) else None
                 return f'- {label}{" (user-stated)" if origin == "explicit" else " (inferred)"}: {memory["content"]}'
@@ -296,7 +273,6 @@ def task_context(profile, learned_profile=None, task_knowledge=None):
         lines.append(task_knowledge)
     
     return '\n'.join(lines) + '\n\n'
-
 
 def compose_prompt(*, library, profile, learned_profile, task_knowledge,
                    episodic_context=None, relational_context=None,
@@ -332,13 +308,9 @@ def compose_prompt(*, library, profile, learned_profile, task_knowledge,
     ]
     if budget is None:
         return ''.join(text for _name, text, _priority in sections)
-    # MEM-AUD-11: one budget covers the WHOLE assembled prompt. The identity
-    # and the user's own prompt have the highest priority and survive; the
-    # least valuable context is trimmed first.
     assembled, report = budget.fit(sections)
     compose_prompt.last_report = report
     return assembled
-
 
 class PersonalityAdapter:
     """Injects the effective personality context — for user-facing work only.
@@ -358,18 +330,12 @@ class PersonalityAdapter:
         return self.delegate.available()
     @property
     def transport(self):
-        # Discovery/investigation/formulation/implementation assert the SSH work-machine
-        # transport by inspecting the outermost adapter, so the value has to
-        # survive this wrapper chain.
         return getattr(self.delegate,'transport',None)
     def _ssh_base(self):
         return self.delegate._ssh_base()
     def run(self, prompt, event_callback, task_id=None, **chat_model):
         if self.audience!='chat' or self.personality is None:
             return self.delegate.run(prompt,event_callback,task_id,**chat_model) if chat_model else self.delegate.run(prompt,event_callback,task_id)
-        # MEM-AT-04: `limitations` is reported metadata for the audit, NOT a
-        # delegate argument — the adapter's run() signature does not accept
-        # it, so it is taken out of the kwargs before the delegate is called.
         limitations = list((chat_model or {}).pop('limitations', []) or [])
         reflection=self.personality.reflection
         memory=self.personality.technical_memory
@@ -377,17 +343,9 @@ class PersonalityAdapter:
         tool_evidence=[]
         relevant=memory.recall(prompt)
         
-        # Get learned behavioral profile for this task
         learned = self.personality.learned_profile()
         
-        # Get relevant memories from conversation recall, keeping the ids so the run can record what it
-        # was actually told (HL-PERS-001 §7 #5) instead of leaving "it adapted" unverifiable.
-        # MEM-AUD-04: retrieval is scoped — the task's project decides which
-        # project memories may enter this prompt, and user-global memories
-        # remain visible everywhere.
         project_scope = scope.project_for_task(self.personality.store, task_id)
-        # MEM-AUD-11: the recalled history is capped by a token slice, and the
-        # whole prompt is capped by the global budget below.
         history_budget = ContextBudget(
             total_tokens=max(200, int(ContextBudget().available_tokens * 0.25)),
             response_reserve=0, conversation_reserve=0)
@@ -395,12 +353,9 @@ class PersonalityAdapter:
             prompt, project_scope=project_scope,
             max_tokens=history_budget.available_tokens)
         relevant_memories = self.personality.recall.format_relevant_context(entries)
-        # Every memory that reaches the prompt: the retrieved history AND the learned-profile block.
         applied_memory_ids = sorted({entry['memory_id'] for entry in entries if entry['memory_id']}
                                     | {row['id'] for row in injected_profile_memories(learned)})
         
-        # Retrieve contextual memory via the enhanced pipeline (memory-and-identity.md §5.3 (retrieval))
-        # or fall back to the legacy separate-layer calls.
         memory_context = ''
         episodic_context = ''
         relational_context = ''
@@ -416,9 +371,8 @@ class PersonalityAdapter:
                 retrieval_entries = list(ctx.entries or [])
                 retrieval_layers = list((ctx.metadata or {}).get('layers_contributed') or [])
             except Exception:
-                pass  # Pipeline failure falls through to legacy path
+                pass
 
-        # Legacy fallback: separate episodic + relational retrieval
         if not memory_context:
             episodic_context = ''
             relational_context = ''
@@ -433,9 +387,6 @@ class PersonalityAdapter:
                 relational_context = self.personality.relational_memory.format_context(rel_entries)
                 applied_memory_ids.extend(r[1]['id'] for r in rel_entries)
             memory_context = (episodic_context or '') + (relational_context or '')
-            # MEM-AT-07: the legacy path owes the model the same truthful
-            # statement the pipeline gives it — "no adequate history" rather
-            # than a blank the model may fill with an invented exchange.
             if not memory_context and asks_about_history(prompt):
                 memory_context = ('[Memory context — no adequate history was found for this '
                                   'request. Do not invent a prior exchange, decision or '
@@ -449,12 +400,8 @@ class PersonalityAdapter:
                 tool_evidence.append(evidence)
             event_callback(kind,payload)
         
-        # Build the augmented prompt through the single documented assembly order. The library is one
-        # source *inside* that order, not a wrapper around it (HL-PERS-001 §5A/§5C/#11).
         request_started = time.perf_counter()
         profile = self.personality.get()
-        # MEM-AUD-11: one token budget for the whole prompt, with room
-        # reserved for the response and the current conversation.
         budget = ContextBudget()
         augmented = compose_prompt(
             library=self.library.context(prompt) if self.library is not None else '',
@@ -462,7 +409,6 @@ class PersonalityAdapter:
             memory_context=memory_context,
             lessons=memory.context(relevant), reflections=reflection.context(prompt), prompt=prompt,
             budget=budget)
-        # Recorded before the delegate runs: this is the input the task received.
         revision = profile.get('identity_revision')
         context_tokens = getattr(compose_prompt, 'last_report', {}).get('used_tokens')
         self.personality.record_applied_context(task_id,
@@ -470,17 +416,9 @@ class PersonalityAdapter:
             applied_memory_ids, [row['id'] for row in relevant],
             identity_revision=revision['id'] if revision else None,
             context_tokens=context_tokens)
-        # MEM-AUD-07: request-level retrieval audit — request id, identity
-        # revision, the memory ids AND revisions that were selected, status,
-        # timing and budget usage. Without this, "what was the model told?" is
-        # only answerable by reading the prompt builder.
         audit = getattr(self.personality, 'retrieval_audit', None)
         if audit is not None:
             try:
-                # MEM-AT-04: the provider/model that ran is recorded WITH the
-                # identity revision and the selected memories, so "the same
-                # approved identity and eligible context were used across a
-                # provider change" is checkable instead of assumed.
                 provider = chat_model.get('provider') if chat_model else None
                 model = chat_model.get('model') if chat_model else None
                 audit.record(
@@ -498,7 +436,7 @@ class PersonalityAdapter:
                     model=model,
                     limitations=limitations)
             except Exception:
-                pass  # auditing must never break a response
+                pass
         
         try:
             result=self.delegate.run(augmented,collect,task_id,**chat_model) if chat_model else self.delegate.run(augmented,collect,task_id)

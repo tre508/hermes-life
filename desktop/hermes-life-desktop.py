@@ -23,14 +23,13 @@ import urllib.request
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START_SH = os.path.join(APP_DIR, "start.sh")
 FRONTEND_DIR = os.path.join(APP_DIR, "frontend")
-API_URL = "http://127.0.0.1:8766"      # backend (attach detection + health)
-FRONTEND_URL = "http://127.0.0.1:5173"  # the UI (proxies /api to the backend)
+API_URL = "http://127.0.0.1:8766"
+FRONTEND_URL = "http://127.0.0.1:5173"
 BASE_URL = FRONTEND_URL
 LOG_FILE = os.path.expanduser("~/.local/state/hermes-life-desktop.log")
 LOCK_FILE = os.path.expanduser("~/.local/state/hermes-life-desktop.lock")
 
 log_fh = None
-
 
 def log(msg: str) -> None:
     global log_fh
@@ -39,14 +38,12 @@ def log(msg: str) -> None:
         log_fh = open(LOG_FILE, "a", buffering=1)
     log_fh.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
 
-
 def backend_alive(timeout: float = 2.0) -> bool:
     try:
         with urllib.request.urlopen(f"{API_URL}/api/entrance/status", timeout=timeout) as r:
             return r.status == 200
     except Exception:
         return False
-
 
 def frontend_alive(timeout: float = 2.0) -> bool:
     """The UI server answers 200 on / (vite dev or preview)."""
@@ -55,7 +52,6 @@ def frontend_alive(timeout: float = 2.0) -> bool:
             return r.status == 200
     except Exception:
         return False
-
 
 def start_frontend() -> subprocess.Popen:
     """Own-mode UI server: vite preview serves the built dist/ and proxies /api.
@@ -71,7 +67,6 @@ def start_frontend() -> subprocess.Popen:
         start_new_session=True,
     )
 
-
 def acquire_single_instance() -> bool:
     """ flock-based lock; stale locks die with their holder. """
     import fcntl
@@ -84,11 +79,9 @@ def acquire_single_instance() -> bool:
     except OSError:
         return False
 
-
 _lock_fd = None
 backend_proc: subprocess.Popen | None = None
 frontend_proc: subprocess.Popen | None = None
-
 
 def stop_frontend() -> None:
     global frontend_proc
@@ -108,7 +101,6 @@ def stop_frontend() -> None:
             pass
     frontend_proc = None
 
-
 def start_backend() -> bool:
     """Spawn start.sh (same env-loading path as the systemd unit) and wait for health."""
     global backend_proc
@@ -124,9 +116,9 @@ def start_backend() -> bool:
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        start_new_session=True,  # detach from our process group; we SIGTERM the group on exit
+        start_new_session=True,
     )
-    for _ in range(120):  # up to 60s: venv check + sqlite + gate can be slow cold
+    for _ in range(120):
         if backend_proc.poll() is not None:
             log(f"start.sh exited early rc={backend_proc.returncode}")
             return False
@@ -136,7 +128,6 @@ def start_backend() -> bool:
         time.sleep(0.5)
     log("backend did not become healthy in 60s")
     return False
-
 
 def stop_backend() -> None:
     global backend_proc
@@ -155,7 +146,6 @@ def stop_backend() -> None:
         except ProcessLookupError:
             pass
     backend_proc = None
-
 
 def main() -> int:
     global backend_proc
@@ -177,8 +167,6 @@ def main() -> int:
             return 1
     else:
         log("attach mode: existing backend on 8766 left untouched")
-    # The UI server: reuse whatever already serves :5173 (the systemd frontend
-    # unit on the NUC); own it only when nothing is there (laptop mode).
     if not frontend_alive():
         frontend_proc = start_frontend()
         atexit.register(stop_frontend)
@@ -199,7 +187,7 @@ def main() -> int:
         print(f"SMOKE OK mode={'own' if owned else 'attach'} frontend_owned={frontend_owned} url={BASE_URL}")
         return 0
 
-    import webview  # system python3-gi + gir1.2-webkit2-4.1 provide the GTK backend
+    import webview
 
     webview.create_window(
         "Hermes Life",
@@ -209,17 +197,12 @@ def main() -> int:
         min_size=(900, 600),
     )
     try:
-        # private_mode=False: pywebview's default private mode disables
-        # localStorage/sessionStorage entirely, and hermes-chat.ts reads
-        # localStorage at module import — one ReferenceError killed the whole
-        # app. A persistent data store also keeps gate sessions and prefs.
         webview.start(debug=args.debug, private_mode=False,
                       storage_path=os.path.expanduser('~/.local/state/hermes-life-webview'))
     finally:
         if owned:
             stop_backend()
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

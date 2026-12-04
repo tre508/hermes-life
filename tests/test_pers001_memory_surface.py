@@ -20,7 +20,6 @@ OLD = 'Prefer verbose explanations with exhaustive background.'
 NEW = 'Prefer terse answers that lead with the answer.'
 STATEMENT = 'Always find the actual root cause before suggesting fixes.'
 
-
 class CapturingAdapter:
     """Records every prompt the worker would receive, and answers extraction in its own protocol."""
 
@@ -39,19 +38,16 @@ class CapturingAdapter:
     def cancel(self, task_id):
         return True
 
-
 def running(tmp_path, name='life.db'):
     adapter = CapturingAdapter()
     client = TestClient(create_app(database=tmp_path / name, adapter=adapter))
     client.__enter__()
     return client, adapter
 
-
 def remember(client, content, kind='preference'):
     response = client.post('/api/memories', json={'content': content, 'kind': kind})
     assert response.status_code == 201, response.text
     return response.json()['id']
-
 
 def run_task(client, prompt='Do the thing'):
     """Submit a task and wait for it, so the assembled prompt is what the worker really got."""
@@ -64,15 +60,12 @@ def run_task(client, prompt='Do the thing'):
         time.sleep(.02)
     else:
         raise AssertionError('task never finished')
-    # Let the post-task extraction pass finish; it must not reintroduce the retired statement either.
     time.sleep(.15)
     return task_id
-
 
 def corrections(client, memory_id=None):
     query = f'?memory_id={memory_id}' if memory_id else ''
     return client.get(f'/api/memory-corrections{query}').json()['corrections']
-
 
 def seed_review(client, existing_memory_id, candidate='Prefer short replies that get to the point.'):
     """A pending review row, inserted through the application's own connection."""
@@ -85,7 +78,6 @@ def seed_review(client, existing_memory_id, candidate='Prefer short replies that
         runtime.store.connection.commit()
         return cursor.lastrowid
 
-
 def test_a_correction_must_say_who_and_why(tmp_path):
     client, _ = running(tmp_path)
     memory_id = remember(client, OLD)
@@ -95,7 +87,6 @@ def test_a_correction_must_say_who_and_why(tmp_path):
     assert correct({'action': 'archive', 'rationale': 'not an action'}).status_code == 422
     assert client.get('/api/personality/profile').json()['profile'][0]['content'] == OLD
     assert corrections(client) == []
-
 
 def test_the_next_prompt_carries_the_correction_and_drops_the_old_statement(tmp_path):
     client, adapter = running(tmp_path)
@@ -120,7 +111,6 @@ def test_the_next_prompt_carries_the_correction_and_drops_the_old_statement(tmp_
     assert any(NEW in prompt for prompt in adapter.prompts), 'the correction never reached a prompt'
     assert all(OLD not in prompt for prompt in adapter.prompts), 'the retired statement still reaches the model'
 
-
 def test_delete_invalidates_without_inventing_a_replacement(tmp_path):
     client, adapter = running(tmp_path)
     memory_id = remember(client, OLD)
@@ -135,7 +125,6 @@ def test_delete_invalidates_without_inventing_a_replacement(tmp_path):
     run_task(client)
     assert all(OLD not in prompt for prompt in adapter.prompts)
     assert len(corrections(client)) == 1
-
 
 def test_merge_retires_a_duplicate_in_favour_of_the_memory_it_duplicates(tmp_path):
     client, _ = running(tmp_path)
@@ -152,7 +141,6 @@ def test_merge_retires_a_duplicate_in_favour_of_the_memory_it_duplicates(tmp_pat
     assert [row['id'] for row in profile] == [keep], 'the surviving memory must be untouched'
     assert corrections(client, duplicate)[0]['new_memory_id'] == keep
 
-
 def test_merge_refuses_a_missing_self_or_inactive_target(tmp_path):
     client, _ = running(tmp_path)
     first = remember(client, NEW)
@@ -168,7 +156,6 @@ def test_merge_refuses_a_missing_self_or_inactive_target(tmp_path):
     assert client.post(f'/api/personality/profile/{first}/correct',
                        json={'action': 'delete', 'rationale': 'retired'}).status_code == 200
     assert merge(first).status_code == 409, 'a retired memory is not a merge target'
-
 
 def test_extraction_files_a_review_with_its_evidence_and_origin(tmp_path):
     """The review surface can only be inspected if the candidate's support is stored with it."""
@@ -207,7 +194,6 @@ def test_extraction_files_a_review_with_its_evidence_and_origin(tmp_path):
     assert review['existing_memory_id'] == existing['id']
     assert review['evidence_excerpt'] == 'the actual root cause' and review['origin'] == 'explicit'
 
-
 def test_a_duplicate_candidate_can_be_merged_but_must_be_justified(tmp_path):
     client, _ = running(tmp_path)
     memory_id = remember(client, OLD)
@@ -220,14 +206,12 @@ def test_a_duplicate_candidate_can_be_merged_but_must_be_justified(tmp_path):
     assert response.status_code == 200, response.text
     assert response.json()['status'] == 'merge'
 
-    # Merging keeps the memory: nothing replaced, nothing added.
     assert [row['content'] for row in client.get('/api/personality/profile').json()['profile']] == [OLD]
     review = next(row for row in client.get('/api/memory-reviews').json()['reviews'] if row['id'] == review_id)
     assert review['resolved_by'] == 'gayzer'
     assert review['resolution_rationale'] == 'same preference, shorter wording'
     assert [(row['action'], row['memory_id']) for row in corrections(client)] == [('merge', memory_id)]
     assert resolve({'decision': 'reject'}).status_code == 409, 'a resolved review stays resolved'
-
 
 def test_a_review_merge_needs_a_memory_to_merge_into(tmp_path):
     client, _ = running(tmp_path)

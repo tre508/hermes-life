@@ -1,7 +1,6 @@
-/**
- * D10 (queue/summarize overflow) + D11 (sensitive-field redaction) — review.md.
- * Categorization is pure; the controller runs headless (same style as bubbles.test.ts).
- */
+// Tests D11 sensitive-field redaction in bubble payloads and D10 overflow queueing instead of discarding.
+
+
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { categorizeEvent, BubbleController, redactSensitive } from '../src/town-world/bubbles.ts';
@@ -39,8 +38,8 @@ describe('D11: sensitive-field redaction', () => {
 });
 
 describe('D10: overflow is queued, not discarded', () => {
-  // Distinct tool names — the controller merges same-tool events by design,
-  // so only a varied stream exercises the per-resident cap.
+
+
   const TOOLS = ['read_file', 'grep', 'write_file', 'ls'];
   function event(n: number) {
     return {
@@ -52,14 +51,14 @@ describe('D10: overflow is queued, not discarded', () => {
   test('rapid events summarize on the primary bubble instead of vanishing', () => {
     const c = new BubbleController();
     for (let i = 1; i <= 4; i++) c.processEvent(event(i) as never);
-    // One primary bubble, and the queued summary reports the other three.
+
     const overflow = (c as unknown as { overflow: Map<string, { count: number; samples: string[] }> }).overflow;
     const rec = overflow.get('coordinator');
     assert.ok(rec, 'the overflow record exists');
     assert.strictEqual(rec!.count, 3, 'three events were queued');
     assert.strictEqual(rec!.samples.length, 3, 'samples are kept');
     assert.ok(rec!.samples.some(s => s.includes('file-2')), 'the queued headlines survive');
-    // The primary bubble shows the newest file; older ones are in the queue.
+
     const bubbles = (c as unknown as { bubbles: Map<string, { content: { toolTarget?: string } }[]> }).bubbles;
     assert.strictEqual(bubbles.get('coordinator')!.length, 1);
     assert.ok(bubbles.get('coordinator')![0].content.toolTarget!.includes('file-4'));

@@ -12,7 +12,6 @@ from hermes_life.personality import PERSONA, Personality, PersonalityAdapter
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
-
 class Delegate:
     """Records the prompt it is given; nothing leaves the process."""
 
@@ -34,7 +33,6 @@ class Delegate:
     def cancel(self, task_id):
         return True
 
-
 class FakeLibrary:
     """Duck-types KnowledgeLibrary.context: returns fixed excerpts, records the prompt it saw."""
 
@@ -46,17 +44,14 @@ class FakeLibrary:
         self.calls.append(prompt)
         return self.text
 
-
 def personality(tmp_path):
     store = Store(tmp_path / 'life.db')
     migrate(store.connection)
     return Personality(store), store
 
-
 def counts(store, table):
     with store.lock:
         return store.connection.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
-
 
 def test_chat_runs_receive_persona_profile_and_report_protocol(tmp_path):
     p, store = personality(tmp_path)
@@ -66,7 +61,6 @@ def test_chat_runs_receive_persona_profile_and_report_protocol(tmp_path):
     assert '[Hermes Life persona: fixed identity]' in prompt and PERSONA in prompt
     assert '[HERMES_LEARNING_JSON]' in prompt
     assert counts(store, 'reflective_runs') == 1
-
 
 def test_analysis_runs_keep_the_prompt_verbatim_and_record_nothing(tmp_path):
     p, store = personality(tmp_path)
@@ -78,7 +72,6 @@ def test_analysis_runs_keep_the_prompt_verbatim_and_record_nothing(tmp_path):
         assert marker not in delegate.prompts[0]
     assert (counts(store, 'reflective_runs'), counts(store, 'technical_lessons')) == (0, 0)
 
-
 def test_learned_profile_shapes_chat_runs_only(tmp_path):
     p, _ = personality(tmp_path)
     p.recall.remember('Prefer root-cause analysis over generic troubleshooting commands.', 'preference')
@@ -87,7 +80,6 @@ def test_learned_profile_shapes_chat_runs_only(tmp_path):
     PersonalityAdapter(judge, p, audience='analysis').run('How should you troubleshoot?', lambda *_: None)
     assert 'root-cause analysis' in chat.prompts[0]
     assert 'root-cause analysis' not in judge.prompts[0]
-
 
 def test_the_runtime_wires_both_audiences_over_one_delegate_per_profile(tmp_path, monkeypatch):
     class FakeAdapter:
@@ -112,11 +104,9 @@ def test_the_runtime_wires_both_audiences_over_one_delegate_per_profile(tmp_path
     from hermes_life.app import create_app
 
     runtime = create_app(tmp_path / 'audience.db').state.runtime
-    # create_app defers DDL to the lifespan; the library chain needs its tables to be present.
     migrate(runtime.store.connection)
 
     assert set(runtime.analysis_adapters) == set(runtime.adapters)
-    # One delegate per profile, shared by both audiences: no second connection identity.
     assert runtime.analysis_adapters['read_only'] is runtime.adapters['read_only'].delegate
 
     runtime.adapters['interactive'].run('chat prompt', lambda *_: None)
@@ -125,9 +115,7 @@ def test_the_runtime_wires_both_audiences_over_one_delegate_per_profile(tmp_path
     judge_prompt = runtime.analysis_adapters['read_only'].prompts[-1]
     assert '[Hermes Life persona' in chat_prompt and '[HERMES_LEARNING_JSON]' in chat_prompt
     assert judge_prompt == 'judge prompt'
-    # Memory extraction answers in JSON, so it runs persona-free as well.
     assert runtime.vault_memory.adapter is runtime.analysis_adapter
-
 
 def test_criteria_compilation_uses_the_persona_free_chain(tmp_path):
     from hermes_life.app import create_app
@@ -152,7 +140,6 @@ def test_criteria_compilation_uses_the_persona_free_chain(tmp_path):
     assert 'convert acceptance criteria into checks' in compiler.prompts[0]
     assert '[Hermes Life persona' not in compiler.prompts[0]
     assert '[HERMES_LEARNING_JSON]' not in compiler.prompts[0]
-
 
 def test_library_excerpts_are_composed_inside_one_documented_order(tmp_path):
     """HL-PERS-001 §5A/§5C/#11: the library is one source inside the single assembly order, not a wrapper."""

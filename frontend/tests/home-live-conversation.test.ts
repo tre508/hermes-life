@@ -1,9 +1,6 @@
-/**
- * uichange.md §2–§3 — Home live conversation panel (fix 4).
- *  - one chat instance: the Home panel hosts the shared root; nothing copies it
- *  - one slot: the thread id lives in home-conversation.ts, Home-initiated sends only
- *  - States: live / minimized / finished, with Minimize, Open in Chat, Finish, Resume
- */
+// Tests the Home panel chat slot: one moved (never copied) chat instance, placement rules, the dependency-free slot module, and shell wiring.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

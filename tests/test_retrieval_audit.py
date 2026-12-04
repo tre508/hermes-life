@@ -14,7 +14,6 @@ import pathlib
 
 from hermes_life.retrieval_audit import RetrievalAudit, provenance_label
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -22,7 +21,6 @@ def _store():
     store = Store(pathlib.Path(tmp) / 'life.db')
     migrate(store.connection)
     return store
-
 
 def _pipeline(store):
     from hermes_life.conversation_recall import Recall
@@ -34,7 +32,6 @@ def _pipeline(store):
     return recall, episodic, relational, RetrievalPipeline(
         store, recall, episodic, relational)
 
-
 def test_context_block_carries_provenance_not_just_the_layer():
     store = _store()
     recall, _ep, _rel, pipeline = _pipeline(store)
@@ -43,15 +40,12 @@ def test_context_block_carries_provenance_not_just_the_layer():
     result = pipeline.retrieve('application dark mode preference')
     assert result.context_block
     assert 'Semantic' in result.context_block
-    # provenance: evidence class + memory id + source anchor
     assert 'user_stated' in result.context_block
     assert 'id=' in result.context_block
-    # the selected entry carries the provenance fields
     entry = result.entries[0]
     assert entry['evidence_class'] == 'user_stated'
     assert entry['id']
     assert entry['revision']
-
 
 def test_provenance_label_helper():
     label = provenance_label({'source': 'semantic', 'evidence_class': 'inference',
@@ -62,7 +56,6 @@ def test_provenance_label_helper():
     assert 'source=message:42' in label
     assert 'at=2026-01-02' in label
 
-
 def test_disputed_memory_is_marked_in_the_injected_context():
     store = _store()
     recall, _ep, _rel, pipeline = _pipeline(store)
@@ -72,7 +65,6 @@ def test_disputed_memory_is_marked_in_the_injected_context():
                     kind='workflow', origin='explicit')
     result = pipeline.retrieve('release pipeline isolated candidate worker')
     assert 'DISPUTED' in result.context_block
-
 
 def test_retrieval_audit_records_the_request():
     store = _store()
@@ -97,13 +89,11 @@ def test_retrieval_audit_records_the_request():
     assert entry['context_tokens'] == 100
     assert entry['budget_total_tokens'] == 8000
     assert entry['layers']
-    # the selected ids AND their revisions are persisted together
     first = entry['selected_ids'][0]
     revision = entry['selected_revisions'][first]
     assert revision['revision']
     assert revision['evidence_class'] == 'user_stated'
     assert revision['source'] == 'semantic'
-
 
 def test_audit_prompt_is_hashed_not_stored():
     store = _store()
@@ -112,7 +102,6 @@ def test_audit_prompt_is_hashed_not_stored():
     row = audit.recent()[0]
     assert row['prompt_digest']
     assert 'private' not in str(row['prompt_digest'])
-
 
 def test_audit_api_exposes_records(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient

@@ -1,22 +1,18 @@
-/** HL-UI-STATE-001 criterion 7: one refresh lifecycle, shared by every tab.
- *
- * Clicking Refresh must be visibly distinct from "nothing happened": the button says
- * Refreshing…, a successful no-change poll says Up to date, new data updates the counts and
- * the timestamp, and a failure keeps the previous data and the previous timestamp while
- * reporting a specific error.
- */
+// Reusable refresh feedback helper: tracks fetch phases and updates buttons and status text with content digests.
+
+
 export type RefreshPhase = 'idle' | 'loading' | 'ok' | 'unchanged' | 'error';
 
 export interface RefreshOptions {
-  /** Fetch the tab's data. Throw to signal failure. */
+
   load: () => Promise<unknown>;
-  /** Store the data when it actually changed. */
+
   apply: (data: unknown) => void;
-  /** Re-render the tab. */
+
   onChange: () => void;
-  /** How many records the payload holds, for the status line. */
+
   count?: (data: unknown) => number;
-  /** Noun used in the status line, e.g. 'goals'. */
+
   noun?: string;
 }
 
@@ -41,14 +37,14 @@ export function makeRefresh(options: RefreshOptions) {
   return {
     get phase() { return phase; },
     get error() { return error; },
-    /** When the data on screen was last replaced. */
+
     get loadedAt() { return loadedAt; },
-    /** When the last successful response arrived, changed or not. */
+
     get checkedAt() { return checkedAt; },
     get count() { return count; },
-    /** Button label: the click has to look like it did something. */
+
     label() { return phase === 'loading' ? 'Refreshing…' : 'Refresh'; },
-    /** Status line for the current phase. */
+
     statusText() {
       if (phase === 'error') return `Refresh failed: ${error.replace(/^Error:\s*/, '')} — showing the previous data.`;
       if (phase === 'loading') return `Refreshing…`;
@@ -74,7 +70,7 @@ export function makeRefresh(options: RefreshOptions) {
           phase = 'unchanged';
         }
       } catch (e) {
-        // Data and timestamp are deliberately left untouched on failure.
+
         phase = 'error';
         error = String(e);
       }

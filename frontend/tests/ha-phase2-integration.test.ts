@@ -1,12 +1,6 @@
-/**
- * Phase 2 (HA-001–HA-047 build spec) — integration-chain contracts.
- *
- * Source-contract pins in the style of chat-audit-layout.test.ts: these guard
- * the control-flow pairings the audit found broken (a producer without a
- * consumer, a consumer unreachable behind a guard) so they cannot silently
- * regress. Behavioral coverage lives in the backend pytest modules
- * (test_apply_events, test_workflow_labels) and the user's runtime verification.
- */
+// Tests HA phase-2 fixes: pendingOpen ordering, @project injection and the scope chip, dirty-buffer stash and conflict flags, apply refresh, conversation keys, and file-reference resolution.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,8 +13,6 @@ const ide = readFileSync(join(src, 'project-tab.ts'), 'utf8');
 const attach = readFileSync(join(src, 'chat-attach.ts'), 'utf8');
 const main = readFileSync(join(src, 'main.v2.ts'), 'utf8');
 const review = readFileSync(join(src, 'work-reviews-ui.ts'), 'utf8');
-
-// ── HA-005: chat file links open the resource (D3 was never really fixed) ──
 
 test('HA-005: pendingOpen is consumed BEFORE the saved-tabs guard', () => {
     const guard = ide.indexOf('if(!saved||!Array.isArray(saved.docs)');
@@ -45,8 +37,6 @@ test('HA-005: a user-driven project selection drops stale open requests', () => 
         'explicit selection must clear pendingOpen; the open-file path must not');
 });
 
-// ── HA-008: conversation scope is explicit, never the IDE selection ────────
-
 test('HA-008: @project injection reads the conversation scope map', () => {
     assert(ide.includes('projectByConversation()[conversationIdNow()]'),
         'injection must read the per-conversation scope');
@@ -63,8 +53,6 @@ test('HA-008: scope chip exists and owns all scope writes', () => {
     assert(ide.includes('getConversationScope') || ide.includes('projectByConversation()'),
         'the Projects side must read the shared scope');
 });
-
-// ── HA-013: unsaved edits survive tab switches ────────────────────────────
 
 test('HA-013: openFile stashes and restores dirty buffers', () => {
     const openAt = ide.indexOf('async function openFile(path:string){');
@@ -83,14 +71,10 @@ test('HA-013: file.changed flags conflicts on ANY open dirty doc', () => {
         'the old active-doc-only guard must be gone');
 });
 
-// ── HA-006: apply refresh (frontend half) ─────────────────────────────────
-
 test('HA-006: the Projects apply button refreshes after success', () => {
     assert(ide.includes('HA-006: refresh even without the event'),
         'apply must refresh the workspace even if the event is missed');
 });
-
-// ── HA-044: one canonical conversation key ────────────────────────────────
 
 test('HA-044: Home composer shares the Chat tab conversation key', () => {
     assert(main.includes("const CONV_KEY = 'hermes-life-chat-conversation'"),
@@ -101,14 +85,10 @@ test('HA-044: Home composer shares the Chat tab conversation key', () => {
         'both submission paths must use the shared helpers');
 });
 
-// ── HA-045: file-reference chips carry absolute host paths ────────────────
-
 test('HA-045: send-file-reference resolves against the workspace root', () => {
     assert(ide.includes("host_path.replace(/\\/+$/,'')+'/'+path"),
         'tree-relative paths must resolve to absolute host paths before chipping');
 });
-
-// ── HA-007: accepted candidates can be applied to the host ────────────────
 
 test('HA-007: the accepted-run card offers Apply to host via the API pair', () => {
     assert(review.includes("btn('Apply to host'"), 'apply action must exist');

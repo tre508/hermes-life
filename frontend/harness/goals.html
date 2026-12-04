@@ -1,17 +1,6 @@
 <!doctype html>
-<!--
-  Goals inbox harness — redesign §6.
+<!-- Goals harness (redesign section 6): exercises the compact issue-management view including autonomy toggle and Cancel/Retry POSTs logged to a wire log. -->
 
-  Mounts the REAL goals-workflow.ts (setupGoals half) against a stubbed
-  fetch, so the compact goal list is inspectable without the gate or live data:
-
-      http://127.0.0.1:5173/harness/goals.html
-
-  One record per §6 bucket (needs decision, active, waiting, blocked, completed
-  investigation, accepted — not applied, failed), varied priorities. Cancel /
-  retry / autonomy POSTs land in the #wire log. The goal form (#goal-form) is
-  the real legacy markup the module wraps in the create-goal disclosure.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -78,7 +67,7 @@
     const log = document.getElementById('wire');
     const respond = (body, status = 200) => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
     log.textContent += `${method} ${url}\n`;
-    if (url.includes('/api/goals/')) return respond({});                                   // cancel/retry POSTs
+    if (url.includes('/api/goals/')) return respond({});                                   
     if (url === '/api/goals' && method === 'POST') return respond({ id: 'g9new', title: 'x' });
     if (url.includes('/api/goals')) return respond(GOALS);
     if (url.includes('/api/workflow/status')) return respond({ chains: CHAINS });

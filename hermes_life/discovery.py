@@ -8,7 +8,6 @@ from .guest_env import PROJECTS_ROOT, for_worker
 from .formulation import read_only_investigation_prompt
 from .curiosity_workflow import _COMMENT
 
-# Fixed script: no paths, commands, or prompts from user input. The scanning scope is the guest's ~/projects.
 REMOTE_SCAN = for_worker(r'''
 import io
 import json
@@ -107,9 +106,6 @@ class Discovery:
 
  @staticmethod
  def fingerprint(project,path,note):
-   # Canonical identity = project + relative path + normalized issue content.
-   # Line number is evidence, not identity (spec 8.2, HL-GOAL-001): an identical
-   # TODO shifted to a different line must NOT become a separate finding.
    norm=" ".join(note.split())
    return json.dumps([project,path,norm],sort_keys=True)
 
@@ -153,7 +149,6 @@ class Discovery:
   if result.returncode:
    raise RuntimeError('Guest scan failed: '+result.stderr[-500:])
   payload=json.loads(result.stdout)
-  # Support both old format (list of findings) and new format (object with findings+metrics)
   if isinstance(payload, list):
    findings=payload
    metrics={}
@@ -179,7 +174,6 @@ class Discovery:
    if cur.rowcount:
     added+=1
     self.store.emit('discovery.proposed',{'discovery_id':ident,'title':title,'project':item['project']})
-  # Persist scan metrics on decision_settings and emit with full metrics
   with self.store.lock:
    self.store.connection.execute('UPDATE decision_settings SET last_scan=? WHERE id=1',(now(),))
    self.store.connection.commit()
@@ -195,12 +189,8 @@ class Discovery:
    if row['state'] not in ('proposed','deferred'):raise ValueError('Candidate already decided')
    goal=None;goal_id=None
    if action=='approve':
-    # Route through the formulation process with a source-derived read-only prompt.
-    # The raw proposed_prompt (which embeds marker text) is NEVER handed to the
-    # execution adapter; read_only_investigation_prompt treats the marker as data.
     safe_prompt=read_only_investigation_prompt(row)
 
-    # FIX-009: Scope the investigation to the registered project when available
     try:
         project=self.runtime.project_workspaces._read(row['project'])
     except ValueError:
@@ -219,8 +209,6 @@ class Discovery:
   return dict(self.store.connection.execute('SELECT * FROM discoveries WHERE id=?',(ident,)).fetchone())
 
  def _create_approved_formulation(self,source,goal_id):
-  # Traceable discovery -> formulation -> goal chain, derived from source fields only.
-  # Idempotent: an existing formulation for this discovery is re-linked, never duplicated.
   ident=str(uuid4());stamp=now()
   title=f"Investigate {source['project']}/{source['path']}:{source['line']}"
   acceptance=json.dumps([

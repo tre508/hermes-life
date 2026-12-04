@@ -1,10 +1,5 @@
-/* Shared Work record components (redesign §17 phase 4).
-   Loaded once by main.v2.ts — every Work subpage draws its rows, tabs,
-   badges and empty states from these classes so the pages stop reading as
-   eight separately styled dashboards. All colours come from the shared §14
-   design tokens (--hl-*): neutral operational surfaces, teal accent. */
+/* Shared styles for work-view rows, tables, toolbars and detail hosts. */
 
-/* ---- compact record rows ---- */
 #app .wr-row {
     display: flex;
     align-items: center;
@@ -19,7 +14,6 @@
 #app .wr-row-selected { background: var(--hl-selected); box-shadow: inset 2px 0 0 var(--hl-accent); }
 #app .wr-row-clickable { cursor: pointer; }
 #app .wr-row-dim { opacity: .62; }
-/* §13: a per-row lifecycle strip wraps onto its own line inside the row box. */
 #app .wr-row-stripped { flex-wrap: wrap; }
 #app .wr-row-strip { flex: 1 1 100%; min-width: 0; }
 #app .wr-row-main {
@@ -46,7 +40,6 @@
 #app .wr-thead .wr-th:first-child { flex: 1 1 auto; }
 #app .wr-thead .wr-th { flex: 0 0 auto; }
 
-/* ---- status badges ---- */
 #app .wr-chip {
     flex: 0 0 auto;
     padding: 2px 9px;
@@ -66,7 +59,6 @@
 #app .wr-chip-off     { background: var(--hl-surface-2); color: var(--hl-cancelled); }
 #app .wr-chip-accent  { background: var(--hl-surface-2); color: var(--hl-accent); }
 
-/* ---- tab strip ---- */
 #app .wr-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 #app .wr-tabs button {
     padding: 5px 10px;
@@ -81,7 +73,6 @@
 #app .wr-tabs button:hover { background: var(--hl-hover); color: var(--hl-text); }
 #app .wr-tabs button.active { background: var(--hl-selected); color: var(--hl-text); }
 
-/* ---- search ---- */
 #app .wr-search {
     min-width: 180px;
     padding: 6px 10px;
@@ -93,7 +84,6 @@
 }
 #app .wr-search::placeholder { color: var(--hl-text-3); }
 
-/* ---- toolbar / section heads ---- */
 #app .wr-toolbar {
     display: flex;
     align-items: center;
@@ -112,15 +102,14 @@
 }
 #app .wr-section-head h3 {
     margin: 0;
-    font-size: var(--hl-h2);   /* section heading 14–16px, semibold, no uppercase */
+    font-size: var(--hl-h2);
     font-weight: 600;
     letter-spacing: .01em;
     color: var(--hl-text);
 }
 
-/* ---- buttons ---- */
 #app .wr-btn {
-    padding: 7px 14px;   /* §14: buttons ~34px tall */
+    padding: 7px 14px;
     min-height: var(--hl-btn-h);
     display: inline-flex;
     align-items: center;
@@ -137,12 +126,10 @@
 #app .wr-btn:disabled { opacity: .5; cursor: default; }
 #app .wr-btn-small { padding: 3px 9px; font-size: 11px; min-height: 28px; }
 
-/* ---- empty states ---- */
 #app .wr-empty { padding: 22px 12px; text-align: center; }
 #app .wr-empty-title { margin: 0; color: var(--hl-text-2); font-size: 13px; }
 #app .wr-empty-hint { margin: 4px 0 0; color: var(--hl-text-3); font-size: var(--hl-body); }
 
-/* ---- inline detail region ---- */
 #app .wr-detail {
     margin-top: 10px;
     border: 1px solid var(--hl-border);
@@ -151,7 +138,6 @@
     padding: 14px;
 }
 
-/* ---- §13 linked work lifecycle strip ---- */
 #app .lc-strip {
     display: flex;
     align-items: center;
@@ -163,9 +149,6 @@
     background: var(--hl-surface);
     margin: 6px 0 2px;
 }
-/* §11 Results: the legacy single-response workspace is retired behind the
-   outcomes library. Author `display:flex` on #response-workspace (style.css)
-   would otherwise override the UA [hidden] default — force it closed. */
 #app #response-workspace[hidden]{display:none!important}
 #app .lc-stage {
     display: inline-flex;
@@ -191,5 +174,4 @@
 #app .lc-none { color: var(--hl-text-3); }
 #app .lc-arrow { color: var(--hl-text-3); font-size: 11px; }
 #app .lc-note { color: var(--hl-text-3); font-size: 11px; font-weight: 400; }
-/* §13 fused blocker/status note — a full line under the stage chips. */
 #app .lc-strip .lc-reason { flex: 1 1 100%; color: var(--hl-warning); font-size: 11px; font-weight: 500; padding-top: 2px; }

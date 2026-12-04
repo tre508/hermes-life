@@ -1,10 +1,6 @@
-/**
- * HERMESHA §2/§3/§5 — global search field + routing.
- *
- * The module self-wires at import; with no #global-search-input in the stub
- * document, initGlobalSearch() returns early, so the pure helpers are exercised
- * without a real DOM. navigation-state needs window/history/location/localStorage.
- */
+// Tests global search: the aggregate endpoint, canonical navigation intents, result bucketing, and intent-to-action mapping that returns null on unknowns.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +13,7 @@ const html = readFileSync(join(frontend, 'index.html'), 'utf8');
 const src = readFileSync(join(frontend, 'src', 'global-search.ts'), 'utf8');
 const mainV2 = readFileSync(join(frontend, 'src', 'main.v2.ts'), 'utf8');
 
-// ---- minimal globals BEFORE importing the module ----
+
 const g = globalThis as unknown as Record<string, unknown>;
 g.document = {
     getElementById: () => null,
@@ -37,8 +33,6 @@ g.CustomEvent = class { type: string; detail: unknown; constructor(t: string, o?
 
 const mod = await import('../src/global-search.ts');
 
-// --------------------------------------------------------------------------- shell wiring
-
 test('the top bar declares one aggregate search field', () => {
     assert.ok(html.includes('id="global-search-input"'), 'index.html must declare #global-search-input');
     assert.ok(html.includes('id="global-search-results"'), 'index.html must declare #global-search-results');
@@ -53,11 +47,9 @@ test('the module routes through the canonical navigation intents only', () => {
     for (const fn of ['openTask', 'openWorkView', 'openWorkspace', 'setSelection']) {
         assert.ok(src.includes(fn), `global-search must use ${fn}`);
     }
-    // It must not build its own history/URL navigation.
+
     assert.ok(!/history\.(push|replace)State/.test(src), 'no private history path');
 });
-
-// --------------------------------------------------------------------------- pure helpers
 
 const r = (kind: string, id: string, intent: string, args: Record<string, unknown> = {}) => ({
     kind, id, title: id, excerpt: '', source: 'work_graph', score: 1, project_id: null,

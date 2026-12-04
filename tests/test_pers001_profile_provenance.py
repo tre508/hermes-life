@@ -19,12 +19,10 @@ EVIDENCE = 'find the actual root cause before suggesting fixes'
 STATEMENT = 'Always find the actual root cause before suggesting fixes.'
 INFERRED = 'Always find the actual root cause quickly.'
 
-
 def seeded(tmp_path, name='life.db'):
     store = Store(tmp_path / name)
     migrate(store.connection)
     return store
-
 
 def test_a_pre_v30_database_is_upgraded_and_unknown_provenance_stays_unknown(tmp_path):
     legacy = tmp_path / 'legacy.db'
@@ -51,7 +49,6 @@ def test_a_pre_v30_database_is_upgraded_and_unknown_provenance_stays_unknown(tmp
     assert row['content'] == 'Legacy statement', 'the upgrade must not lose rows'
     assert row['origin'] is None, 'an unknown origin must not be recorded as explicitly stated'
 
-
 def test_an_explicit_statement_outranks_a_newer_inference(tmp_path):
     store = seeded(tmp_path)
     recall = Recall(store)
@@ -63,12 +60,10 @@ def test_an_explicit_statement_outranks_a_newer_inference(tmp_path):
     assert [row['origin'] for row in profile] == ['explicit', 'inferred']
     assert profile[0]['evidence_excerpt'] == EVIDENCE
 
-
 def test_unknown_provenance_is_refused_rather_than_guessed(tmp_path):
     recall = Recall(seeded(tmp_path))
     with pytest.raises(ValueError):
         recall.remember('Prefer something durable here.', 'preference', origin='guess')
-
 
 def test_the_prompt_labels_who_stated_each_preference(tmp_path):
     store = seeded(tmp_path)
@@ -80,7 +75,6 @@ def test_the_prompt_labels_who_stated_each_preference(tmp_path):
     text = task_context({'persona': 'p'}, Personality(store).learned_profile())
     assert 'Preference (user-stated): Prefer root-cause analysis' in text
     assert 'Preference (inferred): Prefer bullet lists' in text
-
 
 def test_extraction_stores_the_validated_quote_and_never_upgrades_an_inference(tmp_path):
     store = seeded(tmp_path)
@@ -111,12 +105,11 @@ def test_extraction_stores_the_validated_quote_and_never_upgrades_an_inference(t
             return True
 
     vault = VaultMemory(store, Recall(store), adapter=Extractor())
-    vault.vault = tmp_path / 'no-vault-here'  # mirroring stays out of this test
+    vault.vault = tmp_path / 'no-vault-here'
 
     assert vault.extract_completed('c1', 't1') == 2
     rows = {r['content']: dict(r) for r in store.connection.execute('SELECT * FROM hl_memories')}
     stored = rows['Prefer root-cause analysis before proposing fixes.']
     assert stored['origin'] == 'explicit'
     assert stored['evidence_excerpt'] == EVIDENCE
-    # An unrecognised origin falls back to 'inferred': never claim the user said it.
     assert rows['Prefer stating the root cause in the first line.']['origin'] == 'inferred'

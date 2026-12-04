@@ -1,13 +1,6 @@
-/**
- * P1 — Work workspace wiring tests.
- *
- * HL-CONV-001 removed the duplicate Task Board composer because a second
- * surface that POSTs /api/tasks duplicates the send path. convo-redesign.md §6
- * brought the composer back as a state-adaptive *entry point* that hands its
- * text to Chat (`hermes:open-in-chat` + submit:true) instead of POSTing — so
- * the invariant HL-CONV-001 protected still holds: ONE conversation, ONE send
- * path. These checks pin that contract.
- */
+// Tests that Work hosts no task composer and hands off to Chat, plus P1 actionable buttons derived from chain state.
+
+
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -22,9 +15,7 @@ const composer = readFileSync(join(here, '../src/task-composer.ts'), 'utf8');
 const review = readFileSync(join(here, '../src/work-reviews-ui.ts'), 'utf8');
 
 describe('HL-CONV-001 (redesign §8) — Chat is where you communicate', () => {
-  // redesign.md §8 removes the independent task conversation composer from the
-  // Work surface: the task panel manages and inspects execution, Chat hosts
-  // the conversation. The hand-off contract survives unchanged.
+
   test('Work mounts NO task composer — the task surface manages, Chat communicates', () => {
     assert.doesNotMatch(work, /mountTaskComposer\(/);
     assert.doesNotMatch(work, /task-composer-host/);
@@ -52,7 +43,7 @@ describe('HL-CONV-001 (redesign §8) — Chat is where you communicate', () => {
   test('Chat prefill routes drafts into the chat input, never a local composer', () => {
     assert.match(chat, /d\.prefill/);
     assert.match(work, /prefillComposer/);
-    // prefillComposer must dispatch the event, not a Work textarea.
+
     assert.match(work, /function prefillComposer\(prompt: string\) \{\s*const detail/);
   });
 
@@ -118,9 +109,7 @@ describe('§5 completed-implementation actions (convo-redesign.md)', () => {
   });
 
   test('the revision mutation has exactly ONE owner (the candidate review)', () => {
-    // The request needs the snapshot hash, per-criterion verdicts and reviewer
-    // feedback. The task panel holds none of them, so it must not re-implement
-    // the call — it deep-links instead.
+
     assert.match(review, /revisions\/retry/);
     assert.match(review, /snapshot_sha256/);
     assert.match(review, /revision_requested/);

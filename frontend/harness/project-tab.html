@@ -1,21 +1,6 @@
 <!DOCTYPE html>
-<!-- Project-tab state harness — the project-files counterpart of composer-telemetry.html.
-     It mounts the REAL project-tab.ts module (real markup, real CSS, real
-     handlers) into a scaffold mirroring #workspace-conversations, with fetch stubbed
-     to fixtures so every state is reachable without the gate or the backend.
-       http://127.0.0.1:5173/harness/project-tab.html
-     Because it mounts the real module, the IDE shell (activity bar, tab strip,
-     breadcrumb, row context menu) is whatever the module builds — there is no
-     markup to keep in sync. Only the FIXTURES live here, and the toolbar switches
-     them with ?mode=… so each state is one click away:
-       small  (default) 5 files — multi-file tabs, breadcrumb, context menu
-       big    66 files across 3 folders — tree scrolling, Collapse all
-       deep   eight-level nesting + a name too long for the rail — breadcrumb depth
-       edge   binary, truncated, forbidden, and #/? in a filename — the error paths
-       empty  no projects registered — the "Open Folder…" empty state
-       error  the tree endpoint 500s — the honest failure state
-     Modes are chosen by URL, not by mutating state in place, so a reload always
-     gives a clean fixture and localStorage can't leak a project between modes. -->
+<!-- State harness for the project tab: harness-bar mode links, workspace heading, and chat/project focus hosts under the real workspace-panels stylesheet. -->
+
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -57,21 +42,20 @@ window.addEventListener('unhandledrejection',e=>window.__errs.push('REJ '+String
     <span class="mode-note" id="mode-note"></span>
   </div>
   <div id="harness-errs"></div>
-  <!-- Phase 1: no heading or Chat/Project tabs — the IDE workspace fills directly -->
+  
   <div id="chat-focus-host" class="chat-focus-host">
     <p class="placeholder">#hermes-chat-root lives here in the real app.<br/>The IDE workspace is directly below.</p>
   </div>
   <section id="project-focus-host" role="tabpanel" aria-label="Project workspace"></section>
 </div>
 
-<!-- Minimal chat-panel stub: project-tab anchors on #hc-panel / #hc-form / #hc-input and
-     mounts its project selector into #hc-project-slot (mirrors src/hermes-chat.ts). -->
+
 <div id="hc-panel" hidden>
   <form id="hc-form"><div class="hc-composer-box"><textarea id="hc-input" rows="1" placeholder="Ask Hermesha to build, explain, fix, or research…" aria-label="Message Hermesha"></textarea><div class="hc-composer-tools"><button id="hc-attach" type="button"><span aria-hidden="true">＋</span> Attach</button><span id="hc-project-slot" class="hc-project-slot"></span></div><div class="hc-composer-actions"><button id="hc-model-button" type="button"><span id="hc-model-button-label">Worker default</span></button><button id="hc-usage-chip" type="button" class="hc-metrics-toolbar" aria-haspopup="dialog" aria-expanded="false" title="Live model usage — click for the detail panel"><span class="hc-metric hc-metric-context" id="hc-metric-context">Context: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-tokens" id="hc-metric-tokens">Tokens: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-cost" id="hc-metric-cost">Cost: —</span><span class="hc-metric-sep" aria-hidden="true">|</span><span class="hc-metric hc-metric-balance" id="hc-metric-balance">Balance: —</span></button><button id="hc-send" type="submit"><span aria-hidden="true">➤</span> Send</button></div></div></form>
 </div>
 
 <script type="module">
-// ---- fixtures, one set per mode ---------------------------------------------
+
 const VALID=['small','big','deep','edge','empty','error'];
 const MODE=VALID.includes(new URLSearchParams(location.search).get('mode'))?new URLSearchParams(location.search).get('mode'):'small';
 document.querySelectorAll('#harness-bar a').forEach(a=>a.setAttribute('aria-current',String(a.dataset.mode===MODE)));
@@ -119,9 +103,9 @@ const CFG={
   empty:{entries:[]},
   error:{entries:TREE_SMALL,treeStatus:500},
 }[MODE];
-const BINARY=new Set(['assets/logo.png']);       // the server marks these, we mimic it
-const TRUNCATED=new Set(['data/dump.json']);     // ...and these
-const FORBIDDEN=new Set(['secret/forbidden.txt']);// ...and these 403 on read
+const BINARY=new Set(['assets/logo.png']);       
+const TRUNCATED=new Set(['data/dump.json']);     
+const FORBIDDEN=new Set(['secret/forbidden.txt']);
 
 const NAME='hl-demo-worker';
 const PROJECTS=CFG.entries.length||MODE==='error'
@@ -161,7 +145,7 @@ window.fetch=async(input,init)=>{
       binary:BINARY.has(p),truncated:TRUNCATED.has(p),content:CONTENT[p]||'',host_version:{commit:'aabbdde',dirty:false}});
     if(method==='PUT'){
       const body=JSON.parse(String(init?.body||'{}'));
-      // Second save of an unchanged file: the module sent a stale expected_mtime.
+
       if('expected_mtime' in body&&Math.abs(body.expected_mtime-MTIME)>0.001)
         return json({detail:'File changed on disk since it was loaded — reload it before saving'},409);
       CONTENT[p]=body.content;
@@ -170,20 +154,20 @@ window.fetch=async(input,init)=>{
   }
   console.warn('[harness] unstubbed',method,path);return json({detail:'unstubbed '+path},404);
 };
-// ---- seed the active project so the tree loads without a click ---------------
-// `empty` must CLEAR it: a stale key from another mode would otherwise leave a
-// project selected that this fixture says does not exist.
+
+
+
 if(PROJECTS.length)localStorage.setItem('hermes-life-active-project',NAME);
 else localStorage.removeItem('hermes-life-active-project');
-// ---- boot the REAL module ----------------------------------------------------
+
 await import('/src/project-tab.ts');
-// ---- surface anything the page threw (the module swallows most of it) --------
+
 const paint=()=>{const el=document.getElementById('harness-errs');const e=window.__errs||[];el.dataset.any=String(e.length>0);el.textContent=e.length?('page errors: '+e.join(' | ')):''};
 setInterval(paint,700);paint();
-// Phase 1: no Chat/Project tab bar — the IDE workspace is the default view.
-// The setup() function in project-tab.ts constructs #hc415-project-view
-// and appends it to #project-focus-host automatically at module load.
-// (The old conv-tab-project click is removed since the element no longer exists.)
+
+
+
+
 </script>
 </body>
 </html>

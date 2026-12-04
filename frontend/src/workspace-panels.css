@@ -1,7 +1,4 @@
-/* Phase 4.15 – compact project bar; review surface hidden unless requested. */
-/* Chat audit §8: the floating assistant is retired, so the float / wide /
-   full-window sizing classes are gone with it. The one presentation is sized in
-   unified-layout.css. */
+/* Styles for the chat-embedded project workspace bar: picker, buttons and hint. */
 #hc-project-workspace{flex:0 0 auto;display:flex;align-items:center;gap:9px;padding:8px 14px;background:#102e37;border-top:1px solid #315d63;min-width:0;font-size:12px}
 #hc-project-workspace label{white-space:nowrap;color:#a8d2cf}
 #hc-project-picker{flex:0 1 190px;min-width:76px;max-width:220px;color:#e6f8f0;background:#183a43;border:1px solid #557e7f;border-radius:7px;padding:5px 8px;font-size:12px}
@@ -22,10 +19,6 @@
 #hc415-confirmation{width:100%;background:#1a3945;color:#f3faf8;padding:11px;border:1px solid #568f8a;border-radius:8px;font-size:13px}
 #hc415-workspace-drawer #hc415-apply{background:#69c7aa;color:#082b2b;font-weight:700}
 @media(max-width:650px){#hc-project-workspace{padding:8px;gap:6px}#hc415-project-hint{display:none}#hc-project-workspace label{display:none}#hc-project-picker{max-width:none;flex:1}}
-/* Chat audit §6/§8: the panel is a flex ROW now (history | conversation |
-   file inspector), so the file sidebar is an ordinary flex item sized in
-   unified-layout.css. The old fullscreen grid and its `hc-side-open` class are
-   gone with the floating presentation. */
 #hc415-file-sidebar{display:flex;flex-direction:column;min-height:0;background:#0a2430;border-right:1px solid #315d63;font-size:12px;color:#dcefe9}#hc415-file-sidebar[hidden]{display:none!important}#hc415-file-sidebar .hc415-side-head{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;margin:0;border-bottom:1px solid #315d63;flex:0 0 auto}
 #hc415-file-sidebar .hc415-side-head strong{font-size:13px}
 #hc415-file-sidebar button{background:#183a43;color:#dcf7ee;border:1px solid #557e7f;border-radius:6px;padding:5px 9px;cursor:pointer;font-size:12px}
@@ -39,48 +32,36 @@
 #hc415-file-sidebar .hc415-tree-icon{flex:0 0 16px;width:16px;text-align:center;font-size:13px}
 #hc415-file-sidebar .hc415-tree-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
 .hc415-tree-note{color:#9fbfbd;padding:7px 11px}
-/* Dir-attach ⊕/✓ per row — compact, inline with the tree row. */
 #hc415-file-sidebar .hc415-dir-attach{flex:0 0 auto;margin-left:auto;padding:0 6px;background:none;border:1px solid #315d63;border-radius:4px;color:#8fc9c2;font-size:10px;cursor:pointer;line-height:16px}
 #hc415-file-sidebar .hc415-dir-attach:hover{background:#1e4a58}
 #hc415-file-sidebar .hc415-dir-attach.hc415-attached{color:#8df0c8;border-color:#8df0c8}
 #hc415-file-preview{flex:0 0 auto;max-height:26dvh;overflow:auto;margin:0;border-top:1px solid #315d63;padding:10px;background:#082225;color:#e3f3ef;font:11px/1.5 ui-monospace,monospace;white-space:pre}
-/* File preview header + in-place editor (open → edit → save, uncommitted host change). */
 #hc415-preview{flex:0 0 auto;border-top:1px solid #315d63;background:#082225}
 .hc415-preview-head{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid #1f3d47}
 #hc415-preview-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9fd8d2;font:11px ui-monospace,monospace}
 .hc415-preview-btn{flex:0 0 auto;border:1px solid #315d63;border-radius:5px;background:#14313f;color:#cfe9e2;font:600 11px system-ui,sans-serif;padding:3px 9px;cursor:pointer}
 .hc415-preview-btn:hover{border-color:#69c7aa}
-/* Delete shares the editor-head button look with a warning tint — destructive
-   must read as destructive at a glance. */
 .hc415-preview-delete{flex:0 0 auto;border:1px solid #6b3540;border-radius:5px;background:#3a1a20;color:#f0c9cf;font:600 11px system-ui,sans-serif;padding:3px 9px;cursor:pointer}
 .hc415-preview-delete:hover{border-color:#e08a99}
 .hc415-preview-delete:disabled{opacity:.5;cursor:default}
-/* The attach toggle is the primary action of an opened file — give it the accent
-   when the file is attached (mirrors the row's ✓ state). */
 .hc415-preview-attach{flex:0 0 auto;border:1px solid #639c90;border-radius:5px;background:#25544f;color:#e1fff4;font:700 11px system-ui,sans-serif;padding:3px 10px;cursor:pointer}
 .hc415-preview-attach:hover{background:#327364}
 .hc415-preview-attach.hc415-attached{background:#1d5b4c;border-color:#9ce5c7;color:#b8f4dc}
 .hc415-preview-close{flex:0 0 auto;border:none;background:none;color:#7f9aa0;font-size:14px;line-height:1;cursor:pointer}
 .hc415-preview-close:hover{color:#e4f3f4}
 #hc415-file-editor{display:block;width:100%;box-sizing:border-box;min-height:180px;max-height:34dvh;resize:vertical;border:none;border-top:1px solid #1f3d47;background:#0A2427;color:#e3f3ef;font:12px/1.55 ui-monospace,monospace;padding:10px;outline:none}
-/* CodeMirror host: the same footprint the textarea had, so the flex layout
-   holds. The lib's own theme sets the type size; the host stays transparent
-   so the editor's theme fills the box. */
 #hc415-editor-lib{display:block;width:100%;box-sizing:border-box;min-height:180px;max-height:34dvh;border:none;border-top:1px solid #1f3d47;background:#0A2427}
 #hc415-editor-lib[hidden]{display:none!important}
 #hc415-editor-lib .cm-editor{height:100%;background:transparent}
 #hc415-editor-lib .cm-editor.cm-focused{outline:none}
 #hc415-editor-lib .cm-scroller{overflow:auto}
 #hc415-preview #hc415-file-preview{border-top:none}
-/* HA-040: rendered Markdown preview (safe renderer) — the raw <pre> stays the
-   Source view behind the preview-head toggle. */
 #hc415-md-view{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 12px;border-top:1px solid #315d63;background:#082225;color:#e3f3ef;font:12px/1.55 system-ui,sans-serif}
 #hc415-md-view[hidden]{display:none!important}
 #hc415-md-view h2,#hc415-md-view h3{margin:.55em 0 .3em}
 #hc415-md-view pre{overflow-x:auto;background:#0A2427;padding:8px;border-radius:6px}
 #hc415-md-view code{font:11.5px ui-monospace,monospace}
 #hc415-md-view a{color:#8fd8c6}
-/* Registered-project list + registration inside the workspace drawer. */
 #hc415-project-list{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 #hc415-file-sidebar #hc415-project-list{padding:8px 12px 0}
 #hc415-file-sidebar #hc415-register{padding:0 12px 4px}
@@ -102,7 +83,6 @@
 .hc415-register-btn:hover{background:#12303c;border-color:#69c7aa}
 .hc415-register-btn:disabled{opacity:.5;cursor:not-allowed}
 #hc415-files-button{white-space:nowrap}
-/* HL-CHAT-006 2.1: workspace selector card — hidden state-holder select, visible selector button + overlay. */
 .hc415-visually-hidden{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
 #hc415-ws-selector{flex:0 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:#183a43;color:#e6f8f0;border:1px solid #557e7f;border-radius:7px;padding:6px 10px;cursor:pointer;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 #hc415-ws-selector:hover{background:#24545b}
@@ -118,7 +98,6 @@
 #hc415-ws-list{display:flex;flex-direction:column;gap:6px}
 #hc415-ws-list .hc415-ws-option{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 #hc415-ws-list .hc415-ws-option[aria-checked="true"]{background:#2f6b60;border-color:#69c7aa;color:#c4ffe6;font-weight:700}
-/* HA-043: Recent Workspaces (MRU) at the top of the workspace dialog. */
 #hc415-ws-recent h4{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7f9aa0}
 #hc415-ws-recent[hidden]{display:none!important}
 #hc415-ws-recent-list{display:flex;flex-wrap:wrap;gap:6px}
@@ -132,17 +111,13 @@
 #hc415-ws-explorer{background:#12303c;color:#9ce5c7;font-weight:600;border-color:#2c5560}
 @media(max-width:650px){#hc415-ws-selector{flex:1;max-width:none}}
 @media(max-width:900px){#hc415-project-view{grid-template-columns:1fr;grid-template-rows:minmax(180px,36dvh) minmax(0,1fr)}}
-/* HL-CHAT-006 §5: host-version label on the attachments panel. */
 #hc415-host-ver{display:block;padding:5px 12px 0;color:#8fb8b5;font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
-/* HL-CHAT-006 §3: "Files consulted" footer under assistant responses that referenced attached files. */
 .hc415-consulted{margin-top:9px;border-top:1px dashed #3d6a6f;padding-top:7px;color:#a9d9d4;font-size:12px}
 .hc415-consulted strong{display:block;letter-spacing:.05em;font-size:11px;color:#8fd8c6;text-transform:none}
 .hc415-consulted ul{margin:4px 0 0;padding-left:18px}
 .hc415-consulted li{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#cdeee6;overflow-wrap:anywhere}
-/* D3: consulted entries are buttons that open the resource in Projects */
 .hc415-consulted-link{all:unset;cursor:pointer;color:#cdeee6;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}
 .hc415-consulted-link:hover{text-decoration:underline;color:#9fe8d8}
-/* D2: the create/rename prompt dialog */
 .hc415-prompt{border:1px solid #3c6a70;border-radius:12px;background:#122a33;color:#d9efe9;padding:14px 16px;min-width:340px}
 .hc415-prompt::backdrop{background:rgba(0,0,0,.5)}
 .hc415-prompt h3{margin:0 0 8px;font:600 13px/1.3 system-ui,sans-serif;overflow-wrap:anywhere}
@@ -151,63 +126,38 @@
 .hc415-prompt-row{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .hc415-prompt-row button{padding:6px 12px;border-radius:7px;border:1px solid #2c5560;background:#0B2C30;color:#d9efe9;font:500 12px system-ui,sans-serif;cursor:pointer}
 .hc415-prompt-row button:hover{background:#20515a}
-/* D4/D1: unsaved and conflict markers in the tab strip */
 .hc415-tab[data-dirty="true"] .hc415-tab-label{color:#ffd489}
 .hc415-tab[data-conflict="true"]{box-shadow:inset 0 2px 0 #e0a23c}
-/* D13-3: resizable sidebar grip (grid column handle) */
 #hc415-sidebar-grip{grid-column:3;grid-row:1;justify-self:start;align-self:stretch;width:10px;margin-left:-5px;cursor:col-resize;z-index:5;background:transparent}
 #hc415-sidebar-grip:hover{background:linear-gradient(90deg,transparent,#69c7aa33,transparent)}
-/* D13-2: per-file SCM decorations in the explorer */
 .hc415-tree-row[data-scm="M"] .hc415-tree-label{color:#ffd489}
 .hc415-tree-row[data-scm="U"] .hc415-tree-label{color:#9fe8d8;font-style:italic}
 .hc415-scm-mark{font:600 10px ui-monospace,monospace;color:#e0a23c;margin-left:auto;padding:0 4px}
 .hc415-tree-row[data-scm="U"] .hc415-scm-mark{color:#69c7aa}
-/* D13-5: drop-target highlight */
 .hc415-tree-row.hc415-drop-target{outline:1px dashed #69c7aa;background:#0f3a44}
-/* D13-4: image previews in the file stage */
 .hc415-image-preview{max-width:100%;max-height:60vh;border-radius:8px;display:block;margin:8px auto}
-/* D13-6: read-only split pane */
 #hc415-split{margin-top:10px;border-top:1px solid #2c5560;min-height:120px;max-height:40dvh;overflow:hidden;display:flex;flex-direction:column}
-/* HA-010: display:flex above beats [hidden] — the pane rendered permanently.
-   Every toggled region carries its own guard; the split pane now does too. */
 #hc415-split[hidden]{display:none!important}
 .hc415-split-head{display:flex;align-items:center;gap:8px;padding:4px 8px;background:#0B2C30}
 .hc415-split-path{flex:1;font:11px ui-monospace,monospace;color:#8fd8c6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hc415-split-close{border:none;background:none;color:#d9efe9;cursor:pointer;font-size:14px}
 #hc415-split-body{flex:1;overflow:auto;padding:8px 10px;font:12px ui-monospace,monospace;color:#dcefe9;white-space:pre-wrap}
-/* D12: content search results */
 .hc415-search-hit{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;box-sizing:border-box;padding:5px 8px;border:none;border-radius:5px;background:none;color:#dcefe9;cursor:pointer;text-align:left;font:11px ui-monospace,monospace}
 .hc415-search-hit:hover{background:#20515a}
 .hc415-search-snippet{color:#8fb8b5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-/* ===== IDE workspace host =====
-   The Conversations heading and Chat/Project tabs are removed. The project host
-   fills the workspace directly; chat lives alongside as a sibling panel. No tab
-   bar, no hidden-attribute toggling — the hosts are direct children of the flex
-   section with no extra padding or nested card appearance. */
 #workspace-projects #project-focus-host{position:relative;flex:1 1 auto;min-height:0;display:flex}
-/* [hidden] is beaten by the display:flex above — keep the guard so the host can
-   never render while its workspace section is meant to be hidden. */
 #workspace-projects #project-focus-host[hidden]{display:none!important}
 #hc415-project-view{flex:1 1 auto;min-height:0;width:100%;display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px}
-/* The rail reuses #hc415-file-sidebar; it is a grid column now, not a chat flex
-   item, so unified-layout.css's flex sizing is inert here. Placement is EXPLICIT:
-   style.css's bare-aside rules (three of them) pin any aside outside the chat root
-   to grid-column:2/grid-row:2 — an explicit placement outranks them (two ids vs
-   0,1,1) and keeps the anatomy correct even if that guard regresses or a stale
-   stylesheet is in play. Rail = col 1 (the thread-list slot), stage = col 2. */
 #hc415-project-view #hc415-file-sidebar{grid-column:1;grid-row:1;flex:none;min-width:0;min-height:0;height:auto;max-height:none;overflow:hidden;border:0;border-radius:0}
 #hc415-stage{grid-column:2;grid-row:1;flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;padding:0;background:#0a2430;border:0;border-radius:0;overflow:hidden;font-size:13px;color:#e7f6f5}
 #hc415-stage .hc415-actions button{border:1px solid #2c5560;border-radius:5px;padding:7px 10px;background:transparent;color:#cfe9e2;cursor:pointer;font-size:12px}
 #hc415-stage .hc415-actions button:hover:not(:disabled){background:#12303c;border-color:#69c7aa}
 #hc415-stage .hc415-actions button:disabled{opacity:.55;cursor:wait}
 #hc415-stage #hc415-apply{background:#12303c;color:#9ce5c7;font-weight:600;border-color:#2c5560}
-/* V2 audit: the stage is the CONTENT column — the project's identity/sync state and
-   its three actions are the stage toolbar; the preview fills what remains. */
 .hc415-stage-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px 8px;margin:0;border-bottom:1px solid #1f3d47;flex:0 0 auto}
 .hc415-stage-head #hc415-info{padding:0;font-size:12px}
 .hc415-stage-head .hc415-actions{padding:0}
 #hc415-stage #hc415-stage-empty{margin:auto;padding:24px;color:#7f9aa0;font-size:12.5px;line-height:1.7;text-align:center;max-width:52ch}
-/* Context-aware empty state (spec phase 2 §7): a titled state, not a paragraph. */
 #hc415-stage #hc415-stage-empty{display:flex;flex-direction:column;align-items:center;gap:7px}
 #hc415-stage-empty .hc415-empty-title{color:#cfe9e2;font-size:14px;font-weight:600}
 #hc415-stage-empty .hc415-empty-hint{margin:0;max-width:56ch}
@@ -222,17 +172,7 @@
 #hc415-stage #hc415-file-editor{flex:1 1 auto;min-height:0;max-height:none}
 #hc415-stage #hc415-editor-lib{flex:1 1 auto;min-height:0;max-height:none}
 #hc415-stage #hc415-review{padding:12px 14px}
-/* The Projects workspace occupies the full main stage (user brief §4/§6): no
-   outer padding at any width, so the IDE reads as the application rather than a
-   card inside it. */
 
-/* ============================================================ IDE shell ====
-   The Project tab becomes a WORKSPACE: an icon activity bar, ONE sidebar view
-   at a time, a tabbed editor, a collapsible bottom panel and a status bar.
-   Appended last ON PURPOSE — this file's own earlier rules (and the 900px media
-   query above) set the old two-column grid at equal specificity, so these must
-   come after them to win. Structure the styles: background differences separate
-   regions, borders are for real divisions only. */
 #hc415-project-view{display:grid;grid-template-columns:48px 260px minmax(0,1fr);
     grid-template-rows:minmax(0,1fr);gap:0;overflow:hidden;background:#0a2430}
 #hc415-activity{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:center;gap:2px;
@@ -259,16 +199,12 @@
 #hc415-search:focus{outline:none;border-color:#69c7aa}
 #hc415-scm-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 10px}
 #hc415-scm-body #hc415-info{padding:0;font-size:12px;color:#a8d2cf}
-/* No attachment card in the Explorer — chat has its own attachment system. */
 #hc415-main{grid-column:3;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#0a2430}
 #hc415-editor-head{flex:0 0 auto;display:flex;align-items:stretch;min-height:30px;background:#071F21}
 #hc415-tabs{display:flex;align-items:stretch;min-width:0;overflow-x:auto}
 .hc415-tab{display:flex;align-items:center;gap:4px;max-width:200px;padding:0 8px 0 10px;background:#0d2b38;
     color:#cfe9e2;font-size:12px}
 .hc415-tab{cursor:pointer}
-/* Inactive tabs recede, the active one is the editor's identity: brighter text
-   plus a top accent. Without the inactive rule every open file competes equally
-   and the strip stops telling you which document you are actually in. */
 .hc415-tab[data-active="false"]{background:#0B2C30;color:#8fb8b5}
 .hc415-tab[data-active="false"] .hc415-tab-icon{opacity:.55}
 .hc415-tab[data-active="true"]{background:#0a2430;color:#e7f6f5;box-shadow:inset 0 2px 0 #69c7aa}
@@ -278,22 +214,14 @@
 .hc415-tab-close:hover{background:#12303c;color:#ffb3c0}
 .hc415-editor-tools{display:flex;align-items:center;gap:4px;margin-left:auto;padding:0 6px}
 .hc415-editor-tools .hc415-actions{display:flex;gap:4px;padding:0}
-/* The relocated Sync / Review actions inherit src/style.css's PROTOTYPE bare
-   `button` rule (green fill, 9px 14px padding), which is why they rendered as two
-   oversized blobs in the editor toolbar. The toolbar is a toolbar: small, flat,
-   secondary. Sync/Review stay reachable but stop competing with the editor. */
 #hc415-editor-head button{border:1px solid #2c5560;border-radius:5px;background:#0d2b38;color:#bcd8d4;
     font:500 11px system-ui,sans-serif;padding:3px 8px;margin:0;cursor:pointer;white-space:nowrap}
 #hc415-editor-head button:hover:not(:disabled){border-color:#69c7aa;color:#dcefe9}
 #hc415-editor-head button:disabled{opacity:.5;cursor:default}
-/* The rail's empty state is a door, not a dead end: with no workspace there is
-   nothing to browse, so offer the ONE action that resolves it. */
 #hc415-open-folder{align-self:flex-start;margin:4px 10px;border:1px solid #2c5560;border-radius:5px;background:transparent;
     color:#cfe9e2;font:500 12px system-ui,sans-serif;padding:4px 9px;cursor:pointer}
 #hc415-open-folder:hover{border-color:#69c7aa;color:#b8f4dc;background:#12303c}
 #hc415-main #hc415-stage{grid-column:auto;grid-row:auto;flex:1 1 auto;min-height:0;border:0;border-radius:0}
-/* HA-042: resizable — the grip sets an inline flex-basis; the cap is a guard,
-   not the size. */
 #hc415-bottom{flex:0 0 auto;display:flex;flex-direction:column;max-height:80%;background:#071F21}
 #hc415-bottom-grip{flex:0 0 auto;height:6px;cursor:row-resize;background:transparent}
 #hc415-bottom-grip:hover{background:linear-gradient(180deg,transparent,#69c7aa33,transparent)}
@@ -306,9 +234,6 @@
 #hc415-bottom-body{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 10px 10px}
 #hc415-bottom-body #hc415-status{padding:0;font-size:12px;color:#9fbfbd}
 #hc415-bottom-body #hc415-review{padding:0}
-/* Output pane (ex-build-spec §6.453 — doc removed; hermesha-unified-ui-spec.md
-   §4 — expandable execution/agent-activity cards): a timestamped
-   log stream fed by every status line and agent task event. */
 #hc415-pane-output{display:flex;flex-direction:column;min-height:0}
 #hc415-output-label{font-size:12px;letter-spacing:.06em;color:#8fb8b5;margin-bottom:4px}
 #hc415-log{flex:1 1 auto;min-height:0;overflow-y:auto;margin:4px 0 0;padding:0;list-style:none;font:12px/1.5 ui-monospace,monospace;color:#9fbfbd}
@@ -319,7 +244,6 @@
 #hc415-activity-log{flex:1 1 auto;min-height:0;overflow-y:auto;margin:4px 0 0;padding:0;list-style:none;font:12px/1.5 ui-monospace,monospace;color:#9fbfbd}
 #hc415-activity-log li{display:flex;gap:8px;padding:1px 0;border-bottom:1px dotted #10262f;white-space:pre-wrap}
 #hc415-activity-log time{color:var(--hlp-muted);flex:0 0 auto}
-/* Terminal pane — live PTY-backed shell over WebSocket. */
 #hc415-terminal-container{display:flex;flex-direction:column;min-height:0;height:100%;background:#071F21}
 #hc415-terminal-output{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 10px;background:#0A2427;color:#dcefe9;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
 #hc415-terminal-output[data-connected]{background:#0A2427;color:#e3f3ef}
@@ -328,15 +252,11 @@
 #hc415-terminal-input{flex:1;min-width:0;background:#0a2430;border:1px solid #315d63;border-radius:5px;color:#e3f3ef;font:13px ui-monospace,monospace;padding:5px 8px;outline:none}
 #hc415-terminal-input:focus{border-color:#69c7aa}
 #hc415-terminal-input:disabled{opacity:.5}
-/* Settings view (ex-build-spec §4 ⚙ — doc removed): live editor prefs, persisted
-   in this browser. */
 #hc415-view-settings{overflow-y:auto;padding:8px 10px}
 .hc415-set-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid #10262f;font-size:12px;color:#bcd8d4}
 .hc415-set-row .hc415-set-name{flex:1 1 auto}
 #hc415-view-settings input[type=number],#hc415-view-settings select{background:#0d242e;border:1px solid #315d63;color:#e3f6f7;border-radius:5px;padding:3px 6px;font:12px ui-monospace,monospace;width:96px}
 #hc415-view-settings input[type=checkbox]{accent-color:#69c7aa;width:15px;height:15px}
-/* The workspace row renders INSIDE the app status strip now (spec phase 2 §9) —
-   one bar, not two. A compact inline group, not a full-width grid row. */
 #hc415-ide-status{display:flex;align-items:center;min-width:0;padding:0 12px;
     border-left:1px solid #1c3a47;color:#a8d2cf;font-size:11px;line-height:24px;white-space:nowrap;overflow:hidden}
 #hc415-ide-status[hidden]{display:none!important}
@@ -346,36 +266,24 @@
 .hc415-status-item+.hc415-status-item::before{content:"·";margin:0 8px;color:#4f7a78}
 #hc415-ide-status-right .hc415-status-item+.hc415-status-item::before{margin:0 6px}
 #hc415-ide-status .hc415-status-item[data-kind="synced"]{color:#8fd0b8}
-/* Breadcrumb: the active document's path, between tabs and editor. */
 #hc415-breadcrumb{flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:3px 12px;overflow:hidden;
     background:#071F21;color:#8fb8b5;font:12px ui-monospace,monospace;white-space:nowrap}
 #hc415-breadcrumb[hidden]{display:none!important}
 .hc415-crumb{color:#8fb8b5}
 .hc415-crumb[data-last="true"]{color:#dcefe9}
 .hc415-crumb-sep{margin:0 3px;color:#4f7a78}
-/* Row context menu — the home for actions that must not be permanent buttons. */
 #hc415-rowmenu{position:fixed;z-index:60;display:flex;flex-direction:column;min-width:168px;padding:4px;
     background:#0f2b38;border:1px solid #2c5560;border-radius:7px;box-shadow:0 10px 28px #000a}
 #hc415-rowmenu[hidden]{display:none!important}
 .hc415-menu-item{padding:5px 9px;border:0;border-radius:5px;background:transparent;color:#dcefe9;
     font:12px system-ui,sans-serif;text-align:left;cursor:pointer}
 .hc415-menu-item:hover,.hc415-menu-item:focus-visible{background:#1b4a58;outline:none}
-/* The workspace dialog is the WORKSPACE HUB now — its register form gets the room
-   the rail used to give it permanently. */
 #hc415-ws-select #hc415-register{padding:0}
 #hc415-ws-select #hc415-project-list{padding:0;margin:0}
-/* [hidden] loses to ANY author display rule, so each toggled region needs its own
-   guard — the views are display:flex above and would otherwise all render at once. */
 #hc415-view-explorer[hidden],#hc415-view-search[hidden],#hc415-view-scm[hidden],#hc415-view-settings[hidden],
 #hc415-pane-changes[hidden],#hc415-pane-activity[hidden],#hc415-pane-terminal[hidden],#hc415-pane-output[hidden],#hc415-tabs[hidden]{display:none!important}
 @media(max-width:1100px){#hc415-project-view{grid-template-columns:48px minmax(200px,230px) minmax(0,1fr)}}
 
-/* ============================================================ P0 IDE palette ===
-   Projects Workspace UI Design & Wireframe spec §3 — the IDE gets its own
-   NEUTRAL dark surfaces, distinct from the dashboard teal. Structural surfaces
-   are zero-radius flat shells; the Hermesha accent is reserved for active
-   states. Appended last on purpose so it converts the Project workspace only —
-   the CHAT file-inspector surfaces above are left on the dashboard palette. */
 #hc415-project-view{background:var(--hlp-bg)}
 #hc415-activity{background:var(--hlp-bg)}
 #hc415-activity .hc415-activity-btn{color:var(--hlp-text-2)}
@@ -401,7 +309,6 @@
 .hc415-tree-row.hc415-drop-target{outline:1px dashed var(--hlp-accent);background:var(--hlp-hover)}
 #hc415-scm-body #hc415-info{color:var(--hlp-text-2)}
 #hc415-main{background:var(--hlp-bg)}
-/* stage + empty state (flat, neutral) */
 #hc415-stage{background:var(--hlp-bg);color:var(--hlp-text)}
 #hc415-stage .hc415-actions button{border:1px solid var(--hlp-border);background:transparent;color:var(--hlp-text-2)}
 #hc415-stage .hc415-actions button:hover:not(:disabled){background:var(--hlp-hover);border-color:var(--hlp-accent);color:var(--hlp-text)}
@@ -410,7 +317,6 @@
 #hc415-stage-empty .hc415-empty-title{color:var(--hlp-text)}
 #hc415-empty-open{border:1px solid var(--hlp-border);background:var(--hlp-hover);color:var(--hlp-text)}
 #hc415-empty-open:hover{border-color:var(--hlp-accent);color:var(--hlp-accent)}
-/* editor head, tabs, toolbar — neutral; active tab = editor surface + accent */
 #hc415-editor-head{background:var(--hlp-bg)}
 #hc415-editor-head button{border:1px solid var(--hlp-border);background:var(--hlp-surface);color:var(--hlp-text-2)}
 #hc415-editor-head button:hover:not(:disabled){border-color:var(--hlp-accent);color:var(--hlp-text)}
@@ -423,7 +329,6 @@
 .hc415-tab[data-dirty="true"] .hc415-tab-label{color:var(--hlp-mod)}
 #hc415-open-folder{border:1px solid var(--hlp-border);background:transparent;color:var(--hlp-text)}
 #hc415-open-folder:hover{border-color:var(--hlp-accent);color:var(--hlp-accent);background:var(--hlp-hover)}
-/* preview + editor + markdown body sit on the editor surface */
 #hc415-preview{background:var(--hlp-editor);border-top:1px solid var(--hlp-border)}
 .hc415-preview-head{border-bottom:1px solid var(--hlp-border)}
 #hc415-preview-path{color:var(--hlp-text-2)}
@@ -433,15 +338,12 @@
 #hc415-editor-lib{background:var(--hlp-editor);border-top:1px solid var(--hlp-border)}
 #hc415-md-view{background:var(--hlp-editor);color:var(--hlp-text);border-top:1px solid var(--hlp-border)}
 #hc415-md-view a{color:var(--hlp-accent)}
-/* breadcrumb */
 #hc415-breadcrumb{background:var(--hlp-bg);color:var(--hlp-text-2)}
 .hc415-crumb{color:var(--hlp-text-2)}
 .hc415-crumb[data-last="true"]{color:var(--hlp-text)}
-/* row context menu */
 #hc415-rowmenu{background:var(--hlp-surface);border:1px solid var(--hlp-border);box-shadow:0 10px 28px rgba(0,0,0,.6)}
 .hc415-menu-item{color:var(--hlp-text)}
 .hc415-menu-item:hover,.hc415-menu-item:focus-visible{background:var(--hlp-hover)}
-/* bottom panel: flat, collapsed default, neutral */
 #hc415-bottom{background:var(--hlp-bg)}
 .hc415-bottom-tab{color:var(--hlp-text-2)}
 .hc415-bottom-tab[aria-selected="true"]{color:var(--hlp-text);border-bottom-color:var(--hlp-accent)}
@@ -449,27 +351,18 @@
 #hc415-log,#hc415-activity-log{color:var(--hlp-text-2)}
 #hc415-log li,#hc415-activity-log li{border-bottom:1px dotted var(--hlp-border)}
 #hc415-log time,#hc415-activity-log time{color:var(--hlp-muted)}
-/* terminal: keep only because the panel may be present; neutral surface */
 #hc415-terminal-container{background:var(--hlp-bg)}
 #hc415-terminal-output{background:var(--hlp-editor);color:var(--hlp-text)}
 #hc415-terminal-input-row{background:var(--hlp-surface);border-top:1px solid var(--hlp-border)}
 #hc415-terminal-prompt{color:var(--hlp-accent)}
 #hc415-terminal-input{background:var(--hlp-editor);border:1px solid var(--hlp-border);color:var(--hlp-text)}
-/* settings rows */
 .hc415-set-row{border-bottom:1px solid var(--hlp-border);color:var(--hlp-text-2)}
 #hc415-view-settings input[type=number],#hc415-view-settings select{background:var(--hlp-surface);border:1px solid var(--hlp-border);color:var(--hlp-text)}
 #hc415-view-settings input[type=checkbox]{accent-color:var(--hlp-accent)}
-/* status strip inside the IDE — one compact 24px bar, neutral, no pill borders */
 #hc415-ide-status{border-left:1px solid var(--hlp-border);color:var(--hlp-text-2)}
 .hc415-status-item+.hc415-status-item::before{color:var(--hlp-muted)}
 #hc415-ide-status .hc415-status-item[data-kind="synced"]{color:var(--hlp-accent)}
 
-/* ============================================================ P1 activity + explorer ===
-   Projects spec §5/§6: 24px activity icons in a 48px bar with a 2px vertical
-   accent; the explorer root heading carries the hover-revealed New File / New
-   Folder / Refresh / Collapse All toolbar. Clicking the active activity
-   collapses the sidebar (/.ide-sidebar-collapsed) without letting the editor
-   jump tracks. */
 #hc415-activity .hc415-activity-btn{height:48px;width:44px}
 #hc415-activity .hc415-activity-btn svg{width:24px;height:24px}
 #hc415-project-view.ide-sidebar-collapsed{grid-template-columns:48px 0 minmax(0,1fr)}
@@ -483,12 +376,6 @@
 .hc415-explorer-root-tools .hc415-root-tool:hover:not(:disabled){background:var(--hlp-hover);border-color:var(--hlp-accent);color:var(--hlp-text)}
 .hc415-explorer-root-tools .hc415-root-tool:disabled{opacity:.5}
 
-/* P0-completion: the legacy chat-sidebar rule `#hc415-file-sidebar button`
-   (teal fill, same id+element specificity as its id) also styles every button
-   in the IDE EXPLORER — the Open Folder CTA, refresh/collapse/upload, tree
-   actions. Beat it inside #hc415-project-view so the IDE chrome stays neutral
-   and only the accent survives for hover/active. (Activity-bar buttons are
-   excluded — they carry their own borderless .hc415-activity-btn rule.) */
 #hc415-project-view #hc415-file-sidebar button{
     border:1px solid var(--hlp-border);background:var(--hlp-surface);color:var(--hlp-text-2);
     border-radius:var(--hlp-radius);padding:4px 9px;font-size:12px;cursor:pointer;white-space:nowrap}
@@ -496,25 +383,15 @@
 #hc415-project-view #hc415-file-sidebar button:disabled{opacity:.5}
 #hc415-project-view #hc415-open-folder{border:1px solid var(--hlp-border);background:var(--hlp-hover);color:var(--hlp-text)}
 #hc415-project-view #hc415-open-folder:hover{border-color:var(--hlp-accent);color:var(--hlp-accent);background:var(--hlp-selected)}
-/* neutral document + tree text; no teal frame telegraphing a bordered card */
 #hc415-project-view #hc415-file-sidebar{color:var(--hlp-text)}
 #hc415-project-view #hc415-file-tree{border:0}
-/* Cohesion fix (spec §18): the root-toolbar buttons were losing to the shared
-   `#hc-project-workspace button` teal fill — this double-id rule beats it, so
-   New File/New Folder/Refresh/Collapse All/Upload render flat neutral like the
-   rest of the IDE instead of teal outlined pills. */
 #hc415-project-view #hc415-explorer-root-tools .hc415-root-tool{
     border:1px solid var(--hlp-border);background:var(--hlp-surface);color:var(--hlp-text-2);
     border-radius:var(--hlp-radius);padding:3px 9px;font-size:11px;cursor:pointer;white-space:nowrap}
 #hc415-project-view #hc415-explorer-root-tools .hc415-root-tool:hover:not(:disabled){background:var(--hlp-hover);border-color:var(--hlp-accent);color:var(--hlp-text)}
 #hc415-project-view #hc415-explorer-root-tools .hc415-root-tool:disabled{opacity:.5}
-/* spec §3: structural elements are zero-radius — tree rows are structural */
 #hc415-project-view #hc415-file-sidebar .hc415-tree-row{border-radius:0}
 
-/* P4: Source Control activity — sync/review consolidate here, OFF the editor
-   chrome. Neutral panels + flat labeled toolbar; only hover/active borrow the
-   accent. The leading `#hc415-project-view` (two id selectors) is required to
-   beat the shared `#hc-project-workspace button` teal fill for every button. */
 #hc415-project-view #hc415-scm-body{display:flex;flex-direction:column;gap:8px;padding:6px 10px 10px;color:var(--hlp-text)}
 #hc415-project-view #hc415-scm-body .hc415-actions{display:flex;flex-direction:column;gap:6px;width:100%}
 #hc415-project-view #hc415-scm-body .hc415-actions button{
@@ -560,11 +437,6 @@
 #hc415-project-view .hc415-scm-file--openable{cursor:pointer}
 #hc415-project-view .hc415-scm-file--openable:hover .hc415-scm-path{color:var(--hlp-accent)}
 
-/* ============================================================ P2 Open Folder ===
-   Projects spec §7 — a dialog that browses the HOST computer's actual permitted
-   filesystem (/api/fs/list), one level per call, inside the allowed roots.
-   Flat neutral surfaces on the IDE palette; fold locations are the server's
-   permitted roots, never a hard-coded client list. */
 #hc415-openfolder{position:absolute;inset:0;z-index:5;background:var(--hlp-bg);display:flex;flex-direction:column;
     gap:12px;padding:17px;overflow:hidden;color:var(--hlp-text);font-size:13px}
 #hc415-openfolder button{border:1px solid var(--hlp-border);border-radius:var(--hlp-radius);padding:6px 10px;

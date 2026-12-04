@@ -32,16 +32,11 @@ a changed or unrecorded dependency set is refused and reported instead.
 
 import os
 
-#: The coding worker's home. Guest scripts are AUTHORED against CANONICAL_GUEST_HOME and immediately
-#: rewritten to GUEST_HOME by for_worker(), so the configured worker's own paths are what execute.
-#: CANONICAL_GUEST_HOME is only the default for a worker that still carries the historical /home/hermes
-#: layout; the Lenovo sets HERMES_LIFE_GUEST_HOME=/home/glenn and needs no compatibility symlink.
 CANONICAL_GUEST_HOME = '/home/hermes'
 GUEST_HOME = (os.environ.get('HERMES_LIFE_GUEST_HOME') or CANONICAL_GUEST_HOME).rstrip('/') or CANONICAL_GUEST_HOME
 PROJECTS_ROOT = GUEST_HOME + '/projects'
 EXPERIMENTS_ROOT = GUEST_HOME + '/experiments'
 WORKSPACES_ROOT = GUEST_HOME + '/workspaces'
-#: The agent CLI on the worker: <worker home>/.local/bin/hermes (the Lenovo's own path).
 HERMES_BIN = os.environ.get('HERMES_LIFE_GUEST_HERMES') or GUEST_HOME + '/.local/bin/hermes'
 
 def for_worker(script):
@@ -55,8 +50,6 @@ def for_worker(script):
         return script
     return script.replace(CANONICAL_GUEST_HOME, GUEST_HOME)
 
-
-#: Interpreter validation and resolution. Embedded in both guest scripts.
 ENV_RESOLVER = for_worker(r'''import json,os,pathlib,re,subprocess,sys
 EXPERIMENTS_ROOT='/home/hermes/experiments'
 def runtime_env():
@@ -104,7 +97,6 @@ def resolve_interpreter(preferred,legacy):
  return sys.executable,'system'
 ''')
 
-#: Environment provisioning. Embedded in the implementation guest script only.
 ENV_PROVISION = r'''import hashlib,json,pathlib,re,shutil,subprocess,sys
 PACKAGE_SPEC=re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]*(?:\[[A-Za-z0-9_,.-]+\])?\s*(?:(?:==|!=|<=|>=|~=|<|>)\s*[A-Za-z0-9.*+!_-]+(?:\s*,\s*(?:==|!=|<=|>=|~=|<|>)\s*[A-Za-z0-9.*+!_-]+)*)?(?:\s*;\s*[A-Za-z0-9_ .\'()=!<>-]+)?$')
 PROVENANCE='flow007.json'

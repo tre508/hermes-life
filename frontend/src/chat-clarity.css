@@ -1,9 +1,6 @@
-/* HL-CHAT-002B: high-contrast, differentiated readable output. */
+/* Typography and layout polish for assistant bubbles in the #hc-panel chat. */
 #hc-panel .hc-bubble.assistant { max-width:100%; width:100%; align-self:stretch; }
 #hc-panel .hc-bubble.assistant .hc-body { font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; font-size:17px; line-height:1.76; letter-spacing:.004em; color:#EFFEFF; max-width:76ch; padding:12px 16px; background:rgba(16, 50, 53, .54); border:1px solid rgba(115,173,190,.20); border-radius:11px; overflow-wrap:break-word; }
-/* Chat audit §1: 76ch is the right measure for prose and the wrong one for
-   technical output. Code, diffs, tables and logs break out of it — the whole
-   point of a wide workspace is not having to scroll a diff sideways. */
 #hc-panel .hc-bubble .hc-body:has(pre),
 #hc-panel .hc-bubble .hc-body:has(table),
 #hc-panel .hc-bubble .hc-body:has(> pre) { max-width:min(100%,1180px); }
@@ -12,7 +9,6 @@
 #hc-panel .hc-message-role--response { color:#82F0D0; }
 #hc-panel .hc-message-role--thought { color:#A7E2FF; }
 #hc-panel .hc-bubble.hc-thought .hc-body { font-size:15.5px; font-style:italic; line-height:1.65; color:#B8D8E8; background:rgba(39, 68, 86, .21); border-left:3px solid #91CFF2; max-width:76ch; }
-/* HL-CHAT-003 typography variants — thoughts (violet) vs response (mint/cyan). */
 #hc-panel .hc-bubble.hc-thought .hc-body strong { color:#D6F2FF; font-weight:640; }
 #hc-panel .hc-bubble.assistant:not(.hc-thought) .hc-body strong { color:#fff; }
 #hc-panel .hc-bubble.hc-thought .hc-body a { color:#A7E2FF; }
@@ -22,16 +18,11 @@
 #hc-panel .hc-bubble.hc-thought .hc-body blockquote { border-left-color:#91CFF2; color:#C2DFEE; background:rgba(39, 68, 86, .30); }
 #hc-panel .hc-bubble.assistant:not(.hc-thought) .hc-body blockquote { border-left-color:#77d4c6; color:#bed6dc; background:#17323b; }
 #hc-panel .hc-bubble.hc-thought .hc-body h2, #hc-panel .hc-bubble.hc-thought .hc-body h3, #hc-panel .hc-bubble.hc-thought .hc-body h4 { color:#A7E2FF; }
-/* V2 audit §3: the model/usage dashboard rows are gone — #hc-model-controls is a
-   hidden state holder (selects only); the visible controls are #hc-model-button and
-   #hc-usage-chip, and the detail panel is #hc-usage-popover (hermes-chat.css). */
-/* HL-CHAT-004 §2.4 expanded context details — only measured values, explicit unavailable otherwise. */
 #hc-panel .hc-context-details { padding:4px 2px 6px; background:transparent; }
 #hc-panel .hc-context-details-row { display:flex; justify-content:space-between; gap:12px; font-size:12px; color:#bddadf; padding:2px 0; }
 #hc-panel .hc-context-details-row:first-child { font-weight:700; color:#cfe9ec; border-bottom:1px solid #29444f; padding-bottom:4px; }
 #hc-panel .hc-context-details-row .hc-unavailable { color:#7fa3ab; font-style:italic; }
 #hc-panel .hc-context-details-note { color:#7fa3ab; font-style:italic; border-top:1px solid #29444f; margin-top:4px; padding-top:4px; }
-/* HL-CHAT-004 context pressure states on the meter. */
 #hc-context-bar.ok { accent-color:#6fd7bf; }
 #hc-context-bar.warn { accent-color:#e8b563; }
 #hc-context-bar.crit { accent-color:#f27a6c; }
@@ -45,8 +36,6 @@
 #hc-retry-models { border:1px solid #557986; border-radius:6px; padding:4px 9px; background:#14313f; color:#bde9ed; cursor:pointer; }
 #hc-context-label { white-space:normal !important; }
 
-/* HA-014/HA-037/HA-039 (Phase 3): markdown images, file-reference chips,
-   upload provenance badges, chip preview popover, attachment mode select. */
 .hc-md-image { max-width:min(100%,520px); max-height:380px; border-radius:10px; display:block; margin:8px 0; border:1px solid #2c5560; }
 .hc-file-ref { font:12px ui-monospace,monospace; color:#8fd8c6; background:#0f2b33; border:1px solid #2c5560; border-radius:6px; padding:1px 6px; cursor:pointer; }
 .hc-file-ref:hover { background:#143842; }

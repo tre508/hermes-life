@@ -1,10 +1,8 @@
-/** HL-AUTO-001 Phase 6: portfolio view pure helpers (state assembly, labels, event filter). */
+// Tests portfolio view helpers: opportunity ranking, project summaries, backend-derived actions and sync state, register input validation, and git change parsing.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-// portfolio-view.ts self-wires on import (redesign §4): stub the DOM BEFORE
-// the dynamic import so the install is inert under Node — the standard
-// pattern for self-wiring DOM modules in this repo.
 {
     const stub = {
         getElementById: () => null,
@@ -72,8 +70,6 @@ test('portfolio reacts to project-family events, not scheduler internals', () =>
         assert.ok(!portfolioEventRelevant(type), type);
     }
 });
-
-/* ===== HL-WORK-001 M2: registered projects ===== */
 
 const registered = (over: Partial<{ name: string; host_path: string; spec_path?: string | null; remote_path?: string | null; commit_hash?: string | null; synced_at?: string | null }> = {}):
     { name: string; host_path: string; spec_path?: string | null; remote_path?: string | null; commit_hash?: string | null; synced_at?: string | null } => ({

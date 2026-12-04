@@ -1,3 +1,4 @@
+# Tests opt-in autonomous queue execution across restart, plus cancel and retry controls.
 import time
 from fastapi.testclient import TestClient
 from hermes_life.app import create_app
@@ -23,8 +24,6 @@ def test_opt_in_queue_execution_and_restart(tmp_path):
             if current['state']=='completed':break
             time.sleep(.1)
         assert current['state']=='completed',current
-        # The adapter receives the persona/memory/report-augmented prompt, so the
-        # goal text is contained in the stored result rather than ending it.
         result=client.get('/api/tasks/'+current['task_id']).json()['result']
         assert 'Finish this test' in result
         client.put('/api/autonomy',json={'enabled':False})

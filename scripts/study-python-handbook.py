@@ -15,7 +15,6 @@ STATE = ROOT / 'study' / 'python-handbook' / 'manifest.json'
 API = os.environ.get('HERMES_LIFE_API', 'http://127.0.0.1:8766').rstrip('/')
 PDF = '/home/hermes/learning/python-handbook/The Ultimate Python Handbook.pdf'
 
-
 def api(method, path, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
     request = urllib.request.Request(API + path, data=data, method=method, headers={'Content-Type': 'application/json'} if data else {})
@@ -25,9 +24,7 @@ def api(method, path, payload=None):
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f'{method} {path}: HTTP {exc.code}: {exc.read(500).decode(errors="replace")}') from exc
 
-
 def remote_pages(args):
-    # Use the already-indexed PDF in the VM; do not download or write onto the host.
     code = r'''
 import json,sys
 from pathlib import Path
@@ -51,7 +48,6 @@ for i,page in enumerate(r.pages,1):
     pages=[json.loads(x) for x in run.stdout.splitlines() if x.strip()]
     if not pages: raise RuntimeError('No pages returned from VM')
     return pages
-
 
 def make_units(pages, chunk_size):
     """Create sequential study units without guessing chapter boundaries."""
@@ -78,11 +74,9 @@ def save(data):
     tmp.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
     tmp.replace(STATE)
 
-
 def load():
     if not STATE.is_file(): raise RuntimeError('Study plan missing: run prepare first')
     return json.loads(STATE.read_text())
-
 
 def prompt(unit, total):
     start,end=unit['start'],unit['end']
@@ -99,7 +93,6 @@ Run ONLY inside the isolated Hermes Life VM. The PDF is at {PDF}.
 
 Do not install packages globally, change the transport, modify the host, or alter the fixed persona.'''
 
-
 def prepare(args):
     if STATE.exists() and not args.replace:
         raise RuntimeError(f'Existing study plan at {STATE}; use status or --replace to regenerate')
@@ -115,18 +108,14 @@ def prepare(args):
     for u in units:print(f" {u['index']:02d}: {u['title']} (PDF {u['start']}–{u['end']})")
     print('Next: python3 scripts/study-python-handbook.py enqueue-next')
 
-
 def status():
     plan=load()
     goals={str(g.get('id')):g for g in api('GET','/api/goals') if isinstance(g,dict)} if False else None
-    # goal list shape can differ by release; status deliberately uses stored submission IDs only.
     for u in plan['units']:
         print(f"{u['index']:02d} {u['goal_status']:<12} id={u['goal_id'] or '-'}  {u['title']}")
 
-
 def enqueue():
     plan=load()
-    # Scheduler's goal-list envelope differs across releases, support both.
     response=api('GET','/api/goals')
     goals=response if isinstance(response,list) else response.get('goals',response.get('items',[]))
     if not isinstance(goals,list): raise RuntimeError('Unexpected /api/goals response; no goal submitted')
@@ -155,12 +144,9 @@ def enqueue():
             return
     save(plan);print('All study units completed (according to scheduler statuses).')
 
-
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('action',choices=['prepare','enqueue-next','status'])
-    # No worker default: source config/hermes-life-lenovo.env (or pass --vm/--user/--key) so this
-    # can never drive a machine that is no longer the coding worker.
     parser.add_argument('--vm',default=os.environ.get('HERMES_LIFE_VM_HOST'))
     parser.add_argument('--user',default=os.environ.get('HERMES_LIFE_VM_USER'))
     parser.add_argument('--key',default=os.environ.get('HERMES_LIFE_VM_KEY'))

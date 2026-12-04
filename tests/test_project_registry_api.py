@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 
 from hermes_life.app import create_app
 
-
 class FakeAdapter:
     def available(self):
         return True
@@ -22,7 +21,6 @@ class FakeAdapter:
 
     def cancel(self, task_id):
         return True
-
 
 def _git_repo(tmp_path, name='alpha'):
     root = tmp_path / name
@@ -37,19 +35,16 @@ def _git_repo(tmp_path, name='alpha'):
     git('commit', '-m', 'init')
     return root
 
-
 def test_register_list_changes_sync_contract(tmp_path, monkeypatch):
     root = _git_repo(tmp_path)
     monkeypatch.setenv('HERMES_LIFE_PROJECT_ROOT', str(tmp_path))
     with TestClient(create_app(tmp_path / 'life.db', FakeAdapter())) as client:
-        # Register: 201 with the registry row echoed back.
         r = client.post('/api/projects', json={'name': 'alpha', 'host_path': str(root), 'spec_path': 'README.md'})
         assert r.status_code == 201, r.text
         row = r.json()
         assert row['name'] == 'alpha'
         assert row['spec_path'] == 'README.md'
 
-        # GET list: the row the frontend cards render.
         r = client.get('/api/projects')
         assert r.status_code == 200
         projects = r.json()['projects']
@@ -57,8 +52,6 @@ def test_register_list_changes_sync_contract(tmp_path, monkeypatch):
         assert projects[0]['host_path'] == str(root)
         assert projects[0]['remote_path'] is None or projects[0]['remote_path'] == ''
 
-        # Changes before any sync: 200 against the live host repository —
-        # there is no work machine, so the sync gate never applies to review.
         r = client.get('/api/projects/alpha/changes')
         assert r.status_code == 200, r.text
         data = r.json()
@@ -67,15 +60,12 @@ def test_register_list_changes_sync_contract(tmp_path, monkeypatch):
         assert '---GIT-STATUS---' in data['output']
         assert '---END-DIFF---' in data['output']
 
-        # Sync without an SSH-transport adapter: 409, not a silent success.
         r = client.post('/api/projects/alpha/sync')
         assert r.status_code == 409, r.text
 
-        # Re-registering the same name to the same repo updates, not duplicates.
         r = client.post('/api/projects', json={'name': 'alpha', 'host_path': str(root)})
         assert r.status_code == 201
         assert len(client.get('/api/projects').json()['projects']) == 1
-
 
 def test_register_rejects_bad_name_and_out_of_root_paths(tmp_path, monkeypatch):
     monkeypatch.setenv('HERMES_LIFE_PROJECT_ROOT', str(tmp_path))

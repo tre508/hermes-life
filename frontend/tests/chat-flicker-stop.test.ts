@@ -1,11 +1,6 @@
-/**
- * Chat flicker + stop contract (uichange.md State B; diagnosis 2026-11-28).
- *  - Chat redraws only on a real change: setRunning is change-only and the trace
- *    refresh skips an unchanged read.
- *  - Home mirrors Chat's running state, shows Stop instead of Send, and stops via
- *    Chat's existing cancel handler.
- *  - Home refuses a submit while a task runs instead of silently ignoring it.
- */
+// Tests that running-state DOM updates are change-gated, trace refreshes skip unchanged reads, and Home mirrors chat running state with its own stop/cancel path.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

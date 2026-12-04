@@ -30,14 +30,11 @@ Environment:
 import math
 import os
 
-#: Characters per token used by the estimate. Four is the usual English
-#: average; it is an estimate, not a tokenizer, and is documented as such.
 CHARS_PER_TOKEN = 4
 
 DEFAULT_TOTAL_TOKENS = 16000
 DEFAULT_RESPONSE_RESERVE = 4000
 DEFAULT_CONVERSATION_RESERVE = 1000
-
 
 def estimate_tokens(text):
     """Approximate token count of a string.
@@ -49,7 +46,6 @@ def estimate_tokens(text):
         return 0
     return max(1, math.ceil(len(str(text)) / CHARS_PER_TOKEN))
 
-
 def _env_int(name, default):
     raw = os.environ.get(name)
     if not raw:
@@ -59,7 +55,6 @@ def _env_int(name, default):
     except (TypeError, ValueError):
         return default
     return value if value > 0 else default
-
 
 class ContextBudget:
     """A token budget for one assembled prompt."""
@@ -99,11 +94,8 @@ class ContextBudget:
                   'conversation_reserve': self.conversation_reserve,
                   'sections': [], 'dropped': []}
 
-        # HIGHEST priority is served FIRST: the identity and the user's own
-        # prompt claim their space before the least valuable context does.
-        # Sections are still emitted in the original (documented) order.
         order = sorted(range(len(sections)), key=lambda i: (-sections[i][2], i))
-        allowance = {i: None for i in range(len(sections))}  # None = keep whole
+        allowance = {i: None for i in range(len(sections))}
         remaining = available
         for i in order:
             name, text, _priority = sections[i]
@@ -116,7 +108,6 @@ class ContextBudget:
                 allowance[i] = 0
                 report['dropped'].append({'section': name, 'tokens': cost, 'reason': 'budget'})
                 continue
-            # Trim this section to what is left.
             keep_chars = remaining * CHARS_PER_TOKEN
             allowance[i] = keep_chars
             remaining = 0

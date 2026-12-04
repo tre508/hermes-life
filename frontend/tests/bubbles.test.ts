@@ -1,12 +1,6 @@
-/**
- * Tests for the bubble system (UI-VIS-007).
- *
- * Two scopes:
- *  - pure categorizeEvent (no DOM), exercised by the cases below.
- *  - live wire payload shapes from hermes_life/hermes_adapter.py / event loop.
- *  If a new event shape matters at runtime, add a case here so the adapter
- *  surfaces it without recreating a screenshot fixture.
- */
+// Tests bubble event categorisation (tool results, text, task lifecycle events) and BubbleController behavior.
+
+
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { categorizeEvent, BubbleController } from '../src/town-world/bubbles.ts';
@@ -22,8 +16,8 @@ describe('Bubble System - Event Categorization', () => {
     };
     const result = categorizeEvent(event);
     assert.ok(result !== null);
-    // §3: role is always the coordinator for hermes.* events; the tool name
-    // only determines the functional category.
+
+
     assert.strictEqual(result!.role, 'coordinator');
     assert.strictEqual(result!.content.functionalCategory, 'research');
     assert.strictEqual(result!.category, 'tool');
@@ -269,16 +263,13 @@ describe('Bubble System - Live wire payload shapes (UI-VIS-007 §6)', () => {
     };
     const result = categorizeEvent(event);
     assert.ok(result);
-    // "terminal" doesn't map cleanly to a specialist role (spec §3: never
-    // invent autonomous agents from tool usage), so the bubble stays on
-    // the coordinator — but the bubble still surfaces the actual command
-    // it was given.
+
     assert.strictEqual(result!.role, 'coordinator');
     assert.strictEqual(result!.category, 'tool');
     assert.strictEqual(result!.content.toolName, 'terminal');
     assert.strictEqual(result!.content.id, 'chatcmpl-tool-9abbdaf7b18d803e');
     assert.ok(result!.content.status === 'running');
-    // Meaningful headline from actual command (HL-TELEM-001)
+
     assert.ok(result!.content.headline.startsWith('Running:'));
     assert.ok(result!.content.headline.includes('git fetch origin'));
     assert.ok(result!.content.toolTarget!.includes('git fetch origin'));
@@ -379,7 +370,7 @@ describe('Bubble System - Live wire payload shapes (UI-VIS-007 §6)', () => {
     ].map((e) => ({ ...e, timestamp: new Date().toISOString() }));
     const results = events.map((e) => categorizeEvent(e));
     assert.ok(results.every((r) => r && r.category === 'thought' && r.content.taskId === 't1'));
-    // Each fragment replaces the last — newer headline wins.
+
     assert.strictEqual(results[2]!.content.headline, 'workspaces/hermes-life` is your live one.');
   });
 });
@@ -411,14 +402,11 @@ describe('Bubble System - Result bubble keeps original context', () => {
       timestamp: new Date().toISOString(),
     });
     assert.ok(use && result);
-    // Same id anchors the result to the same bubble the controller would
-    // resolve; the categorizer itself just shapes the per-event content.
+
+
     assert.strictEqual(use!.content.id, result!.content.id);
     assert.strictEqual(use!.content.toolTarget, '{"path":"frontend/src/main.ts"}');
-    // The result carries no input, so when the controller merges it with
-    // the existing bubble's content, the original target survives. The
-    // result's own content.toolTarget is empty here only because the
-    // payload had no input — that's the case we defend against.
+
     assert.ok(!result!.content.toolTarget || result!.content.toolTarget === '');
   });
 });
@@ -479,10 +467,7 @@ describe('Bubble System - Workflow event role mapping (live)', () => {
     assert.strictEqual(r!.content.status, 'failed');
   });
   test('implementation.review_decided → reviewer (override of planner "review" prefix)', () => {
-    // Implementation review routing lives in the planner regex today.
-    // The rule is "anything not implementation-prefix falls through". Pin
-    // the current behaviour so a future routing change is a deliberate
-    // test update rather than an accidental regression.
+
     const r = categorizeEvent({ type: 'implementation.review_decided', payload: { decision: 'accepted' }, task_id: 't', sequence: 1, timestamp: new Date().toISOString() });
     assert.ok(r);
     assert.strictEqual(r!.role, 'reviewer');
@@ -622,7 +607,7 @@ describe('Bubble System - Streaming text accumulation (HL-TELEM-001)', () => {
   test('multiple hermes.text fragments accumulate in details', () => {
     const c = new BubbleController();
 
-    // First fragment
+
     c.processEvent({
       type: 'hermes.text',
       sequence: 1,
@@ -631,7 +616,7 @@ describe('Bubble System - Streaming text accumulation (HL-TELEM-001)', () => {
       historical: false,
     });
 
-    // Second fragment
+
     c.processEvent({
       type: 'hermes.text',
       sequence: 2,
@@ -640,7 +625,7 @@ describe('Bubble System - Streaming text accumulation (HL-TELEM-001)', () => {
       historical: false,
     });
 
-    // Third fragment
+
     c.processEvent({
       type: 'hermes.text',
       sequence: 3,
@@ -654,11 +639,11 @@ describe('Bubble System - Streaming text accumulation (HL-TELEM-001)', () => {
     const bubble = bubbles[0];
     assert.strictEqual(bubble.category, 'thought');
     assert.strictEqual(bubble.content.taskId, 't1');
-    // Details should accumulate all fragments
+
     assert.ok(bubble.content.details!.includes('Analyzing the code...'));
     assert.ok(bubble.content.details!.includes('Found the issue in line 42.'));
     assert.ok(bubble.content.details!.includes('Fixing it now.'));
-    // Headline shows latest fragment
+
     assert.strictEqual(bubble.content.headline, 'Fixing it now.');
   });
 
@@ -673,7 +658,7 @@ describe('Bubble System - Streaming text accumulation (HL-TELEM-001)', () => {
       historical: false,
     });
 
-    // Same fragment again (simulating cumulative snapshot)
+
     c.processEvent({
       type: 'hermes.text',
       sequence: 2,
@@ -684,7 +669,7 @@ describe('Bubble System - Streaming text accumulation (HL-TELEM-001)', () => {
 
     const bubbles = c.getBubbles();
     assert.strictEqual(bubbles.length, 1);
-    // Should not have "HelloHello world"
+
     assert.ok(!bubbles[0].content.details!.includes('HelloHello'));
     assert.ok(bubbles[0].content.details!.includes('Hello world'));
   });
@@ -694,7 +679,7 @@ describe('Bubble System - Tool result correlation (HL-TELEM-001)', () => {
   test('tool_result updates tool_use bubble with outcome, preserving original headline', () => {
     const c = new BubbleController();
 
-    // Tool use
+
     c.processEvent({
       type: 'hermes.tool_use',
       sequence: 1,
@@ -707,7 +692,7 @@ describe('Bubble System - Tool result correlation (HL-TELEM-001)', () => {
       historical: false,
     });
 
-    // Tool result
+
     c.processEvent({
       type: 'hermes.tool_result',
       sequence: 2,
@@ -723,13 +708,13 @@ describe('Bubble System - Tool result correlation (HL-TELEM-001)', () => {
     const bubbles = c.getBubbles();
     assert.strictEqual(bubbles.length, 1);
     const bubble = bubbles[0];
-    // Original meaningful headline preserved
+
     assert.strictEqual(bubble.content.headline, 'Reading backend/research.py');
-    // Status updated to completed
+
     assert.strictEqual(bubble.content.status, 'completed');
-    // Details show result summary
+
     assert.ok(bubble.content.details!.includes('file content here'));
-    // Tool name and target preserved
+
     assert.strictEqual(bubble.content.toolName, 'read_file');
     assert.ok(bubble.content.toolTarget!.includes('backend/research.py'));
   });

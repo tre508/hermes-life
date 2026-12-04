@@ -1,16 +1,5 @@
-/**
- * §13 linked work lifecycle — one compact navigation strip, every record kind.
- *
- * Data comes from /api/workflow/status `chains` (redesign §13): a chain is the
- * read-only resolver's linkage discovery → curiosity → formulation → goal →
- * task → plan → run → verification → review, keyed by EVERY id that names a
- * record in it. This module only SHAPES it: stages without a linked record are
- * pending (○), never fabricated. Work without a build pipeline (research,
- * general assistance) renders only the stages its chain actually supports.
- *
- * No CSS import — the stylesheet lives in work-records.css (loaded once by
- * the shell), so tests can import this file directly.
- */
+// Renders chain lifecycle strips for work views: stage marks, jump navigation and cached chain loading.
+
 
 const s = (x: unknown): string => (typeof x === 'string' ? x : x == null ? '' : String(x));
 
@@ -23,13 +12,13 @@ export interface Chain {
     plan_id?: string | null;
     run_id?: string | null;
     verification?: { disposition?: unknown; blocker?: unknown; attempt?: unknown } | null;
-    /** linked record states, attached by the backend chain builder (§13 marks) */
+
     run_state?: string | null;
     plan_state?: string | null;
     goal_state?: string | null;
-    /** optional resolver stage ('active'|'in_progress'|'planning'|'build'|'history') */
+
     stage?: string | null;
-    /** resolver status/reason/next_action carried by /api/workflow/status chains */
+
     status?: string | null;
     reason?: string | null;
     next_action?: string | null;
@@ -37,8 +26,6 @@ export interface Chain {
 
 export type StageJump = { view: 'discoveries' | 'goals' | 'plans' | 'builds' | 'reviews' | 'tasks'; id?: string };
 
-/** Pure: the ordered stages a chain renders. Empty tail stages are omitted —
- *  research/general work shows no build pipeline instead of a fake one. */
 export function chainStages(chain: Chain): Array<{ key: string; label: string; id: string | null }> {
     const hasPlan = Boolean(chain.plan_id);
     const stages = [
@@ -55,9 +42,6 @@ export function chainStages(chain: Chain): Array<{ key: string; label: string; i
     return stages;
 }
 
-/** Pure: state glyph per stage — ✓ record exists and stage is behind the
- *  current one, ● the current stage, ○ pending. Stage existence comes from
- *  the chain's linked ids; the current stage from the linked records' states. */
 export function stageMark(stage: { key: string; id: string | null }, current: string): 'done' | 'current' | 'pending' | 'none' {
     if (!stage.id) return 'none';
     const order = ['discovery', 'goal', 'investigation', 'plan', 'build', 'review', 'applied'];
@@ -68,7 +52,7 @@ export function stageMark(stage: { key: string; id: string | null }, current: st
     return 'pending';
 }
 
-/** Pure: where a strip stage navigates. */
+
 export function stageJump(stage: { key: string; id: string | null }): StageJump | null {
     if (!stage.id) return null;
     switch (stage.key) {
@@ -91,13 +75,11 @@ const node = (tag: string, text = '', cls = ''): HTMLElement => {
 };
 
 export interface StripOptions {
-    /** Called when a stage is clicked. When unset, the canonical navigation
-     *  state handles it (openWorkView + typed selection). */
+    
+
     onNavigate?: (jump: StageJump) => void;
 }
 
-/** Current stage derived from the chain's own linked record states — the same
- *  states the backend resolver trusts, no second derivation of truth. */
 export function currentStageOf(chain: Chain): string {
     const runState = s((chain as Chain & { run_state?: unknown }).run_state).toLowerCase();
     if (chain.run_id) {
@@ -111,11 +93,6 @@ export function currentStageOf(chain: Chain): string {
     return 'investigation';
 }
 
-/**
- * The compact linked strip: `✓ Discovery → ● Investigation → ○ Plan`.
- * Clicking a linked stage hands the jump to onNavigate (or dispatches the
- * canonical navigation events when no handler is given).
- */
 export function lifecycleStrip(chain: Chain, opts: StripOptions = {}): HTMLElement {
     const strip = node('div', '', 'lc-strip');
     const current = currentStageOf(chain);
@@ -141,16 +118,16 @@ export function lifecycleStrip(chain: Chain, opts: StripOptions = {}): HTMLEleme
     if (!chain.plan_id && stages.length <= 3) {
         strip.append(node('span', '· no build pipeline for this work', 'lc-note'));
     }
-    // Fused blocker/status note (§13): the resolver's `reason` rendered under the
-    // stages as its own line — e.g. "awaiting authorization to implement".
+
+
     const reason = s(chain.reason);
     if (reason) strip.append(node('span', reason, 'lc-reason'));
     return strip;
 }
 
 function defaultNavigate(jump: StageJump): void {
-    // Canonical API, lazily imported so Node tests of the pure helpers never
-    // load the navigation stack.
+
+
     void import('./navigation-state.ts').then((nav) => {
         if (jump.view === 'tasks' && jump.id) {
             nav.openTask(jump.id, { destination: 'work' });
@@ -164,7 +141,7 @@ function defaultNavigate(jump: StageJump): void {
     });
 }
 
-/** Fetch + cache the workflow snapshot's chain index. Callers share one copy. */
+
 let chainsCache: { at: number; chains: Record<string, Chain> } | null = null;
 const CHAINS_TTL_MS = 15000;
 
@@ -177,11 +154,6 @@ export async function loadChains(force = false): Promise<Record<string, Chain>> 
     return chainsCache.chains;
 }
 
-/**
- * Mount the strip for one record id into `host` once the chain index loads.
- * A record with no chain entry leaves the host empty — honest absence, the
- * consumer renders no strip instead of a fabricated one.
- */
 export async function mountLifecycleStrip(host: HTMLElement, recordId: string, opts: StripOptions = {}): Promise<void> {
     try {
         const chains = await loadChains();

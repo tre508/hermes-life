@@ -50,13 +50,12 @@ COOKIE_NAME = 'hl_gate'
 PBKDF2_ITERATIONS = 600_000
 DEFAULT_SESSION_HOURS = 12
 MAX_FAILURES = 10
-FAILURE_WINDOW = 300  # seconds
+FAILURE_WINDOW = 300
 DEFAULT_RP_ID = 'hermeshaplease.com'
 DEFAULT_ORIGIN = 'https://dev.hermeshaplease.com'
-CHALLENGE_TTL = 300  # seconds
+CHALLENGE_TTL = 300
 KIND_REGISTER = 0
 KIND_AUTHENTICATE = 1
-
 
 def hash_password(password: str) -> str:
     """pbkdf2_sha256$<iterations>$<salt_b64>$<hash_b64> — the storage format."""
@@ -68,13 +67,9 @@ def hash_password(password: str) -> str:
         base64.b64encode(digest).decode(),
     )
 
-
 class GateConfig:
     def __init__(self):
         self.hash = os.getenv('HERMES_LIFE_GATE_PASSWORD_HASH', '').strip()
-        # The entrance image is opt-in: only an explicit HERMES_LIFE_GATE_IMAGE
-        # produces an image URL — no env value means no image (the status
-        # contract pins this: unconfigured image -> image_url None).
         self.image = os.getenv('HERMES_LIFE_GATE_IMAGE', '').strip()
         try:
             self.session_hours = float(os.getenv('HERMES_LIFE_GATE_SESSION_HOURS',
@@ -85,18 +80,9 @@ class GateConfig:
         self.origin = os.getenv('HERMES_LIFE_GATE_ORIGIN', DEFAULT_ORIGIN).strip()
         store = os.getenv('HERMES_LIFE_GATE_PASSKEY_STORE', '').strip()
         self.passkey_store = Path(store) if store else None
-        # The gate is ON with a password hash OR a configured passkey store, so
-        # a passkey-only deployment works without any hash at all.
         self.enabled = bool(self.hash or self.passkey_store)
         self.has_password = self.hash != ''
-        # HA-018: fail-closed switch for public deployments. With
-        # HERMES_LIFE_GATE_REQUIRED=1 a missing credential set must abort
-        # startup instead of silently serving every /api/* and /ws/*
-        # unauthenticated; without the flag nothing changes for local dev and
-        # tests (the gate stays opt-in).
         self.required = os.getenv('HERMES_LIFE_GATE_REQUIRED', '').strip() == '1'
-        # HA-018: the gate state is logged at startup either way — a silently
-        # disabled gate on the tunneled deployment is the failure mode here.
         print('[entrance-gate] startup gate state: {} (password={}, '
               'passkey_store={})'.format(
                   'ENABLED' if self.enabled else 'DISABLED',
@@ -109,18 +95,9 @@ class GateConfig:
                 'HERMES_LIFE_GATE_PASSWORD_HASH nor '
                 'HERMES_LIFE_GATE_PASSKEY_STORE is configured — refusing to '
                 'serve the API unauthenticated')
-        # Challenge store: challenge (b64url) -> (kind, expiry). In-memory is
-        # correct for a single-process, single-user gate.
         self._challenges: dict[str, tuple[int, float]] = {}
         self._failures: dict[str, list[float]] = {}
-        # HA-021: server-side session set, sid -> expiry. Same single-process
-        # posture as the challenge store: restarts and deploys deliberately
-        # kill every outstanding session.
         self._sessions: dict[str, float] = {}
-        # Cookie-signing key: a dedicated env value when configured, otherwise
-        # derived from the password hash (rotating the password then
-        # invalidates every outstanding session cookie), otherwise from the
-        # passkey store path so a hashless passkey-only gate still signs cookies.
         if os.getenv('HERMES_LIFE_GATE_COOKIE_KEY', '').strip():
             seed = 'cookie:' + os.environ['HERMES_LIFE_GATE_COOKIE_KEY'].strip()
         elif self.hash:
@@ -128,8 +105,6 @@ class GateConfig:
         else:
             seed = 'store:' + str(self.passkey_store)
         self.key = hashlib.sha256(seed.encode()).digest()
-
-    # ---- passkey plumbing -------------------------------------------------
 
     def passkey_credentials(self) -> list[dict]:
         """All registered credential records (empty when none).
@@ -147,7 +122,7 @@ class GateConfig:
             return []
         creds = record.get('credentials')
         if creds is None and record.get('credential_id'):
-            creds = [record]  # legacy single-credential format
+            creds = [record]
         if not isinstance(creds, list):
             return []
         return [c for c in creds if isinstance(c, dict) and c.get('credential_id')]
@@ -212,8 +187,6 @@ class GateConfig:
         if not self.enabled or not token:
             return False
         parts = token.split('.')
-        # v1 tokens are rejected outright after the rotation: every session
-        # dies on upgrade, which is the desired posture for leaked cookies.
         if len(parts) != 4 or parts[0] != 'v2':
             return False
         sid, exp_raw, sig = parts[1], parts[2], parts[3]
@@ -267,13 +240,11 @@ class GateConfig:
         self._failures[client] = recent
         return True
 
-
 def _cookie_header_value(scope) -> str:
     for k, v in scope.get('headers') or []:
         if k == b'cookie':
             return v.decode('latin-1')
     return ''
-
 
 def _cookie_token(scope) -> str | None:
     for part in _cookie_header_value(scope).split(';'):
@@ -281,7 +252,6 @@ def _cookie_token(scope) -> str | None:
         if name == COOKIE_NAME:
             return value
     return None
-
 
 def _client_id(scope) -> str:
     """Rate-limit identity for one request.
@@ -304,10 +274,8 @@ def _client_id(scope) -> str:
     client = scope.get('client') or ('unknown', 0)
     return str(client[0])
 
-
 def add_gate_middleware(app: FastAPI, config: GateConfig) -> None:
     app.add_middleware(GateMiddleware, config=config)
-
 
 class GateMiddleware:
     """Pure-ASGI boundary: refuses unauthenticated /api/* and /ws/* traffic.
@@ -327,15 +295,6 @@ class GateMiddleware:
         if path.startswith('/api/entrance') or path == '/health':
             await self.app(scope, receive, send)
             return
-        # Loopback trust (user brief, 2026-12-03): requests whose Host is the
-        # machine itself AND which carry no proxy-forwarding headers come from
-        # the desktop shell, local browsers or tests. The backend binds
-        # 127.0.0.1 only, so nothing off-host can reach it directly — but the
-        # tunnel ALSO arrives via localhost (cloudflared → vite proxy →
-        # backend), and cloudflared always attaches CF-Connecting-IP /
-        # X-Forwarded-For. Those headers are the reliable discriminator: a
-        # remote client cannot make them absent, so spoofing them keeps the
-        # gate ON (fail-safe direction). Direct local requests carry none.
         fwd = False
         hostname = ''
         for k, v in scope.get('headers', []):
@@ -361,18 +320,12 @@ class GateMiddleware:
             await send({'type': 'websocket.accept'})
             await send({'type': 'websocket.close', 'code': 4401})
 
-
 class UnlockInput(BaseModel):
     password: str = Field(min_length=1, max_length=256)
-
 
 def add_gate_routes(app: FastAPI, config: GateConfig) -> None:
     @app.get('/api/entrance/status')
     def status(request: Request):
-        # Loopback trust: the desktop shell and local browsers are the machine
-        # itself — report the gate as off so the UI releases without a password.
-        # Same discriminator as the middleware: loopback Host AND no
-        # proxy-forwarding headers (the tunnel always carries them).
         hostname = (request.headers.get('host') or '').lower()
         local = hostname.rsplit(':', 1)[0] if ':' in hostname else hostname
         forwarded = any(request.headers.get(h) for h in
@@ -389,8 +342,6 @@ def add_gate_routes(app: FastAPI, config: GateConfig) -> None:
                 'authenticated': config.verify_token(_cookie_token(request.scope)),
                 'image_url': image_url,
                 'passkey_available': bool(config.enabled and config.passkey_credentials()),
-                # HL-AUTH-003: password unlock is bootstrap-only — it is offered
-                # (and works) until the first credential exists, never after.
                 'password_unlock_available': bool(config.enabled and config.has_password
                                                   and not config.passkey_credentials())}
 
@@ -399,8 +350,6 @@ def add_gate_routes(app: FastAPI, config: GateConfig) -> None:
         if not config.enabled:
             raise HTTPException(404, 'Gate is not configured')
         if config.passkey_credentials():
-            # Passkey-only: once a credential is registered the password form
-            # is dead everywhere, including the API surface.
             raise HTTPException(404, 'Password unlock is disabled — use your passkey')
         if not config.register_failure(_client_id(request.scope)):
             raise HTTPException(429, 'Too many attempts — wait a few minutes')
@@ -414,11 +363,7 @@ def add_gate_routes(app: FastAPI, config: GateConfig) -> None:
     def logout(request: Request):
         if not config.enabled:
             raise HTTPException(404, 'Gate is not configured')
-        # HA-021: revoke the session server-side first — clearing only the
-        # cookie left stolen cookies valid for the whole session window.
         config.revoke_token(_cookie_token(request.scope))
-        # Clear the gate cookie: *** + the shortest possible expiry so
-        # every browser honours it. The next request is unauthenticated again.
         cookie = f'{COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax'
         return JSONResponse({'ok': True}, headers={'set-cookie': cookie})
 
@@ -428,7 +373,6 @@ def add_gate_routes(app: FastAPI, config: GateConfig) -> None:
             raise HTTPException(404, 'Entrance image not configured')
         return FileResponse(config.image)
 
-
 def _session_cookie(request: Request, config: GateConfig) -> str:
     token = config.issue_token()
     max_age = int(config.session_hours * 3600)
@@ -437,10 +381,8 @@ def _session_cookie(request: Request, config: GateConfig) -> str:
     return (f'{COOKIE_NAME}={token}; Path=/; Max-Age={max_age}; '
             f'HttpOnly; SameSite=Lax' + ('; Secure' if secure else ''))
 
-
 def _b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip('=')
-
 
 def _from_b64url(value: str | bytes | None) -> bytes:
     if value is None:
@@ -450,18 +392,15 @@ def _from_b64url(value: str | bytes | None) -> bytes:
     pad = '=' * (-len(value) % 4)
     return base64.urlsafe_b64decode(value + pad)
 
-
 def _require_session(request: Request, config: GateConfig) -> None:
     if not config.verify_token(_cookie_token(request.scope)):
         raise HTTPException(401, 'Unlock the gate first')
-
 
 def _client_challenge(credential: dict) -> bytes:
     """Pull the raw challenge bytes out of the credential's clientDataJSON."""
     client_json = credential['response']['clientDataJSON']
     data = json.loads(_from_b64url(client_json))
     return _from_b64url(data['challenge'])
-
 
 def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
     """HL-AUTH-002 — WebAuthn passkey enrolment and passwordless unlock.
@@ -487,10 +426,6 @@ def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
         )
         raw = options.challenge
         config.store_challenge(raw, KIND_REGISTER)
-        # options_to_json() returns a JSON *string*; returning a str from a route
-        # makes FastAPI JSON-encode the string itself, so the browser receives
-        # "{\"rp\":...}" instead of an object and navigator.credentials.create()
-        # throws on it. Parse to a dict so the route returns a real object.
         return json.loads(options_to_json(options))
 
     @app.post('/api/entrance/webauthn/register')
@@ -513,7 +448,7 @@ def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
                 expected_rp_id=config.rp_id,
                 expected_origin=config.origin,
             )
-        except Exception as exc:  # webauthn raises on any invalid material
+        except Exception as exc:
             raise HTTPException(400, f'Passkey registration failed: {exc}') from exc
         new_credential = {
             'credential_id': _b64url(verified.credential_id),
@@ -521,9 +456,6 @@ def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
             'sign_count': verified.sign_count,
             'created_at': int(time.time()),
         }
-        # HL-AUTH-003: append, don't overwrite — 1Password registers a distinct
-        # credential per device. Re-registering the SAME credential id replaces
-        # its record instead of duplicating it.
         creds = [c for c in config.passkey_credentials()
                  if c.get('credential_id') != new_credential['credential_id']]
         creds.append(new_credential)
@@ -539,8 +471,6 @@ def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
         if not config.enabled:
             raise HTTPException(404, 'Gate is not configured')
         _require_session(request, config)
-        # Non-secret listing for the UI: no public keys (the credential id is
-        # not sensitive — the authenticator sends it on every login anyway).
         return {'credentials': [
             {'credential_id': c['credential_id'],
              'label': c.get('label') or 'passkey',
@@ -561,7 +491,6 @@ def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
                 id=_from_b64url(c['credential_id'])) for c in creds],
         )
         config.store_challenge(options.challenge, KIND_AUTHENTICATE)
-        # Same as register/options: return an object, not a JSON-encoded string.
         return json.loads(options_to_json(options))
 
     @app.post('/api/entrance/webauthn/authenticate')
@@ -579,9 +508,6 @@ def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
             raise HTTPException(400, 'Malformed credential payload') from exc
         if not config.take_challenge(challenge, KIND_AUTHENTICATE):
             raise HTTPException(400, 'Unknown or expired challenge')
-        # Match the assertion to its registered credential by id so each
-        # device's public key and sign counter are verified against its own
-        # record. Unknown ids are refused before any crypto runs.
         try:
             presented = _b64url(_from_b64url(credential.get('rawId')
                                              or credential.get('id') or ''))
@@ -600,7 +526,7 @@ def add_passkey_routes(app: FastAPI, config: GateConfig) -> None:
                 credential_public_key=_from_b64url(record['public_key']),
                 credential_current_sign_count=int(record.get('sign_count', 0)),
             )
-        except Exception as exc:  # webauthn raises on any invalid signature
+        except Exception as exc:
             raise HTTPException(401, f'Passkey verification failed: {exc}') from exc
         creds = [({**c, 'sign_count': verified.new_sign_count}
                   if c is record else c) for c in creds]

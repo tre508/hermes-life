@@ -17,13 +17,12 @@ from hermes_life.store import Store
 FAKE_COMMIT = 'a' * 40
 ALLOWLIST = ['/home/hermes/experiments']
 
-
 class FakeSSH:
     """Records scripts; configurable failure. Returns a fake commit on success."""
 
     def __init__(self, fail=None, cleanup='cleaned'):
         self.scripts = []
-        self.fail = fail          # None | 'exists' | 'crash'
+        self.fail = fail
         self.cleanup = cleanup
 
     def __call__(self, script):
@@ -38,7 +37,6 @@ class FakeSSH:
             return FAKE_COMMIT + '\n'
         return 'ok\n'
 
-
 def _world(tmp_path):
     store = Store(tmp_path / 'auto.db')
     migrate(store.connection)
@@ -48,10 +46,8 @@ def _world(tmp_path):
     bootstrapper = ProjectBootstrapper(store, policy, ssh=ssh)
     return store, policy, registry, bootstrapper, ssh
 
-
 def _approved_proposal(policy, registry, mode='independent'):
     policy.configure(mode=mode, allowlist=ALLOWLIST)
-    # Repo creation is grant-only (Phase 7 tightening): a bounded, audited grant is required.
     policy.grant('create_project_repo', project_id=None, scope={'allowlist': ALLOWLIST},
                  rationale='Phase 3 test bootstrap within the experiments allowlist')
     opportunity = registry.ingest('repeated_workflow', 'Automate exports',
@@ -61,7 +57,6 @@ def _approved_proposal(policy, registry, mode='independent'):
         registry.propose(opportunity['id'], 'Export tool',
                          'A bounded CLI export tool for weekly summaries')['id'],
         True, rationale='Approved for bootstrap testing')
-
 
 def test_approved_proposal_bootstraps_registered_project(tmp_path):
     store, policy, registry, bootstrapper, ssh = _world(tmp_path)
@@ -81,7 +76,6 @@ def test_approved_proposal_bootstraps_registered_project(tmp_path):
     assert project['status'] == 'active'
     assert project['spec_sha256'] == record['spec_sha256']
 
-
 def test_denied_proposal_makes_no_writes(tmp_path):
     store, policy, registry, bootstrapper, ssh = _world(tmp_path)
     policy.configure(mode='suggest', allowlist=[])
@@ -92,7 +86,6 @@ def test_denied_proposal_makes_no_writes(tmp_path):
         registry.propose(opportunity['id'], 'Export tool',
                          'A bounded CLI export tool for weekly summaries')['id'],
         False, rationale='Not worth building yet')
-    # An explicitly REJECTED proposal must never bootstrap.
     try:
         bootstrapper.bootstrap(proposal['id'], 'export-tool',
                                '/home/hermes/experiments/export-tool')
@@ -100,7 +93,6 @@ def test_denied_proposal_makes_no_writes(tmp_path):
     except BootstrapError:
         raised = True
     assert raised
-    # And the policy default (observe) denies repository creation too.
     policy.configure(mode='observe')
     policy_check_raised = False
     try:
@@ -112,11 +104,9 @@ def test_denied_proposal_makes_no_writes(tmp_path):
     assert bootstrapper.projects() == []
     assert bootstrapper.list_bootstraps() == []
 
-
 def test_policy_and_scope_gates_fire_before_any_vm_write(tmp_path):
     store, policy, registry, bootstrapper, ssh = _world(tmp_path)
     proposal = _approved_proposal(policy, registry, mode='independent')
-    # Empty allowlist: creation is authorized by mode but not scoped anywhere.
     policy.configure(mode='independent', allowlist=[])
     try:
         bootstrapper.bootstrap(proposal['id'], 'export-tool',
@@ -125,7 +115,6 @@ def test_policy_and_scope_gates_fire_before_any_vm_write(tmp_path):
     except BootstrapError as exc:
         raised = 'allowlist' in str(exc)
     assert raised
-    # Path outside the allowlist.
     policy.configure(mode='independent', allowlist=['/home/hermes/experiments'])
     try:
         bootstrapper.bootstrap(proposal['id'], 'export-tool', '/home/hermes/other/tool')
@@ -134,7 +123,6 @@ def test_policy_and_scope_gates_fire_before_any_vm_write(tmp_path):
         raised = 'allowlist' in str(exc)
     assert raised
     assert ssh.scripts == [], 'scope denial must happen before the transport is used'
-
 
 def test_bootstrap_is_idempotent_per_proposal(tmp_path):
     store, policy, registry, bootstrapper, ssh = _world(tmp_path)
@@ -146,7 +134,6 @@ def test_bootstrap_is_idempotent_per_proposal(tmp_path):
     assert second['id'] == first['id']
     assert len(ssh.scripts) == 1, 'an active bootstrap must not re-run on the VM'
 
-
 def test_midflight_failure_rolls_back_and_allows_retry(tmp_path):
     store, policy, registry, bootstrapper, ssh = _world(tmp_path)
     ssh.fail = 'crash'
@@ -155,14 +142,12 @@ def test_midflight_failure_rolls_back_and_allows_retry(tmp_path):
                                     '/home/hermes/experiments/export-tool')
     assert record['status'] == 'rolled_back'
     assert bootstrapper.projects() == [], 'a failed bootstrap must not register a project'
-    # The cleanup probe ran; no blind deletion of unknown state.
     assert any('rm -rf' in s for s in ssh.scripts)
     ssh.fail = None
     retried = bootstrapper.bootstrap(proposal['id'], 'export-tool',
                                      '/home/hermes/experiments/export-tool')
     assert retried['status'] == 'active'
     assert bootstrapper.project('export-tool') is not None
-
 
 def test_ambiguous_failure_requires_recovery(tmp_path):
     store, policy, registry, bootstrapper, ssh = _world(tmp_path)
@@ -177,7 +162,6 @@ def test_ambiguous_failure_requires_recovery(tmp_path):
         raised = 'recovery_required' in str(exc)
     assert raised
     assert bootstrapper.list_bootstraps()[0]['status'] == 'recovery_required'
-    # Retrying while unreconciled is blocked, not silently destructive.
     try:
         bootstrapper.bootstrap(proposal['id'], 'export-tool',
                                '/home/hermes/experiments/export-tool')
@@ -186,7 +170,6 @@ def test_ambiguous_failure_requires_recovery(tmp_path):
         raised = True
     assert raised
     assert bootstrapper.projects() == []
-
 
 def test_existing_target_path_fails_without_modification(tmp_path):
     store, policy, registry, bootstrapper, ssh = _world(tmp_path)
@@ -199,12 +182,10 @@ def test_existing_target_path_fails_without_modification(tmp_path):
     assert not any('rm -rf' in s for s in ssh.scripts), \
         'an untouched pre-existing path must never be deleted'
 
-
 def test_phase3_api_surface_and_restart(tmp_path):
     from hermes_life.bootstrap import ProjectBootstrapper
     db = tmp_path / 'api.db'
     with TestClient(create_app(database=db, adapter=FakeAdapter())) as client:
-        # Observe mode: bootstrap is denied with 403 and nothing is written.
         runtime = client.app.state.runtime
         policy = client.app.state.autonomy_policy
         registry = client.app.state.opportunities
@@ -220,8 +201,6 @@ def test_phase3_api_surface_and_restart(tmp_path):
             'remote_path': '/home/hermes/experiments/export-tool'})
         assert denied.status_code == 403
         assert client.get('/api/autonomy/projects').json()['projects'] == []
-        # Approve the action explicitly with a bounded grant; with the FakeAdapter there is
-        # no SSH transport, so the API must fail with a classified 409, not a 500.
         policy.configure(mode='independent', allowlist=['/home/hermes/experiments'])
         client.post('/api/approvals', json={
             'action': 'create_project_repo',
@@ -233,7 +212,6 @@ def test_phase3_api_surface_and_restart(tmp_path):
     with TestClient(create_app(database=db, adapter=FakeAdapter())) as restored:
         assert restored.get('/api/bootstraps').json()['bootstraps']
         assert restored.get('/api/autonomy/projects').json()['projects'] == []
-
 
 class FakeAdapter:
     def available(self):return True

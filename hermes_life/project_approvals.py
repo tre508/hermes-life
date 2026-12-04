@@ -24,13 +24,8 @@ class ProjectApprovals:
     def __init__(self, manager):
         self.manager = manager
         self.lock = threading.RLock()
-        self.reviews = {}  # ephemeral: restart requires a fresh review
+        self.reviews = {}
 
-    # P4 backend change tracking: report a project's change sources as DISTINCT
-    # lists so the Source Control activity can render "Git modifications" (the
-    # host repository's dirty working tree) separately from "Work-machine
-    # changes" (the worker tree vs the synchronized immutable base). The client
-    # adds its third source — unsaved editor buffers — from its own dirtyDocs.
     @staticmethod
     def _parse_namestatus(zdata: str):
         """Parse `git diff --name-status -z` output → [{path,status}]. The -z
@@ -174,9 +169,6 @@ git diff --binary HEAD
 ''')
                 synced = True
             except (WorkspaceError, OSError) as exc:
-                # Worker unreachable or drifted from the synchronized base — the
-                # report stays useful (host git is authoritative), the work-machine
-                # source degrades, and the caller sees why.
                 return {'project': name, 'base_commit': p['commit_hash'], 'synced': False,
                         'git': hostinfo,
                         'work_machine': {'synced': False, 'dirty': False, 'files': []},
@@ -191,7 +183,7 @@ git diff --binary HEAD
                 try:
                     compare = self._compare_contents(name, files)
                 except Exception:
-                    compare = []  # compare is best-effort; the report survives
+                    compare = []
             return {'project': name, 'base_commit': p['commit_hash'], 'synced': synced,
                     'git': hostinfo,
                     'work_machine': {'synced': True, 'dirty': bool(files), 'files': files},
@@ -245,7 +237,6 @@ cd {root}
         p = self.manager._read(name)
         if not p.get('remote_path') or not p.get('commit_hash'):
             raise WorkspaceError('Synchronize this project before reviewing changes')
-        # Verify the current work-machine HEAD equals the synchronized immutable base.
         root = shlex.quote(p['remote_path'])
         output = self.manager._ssh(f'''set -eu
 cd {root}
@@ -263,7 +254,6 @@ printf '%s\\n' __HERMES_PATCH_END__
             raise WorkspaceError('No source changes to review')
         if len(diff.encode()) > 1_500_000:
             raise WorkspaceError('Diff is too large for in-app review')
-        # Detect symlinks/submodules; only regular files can be applied from the UI.
         if any(x in diff for x in ('new file mode 120000', 'new file mode 160000', 'old mode 120000', 'old mode 160000', 'new mode 160000')):
             raise WorkspaceError('Symlink or submodule changes need manual Git review')
         return p, diff
@@ -274,7 +264,6 @@ printf '%s\\n' __HERMES_PATCH_END__
             digest = hashlib.sha256(diff.encode()).hexdigest()
             review_id = secrets.token_urlsafe(24)
             self.reviews[review_id] = dict(name=name, digest=digest, base=p['commit_hash'], issued=time.monotonic())
-            # Bound in-memory token table.
             for key, rec in list(self.reviews.items()):
                 if time.monotonic()-rec['issued'] > 900:
                     self.reviews.pop(key, None)
@@ -293,9 +282,6 @@ printf '%s\\n' __HERMES_PATCH_END__
             if p['commit_hash'] != rec['base'] or hashlib.sha256(diff.encode()).hexdigest() != rec['digest']:
                 raise WorkspaceError('Work-machine content or synchronized base changed. Review again')
             host = Path(p['host_path']).resolve(strict=True)
-            # HA-026 residual: accept ANY configured root (primary + extras),
-            # matching _contained()/register() — primary-only re-validation
-            # wrongly refused every extra-root project at apply time.
             if not any(host.is_relative_to(a) for a in self.manager.allowed_roots):
                 raise WorkspaceError('Registered host path is no longer permitted')
             if self.manager._git(['rev-parse','HEAD'],host).strip() != rec['base']:
@@ -307,15 +293,10 @@ printf '%s\\n' __HERMES_PATCH_END__
                 proc = subprocess.run(args, cwd=host, input=payload, capture_output=True, timeout=40)
                 if proc.returncode:
                     raise WorkspaceError('Could not apply reviewed changes: '+proc.stderr.decode(errors='replace')[-700:])
-            # HA-006: the host tree just changed — shared file-change events so
-            # Projects/Chat see the applied files without a reload (ex-build-spec
-            # §4.4 — doc removed; apply contract HL-BUILD-005, engineering-contracts.md
-            # §10.6).
             self.manager.emit_applied_changes(name, host)
             return {'status':'applied', 'project':name, 'base_commit':rec['base'],
                     'sha256':rec['digest'], 'host_path':str(host),
                     'note':'Files changed in host working tree; changes were not committed or deployed'}
-
 
 def add_approval_routes(app, manager):
     approval=ProjectApprovals(manager)

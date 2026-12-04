@@ -22,18 +22,15 @@ import uuid
 
 from .store import now
 
-#: The evidence vocabulary (spec §5.1). 'unknown' is used for rows that
-#: predate classification — never guessed.
 EVIDENCE_CLASSES = (
-    'user_stated',      # the user said it
-    'observed',         # seen in a real exchange or artifact
-    'verified_execution',  # backed by a verified run/test result
-    'external',         # came from an external source (note, web, registry)
-    'inference',        # the model inferred it
-    'unknown',          # not classified
+    'user_stated',
+    'observed',
+    'verified_execution',
+    'external',
+    'inference',
+    'unknown',
 )
 
-#: Relations between memories (spec §7).
 RELATIONS = ('supports', 'supersedes', 'contradicts', 'related', 'recurring_reference')
 
 _TABLES = {
@@ -42,32 +39,24 @@ _TABLES = {
     'relational': 'hl_relational_memories',
 }
 
-#: Source-anchor kinds.
 SOURCE_KINDS = ('message', 'event', 'note', 'execution', 'external')
 
-#: Verification statuses (MEM-AUD-13). The spec asks for a verification
-#: STATUS, not an arbitrary confidence score.
 VERIFICATION_STATUSES = ('unverified', 'source_anchored', 'verified', 'refuted')
-
 
 def _table(kind):
     if kind not in _TABLES:
         raise ValueError(f'Unsupported memory kind: {kind}')
     return _TABLES[kind]
 
-
 def _columns(store, table):
     with store.lock:
         return {r[1] for r in store.connection.execute(f'PRAGMA table_info({table})')}
-
 
 class MemoryEvidence:
     """Evidence classification, disputes, relations and source anchors."""
 
     def __init__(self, store):
         self.store = store
-
-    # ---- evidence class -----------------------------------------------
 
     def classify(self, kind, ident, evidence_class, excerpt=None,
                  source_kind=None, source_id=None, note=None):
@@ -113,8 +102,6 @@ class MemoryEvidence:
             raise ValueError(f'{kind} memory not found')
         return row['evidence_class']
 
-    # ---- verification status -------------------------------------------
-
     def set_verification(self, kind, ident, status, note=None, actor=None):
         """Set whether a memory has been VERIFIED — not a confidence number.
 
@@ -155,8 +142,6 @@ class MemoryEvidence:
         if row is None:
             raise ValueError(f'{kind} memory not found')
         return {'verification_status': row['verification_status']}
-
-    # ---- disputes ------------------------------------------------------
 
     def mark_disputed(self, kind, ident, reason, contradicting_id=None):
         """Mark a memory as disputed (MEM-AUD-05).
@@ -217,8 +202,6 @@ class MemoryEvidence:
             raise ValueError(f'{kind} memory not found')
         return {'dispute_state': row['dispute_state'], 'reason': row['dispute_reason']}
 
-    # ---- relations -----------------------------------------------------
-
     def link(self, from_kind, from_id, to_kind, to_id, relation='related', note=None):
         """Record a relation between two memories."""
         if relation not in RELATIONS:
@@ -250,8 +233,6 @@ class MemoryEvidence:
                     (min(max(int(limit), 1), 500),)).fetchall()
         return [dict(r) for r in rows]
 
-    # ---- source anchors -------------------------------------------------
-
     def add_source(self, kind, ident, source_kind, source_id=None, excerpt=None):
         """Anchor a memory to the message / event / note it came from."""
         if source_kind not in SOURCE_KINDS:
@@ -276,8 +257,6 @@ class MemoryEvidence:
                 (ident,)).fetchall()
         return [dict(r) for r in rows]
 
-    # ---- supersede rationale -------------------------------------------
-
     def record_supersede(self, kind, old_id, new_id, rationale=None):
         """Persist WHY one memory superseded another.
 
@@ -292,8 +271,6 @@ class MemoryEvidence:
             'kind': kind, 'old_id': old_id, 'new_id': new_id,
             'rationale': rationale}, origin='memory_evidence')
         return {'old_id': old_id, 'new_id': new_id, 'rationale': rationale}
-
-    # ---- contradiction detection ----------------------------------------
 
     def detect_contradiction(self, kind, ident, text):
         """Flag a NEW memory as disputed when it contradicts an existing one.
@@ -322,7 +299,6 @@ class MemoryEvidence:
                                    contradicting_id=ident)
                 return {'contradicting_id': row['id']}
         return None
-
 
 def contradicts(text_a, text_b):
     """Conservative contradiction signal between two memory texts.

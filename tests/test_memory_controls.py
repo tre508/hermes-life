@@ -23,12 +23,10 @@ from hermes_life.memory_jobs import MemoryJobStore
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
-
 def seeded(path):
     store = Store(path)
     migrate(store.connection)
     return store
-
 
 def _seed_semantic(store):
     recall = Recall(store)
@@ -36,7 +34,6 @@ def _seed_semantic(store):
                            kind='preference', origin='explicit',
                            evidence_excerpt='I always want dark mode')
     return recall, row['id']
-
 
 def test_suppressed_semantic_memory_leaves_the_recall_context(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -48,15 +45,13 @@ def test_suppressed_semantic_memory_leaves_the_recall_context(tmp_path):
     controls.suppress('semantic', memory_id, reason='no longer true', actor='gayzer')
     assert 'dark mode' not in recall.retrieve(prompt, conversation_id='c1')
 
-    # Reversible: the memory comes back with its audit trail intact.
     controls.restore('semantic', memory_id, actor='gayzer')
     assert 'dark mode' in recall.retrieve(prompt, conversation_id='c1')
     ledger = controls.suppressions()
-    assert len(ledger) == 1  # one control entry, marked restored
+    assert len(ledger) == 1
     assert ledger[0]['action'] == 'suppress' and ledger[0]['actor'] == 'gayzer'
     assert ledger[0]['restored_at'] is not None
     assert ledger[0]['restored_by'] == 'gayzer'
-
 
 def test_delete_redacts_content_and_keeps_a_tombstone(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -75,7 +70,6 @@ def test_delete_redacts_content_and_keeps_a_tombstone(tmp_path):
     ledger = controls.suppressions()
     assert ledger[0]['action'] == 'delete'
 
-
 def test_suppressed_episodic_and_relational_leave_retrieval_and_update_projection(tmp_path, monkeypatch):
     store = seeded(tmp_path / 'life.db')
     vault = tmp_path / 'vault'
@@ -89,7 +83,6 @@ def test_suppressed_episodic_and_relational_leave_retrieval_and_update_projectio
     rel = relational.record(category='shared_reference', title='Shared greeting',
                              context='We keep referencing the same greeting pattern here.',
                              origin_conversation_id='c1')
-    # Retrieval sees both before suppression.
     assert episodic.relevant_context('greeting method')
     assert relational.relevant_context('greeting pattern')
 
@@ -99,13 +92,11 @@ def test_suppressed_episodic_and_relational_leave_retrieval_and_update_projectio
     assert not episodic.relevant_context('greeting method')
     assert not relational.relevant_context('greeting pattern')
 
-    # The vault projection must not keep advertising a suppressed record.
     ep_mirror = list(vault.rglob(ep['id'] + '.md'))
     rel_mirror = list(vault.rglob(rel['id'] + '.md'))
     assert ep_mirror and rel_mirror
     assert 'status: "suppressed"' in ep_mirror[0].read_text()
     assert 'status: "suppressed"' in rel_mirror[0].read_text()
-
 
 def test_scope_suppression_blocks_a_queued_formation_job(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -123,7 +114,6 @@ def test_scope_suppression_blocks_a_queued_formation_job(tmp_path):
     excluded = controls.excluded_by_policy('formation', conversation_id='c1', task_id='t1')
     assert excluded and 'c1' in excluded
 
-    # A worker that consults the policy skips the job instead of forming.
     from hermes_life.memory_jobs import MemoryJobWorker
     worker = MemoryJobWorker(store, jobs, {
         'formation': lambda j: ({'skipped': True, 'reason': excluded} if excluded else handler(j))})
@@ -131,7 +121,6 @@ def test_scope_suppression_blocks_a_queued_formation_job(tmp_path):
     assert calls == []
     assert jobs.get(job['id'])['status'] == 'skipped'
     assert 'c1' in json.loads(jobs.get(job['id'])['result'])['skipped']
-
 
 def test_controls_inspect_and_search(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -144,9 +133,7 @@ def test_controls_inspect_and_search(tmp_path):
     record = controls.inspect('semantic', memory_id)
     assert record['control']['status'] == 'suppressed'
     assert record['control']['suppressed_by'] == 'gayzer'
-    # Suppressed memories do not show up in search results.
     assert not [r for r in controls.search('dark mode') if r['id'] == memory_id]
-
 
 def test_unknown_memory_is_refused(tmp_path):
     store = seeded(tmp_path / 'life.db')

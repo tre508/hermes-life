@@ -13,7 +13,6 @@ import tempfile
 import pathlib
 from datetime import datetime, timedelta, timezone
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -22,11 +21,9 @@ def _store():
     migrate(store.connection)
     return store
 
-
 def _days_ago(days):
     stamp = datetime.now(timezone.utc) - timedelta(days=days)
     return stamp.isoformat()
-
 
 def _episodic(store, summary, created_at, triggers=None, title='Event'):
     from hermes_life.extended_memory import EpisodicMemory
@@ -44,7 +41,6 @@ def _episodic(store, summary, created_at, triggers=None, title='Event'):
         store.connection.commit()
     return ident
 
-
 def test_new_memories_are_not_eligible_for_consolidation():
     store = _store()
     from hermes_life.consolidation import MemoryConsolidation
@@ -55,12 +51,9 @@ def test_new_memories_are_not_eligible_for_consolidation():
     result = consolidation._consolidate_episodic()
     assert result['actioned'] == 0
 
-
 def test_similarity_without_corroboration_does_not_merge():
     store = _store()
     from hermes_life.consolidation import MemoryConsolidation
-    # Same vocabulary, but 400 days apart and no shared triggers: two
-    # different events that happen to share words.
     _episodic(store, 'The greeting method failed during the release window.',
               _days_ago(400), triggers=['greeting'])
     _episodic(store, 'The greeting method failed during the release window.',
@@ -69,7 +62,6 @@ def test_similarity_without_corroboration_does_not_merge():
     result = consolidation._consolidate_episodic()
     assert result['actioned'] == 0
     assert any(d['action'] == 'candidate_only' for d in result['details'])
-
 
 def test_corroborated_duplicates_are_merged():
     store = _store()
@@ -85,7 +77,6 @@ def test_corroborated_duplicates_are_merged():
     assert detail['action'] == 'superseded'
     assert detail['kept'] != detail['removed']
 
-
 def test_explicit_correction_wins_over_the_older_record():
     store = _store()
     from hermes_life.consolidation import MemoryConsolidation
@@ -93,7 +84,6 @@ def test_explicit_correction_wins_over_the_older_record():
                       _days_ago(30), triggers=['worker', 'friday'])
     newer = _episodic(store, 'The worker deploys on Fridays during the release window.',
                       _days_ago(29), triggers=['worker', 'friday'])
-    # the user corrected the OLDER record — it must survive
     with store.lock:
         store.connection.execute(
             "INSERT INTO hl_memory_corrections"
@@ -107,7 +97,6 @@ def test_explicit_correction_wins_over_the_older_record():
     detail = result['details'][0]
     assert detail['kept'] == older
     assert detail['removed'] == newer
-
 
 def test_thresholds_are_configurable_settings():
     store = _store()
@@ -125,7 +114,6 @@ def test_thresholds_are_configurable_settings():
     with pytest.raises(ValueError):
         consolidation.configure(True, episodic_similarity_threshold=5.0)
 
-
 def test_merge_persists_the_rationale():
     store = _store()
     from hermes_life.consolidation import MemoryConsolidation
@@ -139,6 +127,5 @@ def test_merge_persists_the_rationale():
     detail = result['details'][0]
     relations = MemoryEvidence(store).relations(ident=detail['removed'])
     assert any(r['relation'] == 'supersedes' for r in relations)
-
 
 import pytest  # noqa: E402  (used by test_thresholds_are_configurable_settings)

@@ -50,7 +50,6 @@ class DecisionEngine:
  def tick(self,force=False):
   cfg=self.settings()
   if not cfg['enabled'] and not force:return {'action':'paused'}
-  # Never run scans concurrently with an active Hermes task or another scan.
   if not self.runtime.active.acquire(blocking=False):return {'action':'busy'}
   try:
    last=datetime.fromisoformat(cfg['last_scan']) if cfg['last_scan'] else None
@@ -62,7 +61,6 @@ class DecisionEngine:
    with self.store.lock:
     self.store.connection.execute('UPDATE decision_settings SET last_scan=?,last_error=NULL WHERE id=1',(now(),))
     self.store.connection.commit()
-   # Forward metrics in the return value for API consumers
    return {'action':'discover','questions_added':new,'found':outcome.get('found',0),'new':outcome.get('new',0),'metrics':outcome.get('metrics',{})}
   except Exception as e:
    with self.store.lock:
@@ -80,4 +78,4 @@ class DecisionEngine:
  def loop(self):
   while not self.stop_event.wait(10):
    try:self.tick()
-   except Exception:pass # Persisted in decision_settings and emitted in event log.
+   except Exception:pass

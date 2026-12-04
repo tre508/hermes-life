@@ -1,26 +1,18 @@
-/* ============================================================================
-   Chat workspace — ChatGPT fidelity layer (Hermesha Chat Workspace.md §1–§10).
-   Isolated conversation tokens: neutral charcoal, soft bubbles, comfortable
-   reading width. Scoped under #app.chat-mode (set by main.v2 while the Chat
-   workspace is active) and #hc-panel (chat-only DOM). Loaded LAST so it wins
-   the cascade over hermes-chat.css / chat-upgrade.css / chat-clarity.css.
-   Behaviour, ids and all telemetry wiring are untouched.
-   ========================================================================== */
+/* Dark ChatGPT-style theme variables and chrome styling for the app in chat mode. */
 
-/* ── tokens ──────────────────────────────────────────────────────────────── */
 #app.chat-mode, #hc-panel {
-    --gpt-bg: #212121;          /* application / conversation background   */
-    --gpt-sidebar: #171717;     /* conversation history                    */
-    --gpt-header: #212121;      /* conversation header                     */
-    --gpt-user: #303030;        /* user bubbles + composer                 */
-    --gpt-activity: #262626;    /* reasoning + tool bubbles                */
+    --gpt-bg: #212121;
+    --gpt-sidebar: #171717;
+    --gpt-header: #212121;
+    --gpt-user: #303030;
+    --gpt-activity: #262626;
     --gpt-text: #ECECEC;
     --gpt-text-2: #B4B4B4;
     --gpt-muted: #858585;
     --gpt-sep: #363636;
     --gpt-hover: #2F2F2F;
-    --gpt-active: #2C2C2C;      /* selected history item                   */
-    --gpt-accent: #65C4B5;      /* selective Hermesha accent               */
+    --gpt-active: #2C2C2C;
+    --gpt-accent: #65C4B5;
     --gpt-ok: #73C991;
     --gpt-run: #D7BA7D;
     --gpt-bad: #F48771;
@@ -28,7 +20,6 @@
     --gpt-mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
 }
 
-/* ── shell: conversation is the workspace ────────────────────────────────── */
 #app.chat-mode {
     background: var(--gpt-bg);
     color: var(--gpt-text);
@@ -38,14 +29,10 @@
 #app.chat-mode {
     grid-template-columns: 0 minmax(0, 1fr) 0;
 }
-/* App header presents as ChatGPT's slim top bar: brand + workspace switcher
-   + search/account stay, teal chrome goes neutral. */
 #app.chat-mode > header.topbar {
     background: var(--gpt-bg);
     border-bottom: 1px solid var(--gpt-sep);
 }
-/* Header workspace switcher (Chat | Projects) — the way out of chat-mode
-   (spec §9: HERMESHA  Chat  Projects … in the app header). */
 #header-ws-switcher { display: flex; gap: 2px; justify-content: center; }
 #header-ws-switcher button {
     background: transparent; border: 0; border-radius: 8px;
@@ -55,14 +42,12 @@
 #header-ws-switcher button:hover { background: var(--gpt-hover); color: var(--gpt-text); }
 #header-ws-switcher button.active { background: var(--gpt-hover); color: var(--gpt-text); }
 
-/* Status strip: concise 24px connection/agent line */
 #app.chat-mode #status-strip {
     background: var(--gpt-bg);
     border-top: 1px solid var(--gpt-sep);
     color: var(--gpt-muted);
 }
 
-/* ── panel frame ─────────────────────────────────────────────────────────── */
 #hc-panel {
     background: var(--gpt-bg);
     color: var(--gpt-text);
@@ -70,7 +55,6 @@
     border: 0; border-radius: 0;
 }
 
-/* ── conversation sidebar: history model ─────────────────────────────────── */
 #hc-thread-sidebar {
     background: var(--gpt-sidebar);
     border-right: 1px solid var(--gpt-sep);
@@ -101,7 +85,6 @@
 #hc-new:hover, #hc-sidebar-collapse:hover, #hc-sidebar-expand:hover { background: var(--gpt-hover); }
 #hc-sidebar-collapse, #hc-sidebar-expand, #hc-sidebar-collapse span, #hc-sidebar-expand span { color: var(--gpt-text-2); }
 
-/* ── conversation header: 48px ───────────────────────────────────────────── */
 .hc-head {
     background: var(--gpt-header);
     border-bottom: 1px solid var(--gpt-sep);
@@ -116,13 +99,11 @@
     font-size: 16px;
 }
 #hc-sidebar-expand { color: var(--gpt-text-2); }
-/* @project scope chip + attach-mode selects: ghost controls, no teal */
 .hc-scope {
     background: transparent; border: 1px solid var(--gpt-sep); border-radius: 999px;
     color: var(--gpt-text-2); font: 500 13px var(--gpt-font);
 }
 .hc-scope:hover { background: var(--gpt-hover); color: var(--gpt-text); }
-/* App topbar search + account chrome: neutral */
 #app.chat-mode #global-search-input {
     background: var(--gpt-user); border: 1px solid var(--gpt-sep);
     color: var(--gpt-text); border-radius: 999px;
@@ -130,8 +111,6 @@
 #app.chat-mode #global-search-input::placeholder { color: var(--gpt-muted); }
 #app.chat-mode #global-search-input:focus { outline: none; border-color: #565656; background: var(--gpt-hover); }
 
-/* Conversation sidebar overrides: unified-layout.css paints teal here with
-   #hc-thread-sidebar-prefixed rules — match that specificity and win by order. */
 #app.chat-mode #hc-thread-sidebar { background: var(--gpt-sidebar); border-right-color: var(--gpt-sep); }
 #app.chat-mode .hc-thread-head { border-bottom-color: var(--gpt-sep); }
 #app.chat-mode .hc-thread-head strong { color: var(--gpt-text-2); }
@@ -161,7 +140,6 @@
 #app.chat-mode #hc-threads .hc-thread-del:hover { background: #3a2626; color: var(--gpt-bad); }
 #app.chat-mode #hc-threads .hc-thread-del:focus-visible { outline-color: var(--gpt-accent); }
 
-/* ── timeline: centered 816px reading column ─────────────────────────────── */
 #hc-messages { background: var(--gpt-bg); color: var(--gpt-text); }
 #hc-messages > * { max-width: 816px; margin-left: auto; margin-right: auto; }
 #hc-messages .hc-empty {
@@ -176,7 +154,6 @@
 }
 #hc-jump-latest:hover { background: var(--gpt-hover); }
 
-/* User bubbles: right-aligned soft pills */
 .hc-bubble, #hc-panel .hc-bubble { border: 0; background: transparent; border-radius: 0; }
 #hc-panel .hc-bubble.user { background: transparent; }
 #hc-panel .hc-bubble.user .hc-body {
@@ -191,7 +168,6 @@
 #hc-panel .hc-bubble.user { text-align: right; }
 #hc-panel .hc-bubble.user .hc-body { display: inline-block; text-align: left; }
 
-/* Assistant messages: transparent, typographic */
 #hc-panel .hc-bubble.assistant { background: transparent; border: 0; }
 #hc-panel .hc-bubble.assistant .hc-body {
     color: var(--gpt-text);
@@ -199,7 +175,6 @@
 }
 .hc-bubble small { color: var(--gpt-muted); font: 12px var(--gpt-font); }
 
-/* Message actions on hover only (Copy / Edit / …) */
 .hc-bubble-actions { opacity: 0; transition: opacity .12s ease; }
 .hc-bubble:hover .hc-bubble-actions,
 .hc-bubble:focus-within .hc-bubble-actions { opacity: 1; }
@@ -209,11 +184,9 @@
 }
 .hc-bubble-actions button:hover { background: var(--gpt-hover); color: var(--gpt-text); }
 
-/* Assistant label (Hermes marker) */
 #hc-panel .hc-message-role { color: var(--gpt-text-2); font: 600 13px var(--gpt-font); }
 #hc-panel .hc-message-role strong { color: var(--gpt-text-2); font-weight: 600; }
 
-/* ── activity bubbles: reasoning + tools, collapsible ────────────────────── */
 #hc-panel .hc-trace-thought, #hc-panel .hc-tool {
     background: var(--gpt-activity);
     border: 1px solid transparent;
@@ -232,7 +205,6 @@
 .hc-trace-note { color: var(--gpt-muted); font: 13px var(--gpt-font); }
 .hc-trace-flow { color: var(--gpt-muted); font: 12px var(--gpt-font); }
 
-/* ── progress strip (working / stop) ─────────────────────────────────────── */
 #hc-progress {
     background: var(--gpt-activity);
     border: 1px solid var(--gpt-sep);
@@ -254,7 +226,6 @@
 #hc-events { color: var(--gpt-text-2); font: 13px var(--gpt-font); }
 #hc-feedback { color: var(--gpt-bad); font: 13px var(--gpt-font); background: var(--gpt-activity); border-top: 1px solid var(--gpt-sep); }
 
-/* ── composer: soft pill, stable toolbar ─────────────────────────────────── */
 #hc-form { background: transparent; border-top: 1px solid var(--gpt-sep); }
 .hc-composer-box {
     background: var(--gpt-user);
@@ -277,7 +248,6 @@
 .hc-attach-chip-rm { color: var(--gpt-muted); }
 .hc-attach-chip-rm:hover { color: var(--gpt-bad); }
 
-/* Toolbar: flat ghost controls; Send is the only filled control. */
 .hc-composer-actions, .hc-composer-tools { flex-wrap: nowrap; min-width: 0; }
 #hc-attach, #hc-tools-button, #hc-mic {
     background: transparent; border: 0; border-radius: 999px;
@@ -289,7 +259,6 @@
 #hc-tools-button:disabled, #hc-mic:disabled { opacity: .5; }
 #hc-mic[aria-pressed="true"], #hc-mic.hc-rec { background: #3a2626; color: var(--gpt-bad); }
 
-/* Model selector: truncate long names — never wrap the toolbar */
 #hc-model-button {
     background: transparent; border: 0; border-radius: 999px;
     color: var(--gpt-text-2); font: 500 13px var(--gpt-font);
@@ -302,7 +271,6 @@
 }
 .hc-caret { color: var(--gpt-muted); }
 
-/* Send / Stop: circular, anchored bottom-right */
 #hc-send {
     background: var(--gpt-text); color: var(--gpt-bg);
     border: 0; border-radius: 999px;
@@ -314,7 +282,6 @@
     background: var(--gpt-bad); color: #fff;
 }
 
-/* ── telemetry strip: flat text beneath the composer ─────────────────────── */
 #hc-telemetry { display: flex; justify-content: center; padding: 6px 8px 2px; }
 .hc-telemetry-strip { width: 100%; }
 #hc-usage-chip {
@@ -329,7 +296,6 @@
 .hc-metric-sep { color: var(--gpt-sep); }
 .hc-metric-limited { color: var(--gpt-run); }
 
-/* ── popovers: ChatGPT dark widgets (model, usage, tools, attach, fs) ────── */
 #hc-model-popover, #hc-usage-popover, #hc-tools-popover, #hc-attach-menu {
     background: var(--gpt-activity);
     border: 1px solid var(--gpt-sep);
@@ -368,7 +334,6 @@
 .hc-tools-head { color: var(--gpt-muted); font: 600 11px var(--gpt-font); letter-spacing: .06em; text-transform: uppercase; }
 .hc-tools-desc { color: var(--gpt-text-2); font: 13px var(--gpt-font); }
 
-/* Hosted filesystem picker dialog */
 .hc-fs-picker { background: var(--gpt-activity); color: var(--gpt-text); border: 1px solid var(--gpt-sep); border-radius: 16px; font-family: var(--gpt-font); }
 .hc-fs-picker::backdrop, dialog.hc-attach-dialog::backdrop { background: rgba(0,0,0,.5); }
 .hc-fs-head strong { color: var(--gpt-text); font: 600 14px var(--gpt-font); }
@@ -396,7 +361,6 @@ dialog.hc-attach-dialog .hc-attach-ok { background: var(--gpt-accent); border-co
 .hc-attach-item-glyph { color: var(--gpt-text-2); }
 .hc-attach-tip { color: var(--gpt-muted); font: 12px var(--gpt-font); }
 
-/* Markdown body details */
 #hc-panel .hc-body code { font-family: var(--gpt-mono); font-size: .9em; background: var(--gpt-activity); border-radius: 5px; padding: 1px 5px; color: var(--gpt-text); }
 #hc-panel .hc-body pre { background: var(--gpt-activity); border: 1px solid var(--gpt-sep); border-radius: 10px; }
 .hc-body pre code { background: transparent; padding: 0; }
@@ -404,14 +368,11 @@ dialog.hc-attach-dialog .hc-attach-ok { background: var(--gpt-accent); border-co
 #hc-panel .hc-body a { color: var(--gpt-accent); }
 .hc-body table { border-color: var(--gpt-sep); }
 
-/* Scrollbars: thin neutral */
 #hc-panel * { scrollbar-width: thin; scrollbar-color: #4a4a4a transparent; }
 #hc-panel ::-webkit-scrollbar { width: 8px; height: 8px; }
 #hc-panel ::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 999px; }
 #hc-panel ::-webkit-scrollbar-track { background: transparent; }
 
-/* Beat chat-clarity.css teal card fills: transparent assistant surface, neutral
-   thought bubbles, single accent only where the spec allows. */
 #hc-panel .hc-bubble.assistant .hc-body { background: transparent; border: 0; padding: 2px 0; max-width: none; }
 #hc-panel .hc-bubble.hc-thought .hc-body { background: var(--gpt-activity); border: 0; border-radius: 10px; color: var(--gpt-text-2); font-style: normal; }
 #hc-panel .hc-bubble.hc-thought .hc-body code { color: var(--gpt-text); background: var(--gpt-user); }
@@ -421,14 +382,11 @@ dialog.hc-attach-dialog .hc-attach-ok { background: var(--gpt-accent); border-co
 #hc-panel .hc-bubble .hc-body blockquote { border-left: 3px solid var(--gpt-sep); background: var(--gpt-activity); color: var(--gpt-text-2); }
 #hc-panel .hc-tool-name { color: var(--gpt-text); }
 #hc-panel .hc-tool-name, #hc-panel .hc-tool-num { background: transparent; border: 0; }
-/* model label truncation guard: toolbar never wraps */
 .hc-composer-actions { overflow: hidden; }
 
-/* Brand wordmark is a Home link (main.v2 wires the click). */
 header.topbar .brand { cursor: pointer; user-select: none; }
 header.topbar .brand:hover h1 { opacity: .85; }
 
-/* ··· overflow: remaining workspaces, ChatGPT-dark menu */
 .ws-switcher-more { position: relative; }
 .ws-switcher-more summary {
     list-style: none; cursor: pointer; color: var(--gpt-text-2);

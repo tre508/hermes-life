@@ -1,3 +1,4 @@
+// Tests lifecycle derivation for manual and workflow-chained tasks: stage completion, failure surfacing, blocked states, and pending stages.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveLifecycle, type Chain, type TaskRec, type LifeStage } from '../src/task-lifecycle.ts';
@@ -56,12 +57,12 @@ describe('deriveLifecycle — workflow-chained task', () => {
         assert.equal(stages[1].state, 'pending');
     });
     test('investigation task completed but the chain is still drafting its plan: Complete stays pending', () => {
-        // The investigation finishing must NOT light the terminal Complete stage — the
-        // chain continues through plan → build → review.
+
+
         const stages = deriveLifecycle(task({ state: 'completed', result: 'root cause found' }), chain({ plan_id: 'pl', stage: 'planning', status: 'Drafting the plan', next_action: 'await' }));
         const s = state(stages);
-        assert.equal(s[1], 'plan:current');   // plan still drafting
-        assert.equal(s[5], 'complete:pending'); // NOT complete
+        assert.equal(s[1], 'plan:current');   
+        assert.equal(s[5], 'complete:pending'); 
     });
     test('verification disposition is surfaced on the test stage', () => {
         const stages = deriveLifecycle(task({ state: 'running' }), chain({ plan_id: 'pl', run_id: 'r1', stage: 'build', next_action: 'open_review', verification: { disposition: 'verified' } }));

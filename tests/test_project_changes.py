@@ -8,11 +8,9 @@ from pathlib import Path
 from hermes_life.project_approvals import ProjectApprovals, RejectFile
 from hermes_life.project_workspaces import WorkspaceError
 
-
 def git(cwd, *args):
     return subprocess.run(['git', *args], cwd=cwd, text=True,
                           capture_output=True, check=True).stdout
-
 
 class MockManager:
     """Manager-shaped double: real host git, scripted worker SSH."""
@@ -40,7 +38,6 @@ class MockManager:
         assert self.ssh_result is not None, 'worker scripted, not real'
         return self.ssh_result
 
-
 def _make_repo(tmp):
     repo = tmp / 'repo'
     repo.mkdir(parents=True)
@@ -54,14 +51,12 @@ def _make_repo(tmp):
     git(repo, 'commit', '-qm', 'c1')
     return repo, git(repo, 'rev-parse', 'HEAD').strip()
 
-
 def _worker_stream(repo, commit):
     """The exact bytes the worker script emits for a dirty tree (add -N first)."""
     git(repo, 'add', '-N', '--', '.')
     names = git(repo, 'diff', '--name-status', '-z', 'HEAD')
     diff = git(repo, 'diff', '--binary', 'HEAD')
     return names + '__HERMES_DIFF_MARKER__' + diff
-
 
 def test_parse_namestatus_plain_and_rename():
     p = ProjectApprovals._parse_namestatus
@@ -73,7 +68,6 @@ def test_parse_namestatus_plain_and_rename():
     assert p('A\x00fresh.cpp\x00') == [{'path': 'fresh.cpp', 'status': 'added'}]
     assert p('') == []
 
-
 def test_parse_porcelain_mixed_states():
     raw = ' M src/a.py\nD  src/b.py\n?? untracked.txt\nR  old -> new\n'
     files = ProjectApprovals._parse_porcelain(raw)
@@ -83,7 +77,6 @@ def test_parse_porcelain_mixed_states():
         {'path': 'untracked.txt', 'status': '??'},
         {'path': 'new', 'status': 'R '},
     ]
-
 
 def test_changes_reports_distinct_sources():
     with tempfile.TemporaryDirectory() as td:
@@ -96,11 +89,9 @@ def test_changes_reports_distinct_sources():
                           ssh_result=_worker_stream(repo, commit))
         out = ProjectApprovals(mgr).changes('demo')
     assert out['synced'] is True
-    # host git modification list (local, real)
     git_paths = {f['path'] for f in out['git']['files']}
     assert git_paths == {'a.txt', 'b.txt', 'new.txt'}
     assert out['git']['dirty'] is True
-    # work-machine list (scripted worker, distinct from host list)
     assert out['work_machine']['files'] == [
         {'path': 'a.txt', 'status': 'modified'},
         {'path': 'b.txt', 'status': 'deleted'},
@@ -108,7 +99,6 @@ def test_changes_reports_distinct_sources():
     ]
     assert out['work_machine']['dirty'] is True
     assert '+hello changed' in out['diff']
-
 
 def test_changes_degrades_when_worker_unreachable():
     with tempfile.TemporaryDirectory() as td:
@@ -121,9 +111,7 @@ def test_changes_degrades_when_worker_unreachable():
     assert out['synced'] is False
     assert 'error' in out
     assert out['work_machine']['files'] == []
-    # host git source still reported
     assert out['git']['dirty'] is True
-
 
 def test_changes_without_synced_base_reports_host_only():
     with tempfile.TemporaryDirectory() as td:
@@ -136,7 +124,6 @@ def test_changes_without_synced_base_reports_host_only():
     assert out['synced'] is False
     assert out['git']['dirty'] is True
     assert out['diff'] == ''
-
 
 class _LocalExecManager(MockManager):
     """Mock whose _ssh actually runs the generated worker script via bash
@@ -155,12 +142,10 @@ class _LocalExecManager(MockManager):
             raise WorkspaceError(p.stderr[-300:])
         return p.stdout
 
-
 def test_changes_compare_per_file_content():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         host, c1 = _make_repo(tmp / 'h')
-        # a real second repo stands in for the worker: same base commit, then dirty
         work = tmp / 'w'
         import shutil
         shutil.copytree(str(host), str(work))
@@ -175,12 +160,11 @@ def test_changes_compare_per_file_content():
     assert out['synced'] is True
     assert bypath['a.txt']['original'] == 'hello\n'
     assert bypath['a.txt']['modified'] == 'hello changed\n'
-    assert bypath['new.txt']['original'] == ''          # added: no HEAD version
+    assert bypath['new.txt']['original'] == ''
     assert bypath['new.txt']['modified'] == 'untracked content\n'
     assert bypath['b.txt']['original'] == 'bye\n'
-    assert bypath['b.txt']['modified'] == ''            # deleted: no working copy
-    assert bypath['b.bin']['modified_binary'] is True   # NUL content flagged
-
+    assert bypath['b.txt']['modified'] == ''
+    assert bypath['b.bin']['modified_binary'] is True
 
 def _dirty_worker(work):
     """Apply the standard dirty set to a worker repo and mark intent-to-add."""
@@ -189,10 +173,8 @@ def _dirty_worker(work):
     (work / 'b.txt').unlink()
     git(work, 'add', '-N', '--', '.')
 
-
 def _rejecter(host, work, c1):
     return ProjectApprovals(_LocalExecManager(host, work, c1))
-
 
 def test_reject_modified_restores_base():
     with tempfile.TemporaryDirectory() as td:
@@ -209,7 +191,6 @@ def test_reject_modified_restores_base():
         after = ap.changes('demo')
         assert all(f['path'] != 'a.txt' for f in after['work_machine']['files'])
 
-
 def test_reject_added_removes_file():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -224,7 +205,6 @@ def test_reject_added_removes_file():
         after = ap.changes('demo')
         assert all(f['path'] != 'new.txt' for f in after['work_machine']['files'])
 
-
 def test_reject_deleted_restores_file():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -238,7 +218,6 @@ def test_reject_deleted_restores_file():
         assert (work / 'b.txt').read_text() == 'bye\n'
         after = ap.changes('demo')
         assert all(f['path'] != 'b.txt' for f in after['work_machine']['files'])
-
 
 def test_reject_validates_path():
     with tempfile.TemporaryDirectory() as td:
@@ -255,7 +234,6 @@ def test_reject_validates_path():
                 raise AssertionError('should have raised for ' + bad)
             except WorkspaceError:
                 pass
-        # a clean file (committed, untouched — not in the worker diff) is refused
         try:
             ap.reject('demo', RejectFile(path='c.txt'))
             raise AssertionError('should have refused a clean path')

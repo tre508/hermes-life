@@ -1,12 +1,6 @@
-/**
- * HL-UI-PLAN-001 §4.3.2 — world camera controls overlaid on the Home viewport.
- *
- * This module only emits intents (`hermes:world-camera`). town-view owns the
- * renderer and performs the camera move, so the camera logic stays in one place.
- * Focus follows the most recently selected room (hermesha:room:select). Zoom,
- * follow-activity and an on-canvas bubble toggle have no renderer support yet and
- * are deliberately not offered.
- */
+// World view camera controls: overview and focus buttons dispatch camera events, plus home-view fullscreen toggle.
+
+
 const byId = (id: string) => document.getElementById(id);
 
 let lastRoom: string | null = null;
@@ -38,8 +32,8 @@ fullscreenBtn?.addEventListener('click', () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void homeView?.requestFullscreen?.().catch(() => { /* not permitted here */ });
 });
-// The renderer re-fits through its ResizeObserver when the host box changes size,
-// so no camera call is needed on fullscreen transitions.
+
+
 document.addEventListener('fullscreenchange', () => {
     if (!fullscreenBtn) return;
     const on = document.fullscreenElement !== null;

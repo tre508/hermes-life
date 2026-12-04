@@ -16,7 +16,6 @@ Covers:
 import tempfile
 import pathlib
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -25,13 +24,11 @@ def _store():
     migrate(store.connection)
     return store
 
-
 def _vault(tmp_path, monkeypatch):
     root = tmp_path / 'vault'
     root.mkdir()
     monkeypatch.setenv('HERMES_LIFE_OBSIDIAN_VAULT', str(root))
     return root
-
 
 def _events(store):
     """Every event the store has emitted, as (kind, payload)."""
@@ -48,7 +45,6 @@ def _events(store):
         out.append((row['type'], payload))
     return out
 
-
 def test_self_write_does_not_emit_vault_changed(tmp_path, monkeypatch):
     store = _store()
     from hermes_life.memory_service import MemoryService
@@ -59,15 +55,13 @@ def test_self_write_does_not_emit_vault_changed(tmp_path, monkeypatch):
     service.reindex()
     before = len(_events(store))
 
-    # the system writes a projection itself
     writer.write('mem-1', 'episodic', 'Hermes-Life/Memory/One.md',
                  '---\\nhermes_memory_id: "mem-1"\\n---\\n\\nbody\\n')
     service._poll_once()
 
     vault_events = [e for e in _events(store)[before:] if e[0] == 'memory.vault_changed']
     assert vault_events == [], 'a self write must not come back as vault activity'
-    assert len(_events(store)) >= before  # no crash, no event storm
-
+    assert len(_events(store)) >= before
 
 def test_external_edit_still_emits_vault_changed(tmp_path, monkeypatch):
     store = _store()
@@ -82,7 +76,6 @@ def test_external_edit_still_emits_vault_changed(tmp_path, monkeypatch):
     service.reindex()
     before = len(_events(store))
 
-    # a human edits the note in Obsidian
     note.write_text('---\\ntitle: "Human note"\\n---\\n\\nedited by a human\\n')
     service._poll_once()
 
@@ -90,7 +83,6 @@ def test_external_edit_still_emits_vault_changed(tmp_path, monkeypatch):
     assert vault_events
     payload = vault_events[0][1]
     assert payload.get('changed')
-
 
 def test_vault_mirror_write_is_registered_as_self_write(tmp_path, monkeypatch):
     store = _store()
@@ -107,7 +99,6 @@ def test_vault_mirror_write_is_registered_as_self_write(tmp_path, monkeypatch):
     note = next(vault.rglob(f"{entry['id']}.md"))
     assert writer.is_self_write(str(note))
     assert writer.is_self_write(note.relative_to(vault).as_posix())
-
 
 def test_world_has_labels_for_the_vault_events():
     import pathlib as _pathlib

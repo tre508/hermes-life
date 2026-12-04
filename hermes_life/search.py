@@ -20,8 +20,6 @@ MAX_LIMIT = 50
 MIN_QUERY = 2
 _PER_SOURCE = 20
 
-# kind -> the frontend navigation intent that opens it. Workview names mirror
-# navigation-state.ts's WorkView union.
 _DEEPLINK: dict[str, dict] = {
     'task': {'intent': 'openTask', 'args': {'destination': 'work'}},
     'goal': {'intent': 'openWorkView', 'args': {'workView': 'goals', 'selection': {'kind': 'goal'}}},
@@ -34,7 +32,6 @@ _DEEPLINK: dict[str, dict] = {
     'note': {'intent': 'openNote', 'args': {}},
     'library': {'intent': 'openWorkspace', 'args': {'workspace': 'knowledge'}},
 }
-
 
 def score(query: str, *fields: object) -> float:
     """Deterministic relevance: exact > prefix > substring, earlier fields weigh more.
@@ -56,7 +53,6 @@ def score(query: str, *fields: object) -> float:
             total += 1.0 * weight
     return round(total, 4)
 
-
 def excerpt(query: str, text: object, width: int = 160) -> str:
     """A window of `text` around the first case-insensitive hit of `query`."""
     body = str(text or '').replace('\n', ' ').strip()
@@ -69,18 +65,14 @@ def excerpt(query: str, text: object, width: int = 160) -> str:
     end = min(len(body), start + width)
     return ('…' if start else '') + body[start:end] + ('…' if end < len(body) else '')
 
-
 def _like(query: str) -> str:
     escaped = query.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
     return f'%{escaped}%'
-
 
 class SearchService:
     def __init__(self, runtime):
         self.runtime = runtime
         self.store = runtime.store
-
-    # ------------------------------------------------------------------ plumbing
 
     def _rows(self, sql: str, params: list) -> list[dict]:
         with self.store.lock:
@@ -112,8 +104,6 @@ class SearchService:
         if extra:
             item.update(extra)
         return item
-
-    # ------------------------------------------------------------------ sources
 
     def _tasks(self, q: str, project_id: str | None) -> list[dict]:
         if project_id:
@@ -259,7 +249,7 @@ class SearchService:
                               f"{r['role'].title()} message", r['content'], source='conversations',
                               fields=(r['content'],))
             item['excerpt'] = excerpt(q, r['content'])
-            item['score'] = score(q, r['content']) - 0.1  # a turn hit ranks just under a thread-title hit
+            item['score'] = score(q, r['content']) - 0.1
             out.append(item)
         return out
 
@@ -285,7 +275,7 @@ class SearchService:
                               r.get('excerpt'), project_id=r.get('project_id'), source='vault',
                               fields=(r.get('title'),))
             item['excerpt'] = r.get('excerpt') or ''
-            item['score'] = score(q, r.get('title')) + 0.5  # an authored note is strong evidence
+            item['score'] = score(q, r.get('title')) + 0.5
             out.append(item)
         return out
 
@@ -300,8 +290,6 @@ class SearchService:
             item['score'] = score(q, r.get('title')) + float(r.get('score') or 0)
             out.append(item)
         return out
-
-    # ------------------------------------------------------------------ aggregate
 
     def search(self, q: str = '', limit: int = 20, scopes: list[str] | None = None,
                project_id: str | None = None) -> dict:
@@ -324,7 +312,7 @@ class SearchService:
                 continue
             try:
                 results.extend(fn(query, project_id))
-            except Exception as exc:  # a broken source degrades, never kills the search
+            except Exception as exc:
                 degraded.append(f'{kind}: {exc}')
 
         if not wanted or 'note' in wanted:
@@ -350,7 +338,6 @@ class SearchService:
         for r in results:
             groups[r['kind']] = groups.get(r['kind'], 0) + 1
         return {'query': query, 'results': results, 'groups': groups, 'degraded': degraded}
-
 
 def add_search_routes(app, runtime) -> None:
     """Register /search on the FastAPI app (hermesha-unified-ui-spec.md §2 —

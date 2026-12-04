@@ -16,7 +16,6 @@ Covers:
 import tempfile
 import pathlib
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -25,13 +24,11 @@ def _store():
     migrate(store.connection)
     return store
 
-
 def _vault(tmp_path, monkeypatch):
     root = tmp_path / 'vault'
     root.mkdir()
     monkeypatch.setenv('HERMES_LIFE_OBSIDIAN_VAULT', str(root))
     return root
-
 
 def test_created_note_has_no_confidence_score(tmp_path, monkeypatch):
     store = _store()
@@ -44,7 +41,6 @@ def test_created_note_has_no_confidence_score(tmp_path, monkeypatch):
     assert 'evidence_class:' in text
     assert 'verification_status:' in text
 
-
 def test_caller_cannot_smuggle_a_confidence_score(tmp_path, monkeypatch):
     store = _store()
     from hermes_life.memory_service import MemoryService
@@ -53,7 +49,6 @@ def test_caller_cannot_smuggle_a_confidence_score(tmp_path, monkeypatch):
     note = service.create_note('Notes', 'Sneaky', 'body', meta={'confidence': '0.99'})
     text = (vault / note['path']).read_text()
     assert 'confidence' not in text
-
 
 def test_note_index_exposes_verification_status(tmp_path, monkeypatch):
     store = _store()
@@ -65,7 +60,6 @@ def test_note_index_exposes_verification_status(tmp_path, monkeypatch):
     indexed = service.get_note(note['note_id'])
     assert indexed['evidence_class'] == 'external'
     assert indexed['verification_status'] == 'unverified'
-
 
 def test_every_memory_family_carries_a_verification_status():
     store = _store()
@@ -94,7 +88,6 @@ def test_every_memory_family_carries_a_verification_status():
             (rel['id'],)).fetchone()
         assert row['verification_status'] == 'unverified'
 
-
 def test_verification_status_can_be_changed_and_is_recorded():
     store = _store()
     from hermes_life.conversation_recall import Recall
@@ -109,11 +102,9 @@ def test_verification_status_can_be_changed_and_is_recorded():
     assert result['verification_status'] == 'verified'
     assert result['previous_verification_status'] == 'unverified'
     assert evidence.verification_status('semantic', memory['id'])['verification_status'] == 'verified'
-    # the change is inspectable as a relation
     relations = evidence.relations(ident=memory['id'])
     assert any('verification unverified -> verified' in (r['note'] or '')
                for r in relations)
-
 
 def test_unsupported_verification_status_is_refused():
     store = _store()
@@ -130,7 +121,6 @@ def test_unsupported_verification_status_is_refused():
     else:
         raise AssertionError('unsupported verification status must be refused')
 
-
 def test_retrieval_carries_the_verification_status():
     store = _store()
     from hermes_life.conversation_recall import Recall
@@ -143,7 +133,6 @@ def test_retrieval_carries_the_verification_status():
     assert result.entries
     assert result.entries[0]['verification_status'] in (
         'unverified', 'source_anchored', 'verified', 'refuted')
-
 
 def test_verification_api_round_trip():
     from fastapi.testclient import TestClient

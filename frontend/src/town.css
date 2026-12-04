@@ -1,28 +1,15 @@
-/* UI-VIS-002: town overlays. Bounded HUD elements only — the existing layout is untouched. */
+/* Layout and scaling of the town stage inside the home view, including aspect ratio and no-motion variants. */
 #game.town { position: relative; }
-/* The container box must carry the design aspect ratio. Layout rules elsewhere clamp the canvas with
-   both max-width and max-height; when the box ratio matches the renderer's, those clamps give one
-   uniform size instead of a stretched one. */
 #shell > main > .world-wrap #game.town {
-  /* Width is limited by the column AND by the height actually available for the town, so the map
-     can never be clipped: the panel's inherited overflow:hidden used to cut the town off. */
-  width: min(100%, calc(max(240px, 100vh - 330px) * 1.8824));
+    width: min(100%, calc(max(240px, 100vh - 330px) * 1.8824));
   aspect-ratio: 800 / 425; height: auto; min-height: 0; max-height: none; margin: 0 auto;
-  /* flex-grow from the inherited layout stretched the container to a non-game ratio */
-  flex: 0 0 auto;
+    flex: 0 0 auto;
 }
-/* Inherited `!important` rules (layout phases 4.4/4.5) clashed with the renderer's own sizing, so the
-   canvas and the viewport could disagree. UI-VIS-003: the renderer owns its drawing-buffer size;
-   these rules only stop the inherited clamps from stretching the canvas. */
 #shell > main > .world-wrap #game.town canvas {
-  /* A uniform box at the design ratio (UI-VIS-003 §4, DESIGN). Picking is raycasting inside the
-     renderer, so it no longer depends on this box matching a library's internal transform. */
-  width: 100% !important; height: auto !important; aspect-ratio: 800 / 425;
+    width: 100% !important; height: auto !important; aspect-ratio: 800 / 425;
   max-width: none !important; max-height: none !important;
 }
 
-/* The World's status is ONE inline row inside the global status strip (hermesha-unified-ui-spec.md §2 — shell global status strip).
-   The disclosures open upward out of the strip as popovers. */
 .town-hud {
   display: flex; align-items: center; gap: 10px;
   flex: 1 1 auto; min-width: 0; font-size: 11px; color: #cfe4dc;
@@ -72,7 +59,6 @@
 }
 #town-motion:hover { background: #2d5560; }
 
-/* Resident popover: read-only facts plus links into the existing dashboard views. */
 .town-selection {
   position: absolute; z-index: 31; top: 12px; right: 12px; width: min(330px, 90%);
   border: 1px solid #4d7480; border-radius: 8px; background: rgba(8, 24, 32, .96);
@@ -87,7 +73,6 @@
 .town-card[data-state="failed"] strong { color: #f7a19b; }
 .town-card[data-state="working"] strong { color: #ffd98a; }
 
-/* UI-VIS-003 §9: the hover surface, and the keyboard route into the same two events. */
 .town-tooltip {
   position: absolute; z-index: 32; transform: translate(-50%, calc(-100% - 10px));
   pointer-events: none; max-width: min(300px, 92%); padding: 5px 8px; border-radius: 6px;
@@ -95,9 +80,6 @@
   font-size: 10.5px; line-height: 1.35; text-align: center;
 }
 .town-tooltip[hidden] { display: none; }
-/* A canvas cannot be tabbed through, so the stations and residents are real buttons here. The group
-   stays in the accessibility tree at all times and is laid out only while it holds focus, so it
-   never covers the facility while the pointer is in use. */
 .town-access {
   position: absolute; z-index: 33; left: 8px; bottom: 8px; width: max-content;
   max-width: calc(100% - 16px); display: flex; flex-direction: column; gap: 6px; padding: 8px;
@@ -108,12 +90,10 @@
 .town-access-row button { margin: 0; font-size: 10.5px; padding: 4px 8px; }
 .town-access button:focus-visible { outline: 2px solid #9fd6e8; outline-offset: 1px; }
 
-/* Reduced motion: the town stands still, the text board carries the state. */
 .town-still .town-more > summary { border-color: #6f8f7c; }
 
 @media (max-width: 900px) {
-  /* Too narrow for one row: the summary truncates first, then the disclosures. */
-  .town-summary { display: none; }
+    .town-summary { display: none; }
 }
 @media (max-width: 700px) {
   .town-more > div { right: auto; left: 0; min-width: 240px; }

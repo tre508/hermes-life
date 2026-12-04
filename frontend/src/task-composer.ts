@@ -1,36 +1,15 @@
-/**
- * Task composer (convo-redesign.md §6) — the persistent, state-adaptive input
- * in the Work task workspace.
- *
- * This deliberately reverses HL-CONV-001's removal of the Task Board composer,
- * while keeping the invariant that decision existed to protect: there is ONE
- * conversation and ONE send path. This module never POSTs /api/tasks itself.
- * It hands the text to the chat via `hermes:open-in-chat` with `submit:true`,
- * so the message travels the chat's own send path and lands in the same
- * thread. It is a second *entry point*, not a second write path.
- *
- * The copy adapts to the task's interaction state (§4 / §6):
- *
- *   new        no conversation yet   start an independent request
- *   followup   running / queued      linked follow-up — see the honesty note
- *   approval   awaiting_approval / blocked, or the chain wants a plan decision
- *   failed     failed / cancelled    describe what to try differently
- *   completed  completed             ask about the result / request more work
- *
- * Honesty note (§6): the backend cannot steer a run in flight — the agent is
- * single-flight (`active.acquire(blocking=False)` → HTTP 409 "Agent is busy")
- * and no endpoint accepts input for a running task. The followup copy says so
- * rather than pretending the message interrupts the active run.
- */
+// Task composer variants (new, followup, approval, failed, completed) built on the shared composer, with mode-specific copy and submit handling.
+
+
 import { readDraft, writeDraft, clearDraft, composerConstants } from './conv-composer.ts';
 
 export type ComposerMode = 'new' | 'followup' | 'approval' | 'failed' | 'completed';
 
 export interface ComposerCopy {
     mode: ComposerMode;
-    /** `.task-composer__label-text` — the state-adaptive heading. */
+
     label: string;
-    /** `.task-composer__label-hint` — what this input will actually do. */
+
     hint: string;
     placeholder: string;
 }
@@ -46,8 +25,6 @@ function norm(v: unknown): string {
     return String(v ?? '').trim().toLowerCase();
 }
 
-/** Pure: derive the composer's state-adaptive copy from task + chain records.
- *  Never invents a mode the lifecycle does not support. */
 export function composerCopyFor(input: {
     state?: unknown;
     nextAction?: unknown;
@@ -113,15 +90,11 @@ export interface TaskComposerInput {
 }
 
 export interface TaskComposerHandle {
-    /** Re-derive mode + copy + draft for the currently rendered task. */
+
     update(input: TaskComposerInput): void;
     dispose(): void;
 }
 
-/**
- * Mount the composer into `host`. `getInput()` is read on every send so the
- * caller can swap the selected task without rebuilding the DOM.
- */
 export function mountTaskComposer(
     host: HTMLElement,
     getInput: () => TaskComposerInput,
@@ -214,7 +187,7 @@ export function mountTaskComposer(
         const text = textarea.value.trim();
         if (!text) return;
         const input = getInput();
-        // ONE send path: the chat performs the POST. We only hand it the text.
+
         const detail: Record<string, unknown> = { prefill: text, submit: true };
         if (input.conversationId) detail.conversation_id = String(input.conversationId);
         if (input.taskId) detail.task_id = String(input.taskId);
@@ -222,7 +195,7 @@ export function mountTaskComposer(
         clearDraft(input.conversationId ? String(input.conversationId) : null);
         textarea.value = '';
         paint();
-        // Never a silent no-op: say where the message went.
+
         feedback.dataset.kind = 'ok';
         feedback.textContent = 'Sent to Hermes — it is in this conversation; the reply appears in Chat.';
     });

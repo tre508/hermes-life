@@ -1,4 +1,4 @@
-/* HL-CHAT-002: readable conversation formatting and verified model controls. */
+/* Overrides for the #hc-panel chat bubbles: tighter spacing and smaller type. */
 #hc-panel .hc-bubble.assistant { max-width: 97%; }
 #hc-panel .hc-bubble.assistant .hc-body { background: transparent; border-color: transparent; box-shadow: none; padding: 10px 3px; color: #e7f2f5; font-size: 15px; line-height: 1.66; white-space: normal; }
 #hc-panel .hc-bubble.user .hc-body { font-size: 15px; line-height: 1.55; }
@@ -17,8 +17,4 @@
 #hc-panel .hc-body table { border-collapse: collapse; min-width: 100%; font-size: .9em; }
 #hc-panel .hc-body td, #hc-panel .hc-body th { border: 1px solid #386367; padding: .5em .7em; text-align: left; }
 #hc-panel .hc-body th { background: #244246; }
-/* Lives inside the composer box now — no chrome of its own, the box already frames it. */
-/* The composer's model/usage dashboard rows were removed (V2 audit §3): the selects
-   live as hidden state holders inside #hc-model-controls and the visible controls are
-   #hc-model-button / #hc-usage-chip (styled in hermes-chat.css). */
 #hc-context-bar { width: 76px; height: 5px; vertical-align: middle; accent-color: #6fd7bf; }

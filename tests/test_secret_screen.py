@@ -22,7 +22,6 @@ import pytest
 
 from hermes_life import secret_screen
 
-
 def _store():
     from hermes_life.store import Store
     from hermes_life.schema import migrate
@@ -31,13 +30,11 @@ def _store():
     migrate(store.connection)
     return store
 
-
 def _vault(tmp_path, monkeypatch):
     root = tmp_path / 'vault'
     root.mkdir()
     monkeypatch.setenv('HERMES_LIFE_OBSIDIAN_VAULT', str(root))
     return root
-
 
 def test_detects_credential_shapes():
     assert secret_screen.contains_secret('my password is hunter2')
@@ -49,7 +46,6 @@ def test_detects_credential_shapes():
     assert secret_screen.contains_secret('postgres://user:secret@localhost/db')
     assert secret_screen.contains_secret('export OPENAI_API_KEY=abcdef123456')
 
-
 def test_does_not_fire_on_ordinary_prose():
     assert not secret_screen.contains_secret('the password policy page')
     assert not secret_screen.contains_secret('I prefer dark mode')
@@ -57,13 +53,11 @@ def test_does_not_fire_on_ordinary_prose():
     assert not secret_screen.contains_secret('https://example.com/path?x=1')
     assert not secret_screen.contains_secret('')
 
-
 def test_redaction_removes_the_value():
     redacted = secret_screen.redact('my password is hunter2 and I like tea')
     assert 'hunter2' not in redacted
     assert '[redacted]' in redacted
     assert 'I like tea' in redacted
-
 
 def test_semantic_remember_refuses_a_credential():
     store = _store()
@@ -76,7 +70,6 @@ def test_semantic_remember_refuses_a_credential():
     with store.lock:
         rows = store.connection.execute('SELECT COUNT(*) FROM hl_memories').fetchone()[0]
     assert rows == 0
-
 
 def test_vault_extraction_screens_both_sides(tmp_path, monkeypatch):
     store = _store()
@@ -114,12 +107,10 @@ def test_vault_extraction_screens_both_sides(tmp_path, monkeypatch):
         store.connection.commit()
 
     vault_memory.extract_completed('conv-1', 'task-secret')
-    # the extractor was never even asked
     assert calls == []
     with store.lock:
         rows = store.connection.execute('SELECT COUNT(*) FROM hl_memories').fetchone()[0]
     assert rows == 0
-
 
 def test_vault_extraction_rejects_a_credential_candidate(tmp_path, monkeypatch):
     store = _store()
@@ -161,7 +152,6 @@ def test_vault_extraction_rejects_a_credential_candidate(tmp_path, monkeypatch):
     with store.lock:
         rows = store.connection.execute('SELECT COUNT(*) FROM hl_memories').fetchone()[0]
     assert rows == 0
-
 
 def test_autonomous_formation_screens_the_assistant_side(tmp_path, monkeypatch):
     store = _store()
@@ -206,7 +196,6 @@ def test_autonomous_formation_screens_the_assistant_side(tmp_path, monkeypatch):
     assert state is not None
     assert state['state'] == 'skipped_private'
 
-
 def test_mirror_bodies_are_screened(tmp_path, monkeypatch):
     store = _store()
     from hermes_life.extended_memory import EpisodicMemory
@@ -217,6 +206,5 @@ def test_mirror_bodies_are_screened(tmp_path, monkeypatch):
         title='Deployment with a credential',
         summary='The deployment used the key sk-abcdefgh12345678 to publish the release.',
         kind='significant_conversation')
-    # the record itself is refused at the mirror boundary
     assert episodic._mirror(memory['id']) == 'rejected_private'
     assert not list(vault.rglob(f"{memory['id']}.md"))

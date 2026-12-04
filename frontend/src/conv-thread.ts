@@ -1,22 +1,5 @@
-/**
- * Conversation thread view.
- *
- * Reads `/api/conversations/{id}/turns` and renders a chronological
- * thread: user turns on the right, assistant turns on the left, each
- * with a timestamp and (when present) the linked task id.
- *
- * ALSO fetches `/api/events?correlation_id={task_id}` so the same view
- * can render **grouped** tool activity between assistant turns (UI-VIS-007
- * §8). A conversation with 178 raw `hermes.text` events on the wire
- * otherwise drowns both turns and tool calls; grouping by category keeps
- * the timeline readable while preserving every individual call behind an
- * expand affordance.
- *
- * Tool execution flows live on the same bus as the rest of the UI
- * (`hermes:event`); the controller debounces (250 ms) and refreshes both
- * the user/assistant turns and the grouped tool panel so a single
- * handler covers both views.
- */
+// Renders the conversation thread: turns, grouped tool activity and event-driven updates with debounce.
+
 
 import { groupToolActivity, renderToolGroups, type ToolGroup } from './tool-group.ts';
 
@@ -30,19 +13,19 @@ export interface Turn {
 
 export interface ThreadOptions {
   host: HTMLElement;
-  /** Returns the conversation to render. Called every refresh. */
+
   getConversation(): Promise<{ title?: string; conversation_id: string } | null>;
-  /** Filter turns by task_id; if null, render whole conversation. */
+
   getFilterTaskId(): string | null;
-  /** Click on a linked task id inside a turn (e.g. open that task in Work). */
+
   onTaskClick?: (taskId: string) => void;
-  /** Click on a tool run inside a grouped tool card. */
+
   onRunClick?: (toolCallId: string) => void;
-  /** Optional: open the Activity workspace with a task filter. */
+
   onActivityClick?: (taskId: string) => void;
-  /** Refresh debounce window in ms. */
+
   debounceMs?: number;
-  /** Initial "no conversation yet" message. */
+
   emptyText?: string;
 }
 
@@ -74,11 +57,7 @@ export function mountThread(opts: ThreadOptions) {
       const filterId = opts.getFilterTaskId();
       const turns = filterId ? turnsRaw.filter(t => String(t.task_id || '') === String(filterId)) : turnsRaw;
 
-      // Tool activity (UI-VIS-007 §8): grouped, not raw. Fetch the
-      // /api/events stream once per task and collapse adjacent categorised
-      // tool calls into one card. We only fetch when a filterTaskId is
-      // available — broad conversations degrade to the turn-only view
-      // rather than pulling the entire global event log.
+
       let groups: ToolGroup[] = [];
       if (filterId) {
         try {
@@ -107,8 +86,8 @@ export function mountThread(opts: ThreadOptions) {
     const idPill = document.createElement('small');
     idPill.textContent = `${conv.conversation_id.slice(0, 8)} · ${turns.length} turn${turns.length === 1 ? '' : 's'} · ${groups.reduce((n, g) => n + g.callCount, 0)} tool call${groups.reduce((n, g) => n + g.callCount, 0) === 1 ? '' : 's'}`;
     head.append(idPill);
-    // HL-CONV-001: let the reader jump straight into the primary
-    // conversational surface — the floating Hermes Chat — on this thread.
+
+
     const openInChat = document.createElement('button');
     openInChat.type = 'button';
     openInChat.className = 'conv-thread__open-chat';
@@ -124,9 +103,6 @@ export function mountThread(opts: ThreadOptions) {
       return;
     }
 
-    // Grouped tool activity at the top — the user gets an immediate
-    // summary of what Hermes already did before pouring over the
-    // user/assistant turns.
     if (groups.length) {
       const toolsHost = document.createElement('section');
       toolsHost.className = 'conv-thread__tools';
@@ -218,12 +194,10 @@ export function mountThread(opts: ThreadOptions) {
   function onEvent(evt: Event) {
     const detail = (evt as CustomEvent).detail;
     if (!detail || detail.task_id === undefined) return;
-    // Hermes just acknowledged a user turn or advanced state. Refresh
-    // throttled so a stream of events during execution yields a single
-    // repaint.
+
     debounce(() => {
       if (Date.now() - lastRefresh < (opts.debounceMs ?? DEBOUNCE_DEFAULT)) {
-        // Skip if already throttling.
+
         return;
       }
       lastRefresh = Date.now();
@@ -232,8 +206,7 @@ export function mountThread(opts: ThreadOptions) {
   }
 
   window.addEventListener('hermes:event', onEvent);
-  // Also re-render whenever the active conversation changes (caller
-  // signals via setConversation / focus).
+
   void refresh();
   return {
     refresh: () => refresh(),

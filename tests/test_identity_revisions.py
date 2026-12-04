@@ -16,17 +16,14 @@ from hermes_life.personality import MAX_IDENTITY_CHARS, PERSONA, Personality
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
-
 def seeded(path):
     store = Store(path)
     migrate(store.connection)
     return store
 
-
 def test_revision_1_is_seeded_from_builtin_persona(tmp_path):
     personality = Personality(seeded(tmp_path / 'life.db'))
     profile = personality.get()
-    # Bit-for-bit behaviour preservation: the seeded revision IS the old constant.
     assert profile['persona'] == PERSONA
     assert profile['mode'] == 'versioned-identity'
     revision = profile['identity_revision']
@@ -36,19 +33,16 @@ def test_revision_1_is_seeded_from_builtin_persona(tmp_path):
     rows = personality.revisions()
     assert len(rows) == 1 and rows[0]['status'] == 'active'
 
-
 def test_draft_does_not_change_active_identity(tmp_path):
     personality = Personality(seeded(tmp_path / 'life.db'))
     draft = personality.create_identity_revision(
         'You are Hermesha, a steady general-purpose assistant with a dry wit.',
         note='first proposed revision')
     assert draft['status'] == 'draft' and draft['version'] == 2
-    # The active identity is untouched until explicit approval.
     profile = personality.get()
     assert profile['identity_revision']['version'] == 1
     assert profile['persona'] == PERSONA
     assert personality.active_identity()['status'] == 'active'
-
 
 def test_approval_activates_and_records_approver_and_time(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -63,11 +57,9 @@ def test_approval_activates_and_records_approver_and_time(tmp_path):
     profile = personality.get()
     assert profile['persona'].startswith('You are Hermesha')
     assert profile['identity_revision']['version'] == 2
-    # The previous revision is retired, not deleted — the audit trail stays.
     rows = {r['version']: r for r in personality.revisions()}
     assert rows[1]['status'] == 'retired'
     assert rows[2]['status'] == 'active'
-
 
 def test_revert_is_approving_an_older_revision(tmp_path):
     personality = Personality(seeded(tmp_path / 'life.db'))
@@ -80,7 +72,6 @@ def test_revert_is_approving_an_older_revision(tmp_path):
     statuses = {r['version']: r['status'] for r in personality.revisions()}
     assert statuses == {1: 'active', 2: 'retired'}
 
-
 def test_only_one_active_revision_can_exist(tmp_path):
     store = seeded(tmp_path / 'life.db')
     personality = Personality(store)
@@ -91,11 +82,8 @@ def test_only_one_active_revision_can_exist(tmp_path):
     actives = [r for r in personality.revisions() if r['status'] == 'active']
     assert len(actives) == 1 and actives[0]['version'] == 3
 
-
 def test_identity_content_validation(tmp_path):
     personality = Personality(seeded(tmp_path / 'life.db'))
-    # The cap is MAX_IDENTITY_CHARS (not 8000): soul.md is the persona source and
-    # is ~15k chars, so a smaller bound would make the canonical doc unusable.
     for bad in ('', 'too short', 'x' * (MAX_IDENTITY_CHARS + 1)):
         try:
             personality.create_identity_revision(bad)
@@ -103,8 +91,7 @@ def test_identity_content_validation(tmp_path):
             pass
         else:
             raise AssertionError(f'invalid identity content accepted: {bad[:20]!r}')
-    assert len(personality.revisions()) == 1  # only the seed
-
+    assert len(personality.revisions()) == 1
 
 def test_unknown_revision_approval_is_refused(tmp_path):
     personality = Personality(seeded(tmp_path / 'life.db'))
@@ -115,11 +102,9 @@ def test_unknown_revision_approval_is_refused(tmp_path):
     else:
         raise AssertionError('approving an unknown revision must fail')
 
-
 def test_runs_record_which_identity_revision_they_received(tmp_path):
     store = seeded(tmp_path / 'life.db')
     personality = Personality(store)
-    # tasks table comes from the v1 DDL + v44 column.
     with store.lock:
         store.connection.execute(
             "INSERT INTO tasks (id,prompt,state,created_at,updated_at) VALUES ('t1','p','completed','now','now')")
@@ -134,5 +119,4 @@ def test_runs_record_which_identity_revision_they_received(tmp_path):
         row = store.connection.execute(
             'SELECT applied_identity_revision FROM tasks WHERE id=?', ('t1',)).fetchone()
     assert row['applied_identity_revision'] == revision['id']
-    # And the revision the run received is the one that was active: get() agrees.
     assert profile['identity_revision']['id'] == revision['id']

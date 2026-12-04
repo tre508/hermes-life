@@ -1,7 +1,4 @@
-/* Phase 4.13.1r — Discoveries as a compact findings inbox (redesign §5).
-   All rows, tabs, badges and buttons come from the shared work-records.css;
-   this file only hides the legacy markup and styles the inbox frame.
-   Surfaces consume the shared §14 tokens. */
+/* Styles for the discoveries work view: grouped headers, status pills and controls. */
 .hl413r-legacy{display:none!important}
 .hl413r{box-sizing:border-box;min-width:0;width:100%;display:grid;gap:8px;padding:12px 16px;color:var(--hl-text)}
 .hl413r *{box-sizing:border-box}
@@ -16,7 +13,6 @@
 .hl413r-rows{min-width:0}
 .hl413r-muted{color:var(--hl-text-3);font-size:var(--hl-meta);line-height:1.5;margin:0}
 .hl413r-project{width:auto;min-width:130px;max-width:220px;padding:5px 8px;font-size:var(--hl-meta);color:var(--hl-text);background:var(--hl-bg);border:1px solid var(--hl-border);border-radius:6px}
-/* ⋯ menu: one collapsed cluster for the secondary actions (redesign §5). */
 .hl413r-more{position:relative}
 .hl413r-more summary{list-style:none;cursor:pointer;border:1px solid var(--hl-border);border-radius:6px;background:var(--hl-bg);color:var(--hl-text);padding:5px 12px;font-size:var(--hl-body);user-select:none}
 .hl413r-more summary::-webkit-details-marker{display:none}

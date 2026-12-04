@@ -1,16 +1,6 @@
-/**
- * Chat presentation contract (HERMESHA §6, chat audit §8).
- *
- * The floating assistant is RETIRED. There is exactly ONE chat presentation:
- * the full-page Conversations workspace. These checks pin that end state so the
- * two-presentation model cannot creep back in.
- *
- * History worth keeping: the floating panel used to be reparented between
- * <body> and #chat-focus-host, and focus sizing had to be absolute because a
- * percentage height against a stretched flex item resolves in Chromium but
- * falls back to content height in Firefox. Both were consequences of a
- * fixed-position widget reused as a page; with the widget gone, so are they.
- */
+// Tests chat presentation: a single root mounted in the focus host, module-owned open state, header navigation, and removal of the floating overlay stylesheet.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -22,13 +12,13 @@ const src = join(here, '..', 'src');
 const main = readFileSync(join(src, 'main.v2.ts'), 'utf8');
 const chat = readFileSync(join(src, 'hermes-chat.ts'), 'utf8');
 const layout = readFileSync(join(src, 'unified-layout.css'), 'utf8');
-const LAUNCHER = 'hc-' + 'toggle'; // split so this file cannot match itself
+const LAUNCHER = 'hc-' + 'toggle'; 
 
 test('the single chat root mounts into the focus host and never moves', () => {
     assert.match(chat, /root\.classList\.add\('in-focus-host'\)/);
     assert.match(chat, /getElementById\('chat-focus-host'\)\s*\|\|\s*document\.body\)\.append\(root\)/,
         'the root must mount into the workspace host, falling back to body only if absent');
-    // No reparenting logic may survive anywhere.
+
     assert.ok(!/document\.body\.append\(chatRoot\)/.test(main), 'no hand-back to <body>');
     assert.ok(!/host\.contains\(chatRoot\)/.test(main), 'no reparent guard');
     assert.ok(!/classList\.toggle\('in-focus-host'/.test(main), 'the host class is set once, at load');
@@ -37,7 +27,7 @@ test('the single chat root mounts into the focus host and never moves', () => {
 test('the chat is never hidden behind a launcher', () => {
     assert.ok(!new RegExp(LAUNCHER).test(chat), 'no launcher pill in the module');
     assert.ok(!new RegExp(LAUNCHER).test(layout), 'no launcher styling in the shell');
-    // The panel must not start hidden: nothing exists to reveal it again.
+
     assert.ok(!/<section id="hc-panel"[^>]*\shidden/.test(chat),
         'the panel must not carry a hidden attribute');
     assert.ok(!/panel\.hidden\s*=\s*true/.test(chat), 'nothing may hide the panel');

@@ -1,3 +1,4 @@
+# Scan /home/hermes/projects on the remote VM for TODO/FIXME markers in source files, printing one JSON finding per marker.
 import io
 import json
 import os
@@ -5,7 +6,6 @@ from pathlib import Path
 import re
 import tokenize
 
-# Read-only, bounded scan of VM-approved projects. Never imports or executes source.
 root = Path('/home/hermes/projects')
 found = []
 SKIP = {'.git', '.venv', 'venv', 'node_modules', 'build', 'dist', '__pycache__',
@@ -14,11 +14,8 @@ SOURCE = {'.py', '.ts', '.tsx', '.js', '.jsx', '.cpp', '.hpp', '.h', '.qml'}
 PREFIX = re.compile(r'^(?://|/\*|\*)\s*(?:TODO|FIXME)\b', re.I)
 PY_MARKER = re.compile(r'^#\s*(?:TODO|FIXME)\b', re.I)
 
-
 def scan_file(file):
     if file.suffix == '.py':
-        # Python tokenizer distinguishes actual comments from quoted strings,
-        # triple-quoted examples and SQL containing TODO/FIXME.
         try:
             with tokenize.open(file) as handle:
                 for token in tokenize.generate_tokens(handle.readline):
@@ -27,7 +24,6 @@ def scan_file(file):
         except (OSError, UnicodeError, SyntaxError, tokenize.TokenError):
             return
     else:
-        # Only standalone comments; inline strings/examples are not candidates.
         try:
             with file.open(encoding='utf-8', errors='replace') as handle:
                 for number, line in enumerate(handle, 1):

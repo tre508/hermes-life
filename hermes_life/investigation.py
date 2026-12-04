@@ -10,14 +10,9 @@ from .store import now
 if TYPE_CHECKING:
     from .verification import VerificationEngine
 
-
 class InvestigationPlanner:
-    #: HL-VERIFY-001: injected by create_app once the verification engine exists.
     verifier: 'VerificationEngine | None' = None
 
-    #: A drafting row older than this is debris from a crash, not work in progress. It cannot be left
-    #: in place: `investigation_plans.formulation_id` is UNIQUE and plan() refuses to draft again while
-    #: any row exists for that formulation, so a single abandoned draft would block it permanently.
     DRAFT_STALE_AFTER = timedelta(minutes=15)
 
     def __init__(self, runtime, autonomy, formulation):
@@ -36,11 +31,7 @@ class InvestigationPlanner:
         plans = []
         for row in rows:
             plan = dict(row)
-            # HL-FLOW-005: the plan already names its project, so the UI can offer a
-            # one-click start instead of asking the user to retype it. NULL here means
-            # the lineage is missing, not that the plan needs manual entry.
             plan['project'] = plan.pop('lineage_project', None)
-            # HL-VERIFY-001: which criteria will be checked, and how many automatically.
             if self.verifier is not None:
                 plan.update(self.verifier.summary(plan['id']))
             plans.append(plan)
@@ -80,8 +71,6 @@ class InvestigationPlanner:
         (goal/task must be 'completed').
         """
         with self.store.lock:
-            # Clear debris before the eligibility query: an abandoned draft would otherwise hide this
-            # formulation from recovery forever (the NOT EXISTS below would never match).
             self._discard_stale_drafts(self.store.connection)
             rows = self.store.connection.execute(
                 """SELECT f.id AS fid
@@ -98,9 +87,9 @@ class InvestigationPlanner:
                 self.plan(fid)
                 recovered.append(fid)
             except ValueError:
-                pass  # duplicate, ineligible, or busy: idempotent no-op
+                pass
             except Exception:
-                pass  # environment (adapter/transport) — do not crash startup
+                pass
         return recovered
 
     def _discard_stale_drafts(self, connection, formulation_id=None):
@@ -122,7 +111,7 @@ class InvestigationPlanner:
                 if created.tzinfo is None:
                     created = created.replace(tzinfo=timezone.utc)
             except (TypeError, ValueError):
-                created = None                       # unreadable timestamp: treat as abandoned
+                created = None
             if created is None or created < cutoff:
                 stale.append(row['id'])
         if stale:
@@ -153,8 +142,6 @@ class InvestigationPlanner:
                 if not f: raise KeyError('Formulation not found')
                 f=dict(f)
                 if f['state'] != 'approved' or not f['goal_id']: raise ValueError('Formulation is not approved')
-                # An abandoned draft from a crashed run must not masquerade as a finished plan and
-                # block this formulation forever (formulation_id is UNIQUE).
                 self._discard_stale_drafts(self.store.connection, formulation_id)
                 previous=self.store.connection.execute('SELECT id FROM investigation_plans WHERE formulation_id=?',(formulation_id,)).fetchone()
                 if previous: raise ValueError('Plan already exists')
@@ -167,17 +154,12 @@ class InvestigationPlanner:
                 evidence=task['result'][:18000]
                 task_id=goal['task_id']
 
-                # The drafting phase is real work that takes the model a minute or more, so it gets a
-                # record of its own rather than appearing only once it is finished. Without this row the
-                # world has no way to show the planner working: the plan state is the only signal it
-                # reads, and that state used to jump straight from nothing to 'proposed'.
                 draft_id=str(uuid4())
                 self.store.connection.execute(
                     'INSERT INTO investigation_plans (id,formulation_id,task_id,report,state,created_at) VALUES (?,?,?,?,?,?)',
                     (draft_id,formulation_id,task_id,'','drafting',now()))
                 self.store.connection.commit()
 
-                # Get project info for project_scope (HL-PLAN-001 element 2)
                 project_name = f.get('project') or (dict(task).get('project') if task else None)
                 project_info = None
                 if project_name:
@@ -218,9 +200,6 @@ class InvestigationPlanner:
             value=json.loads(raw)
             if not isinstance(value,dict): raise ValueError('Expected a JSON object')
 
-            # Validate every section the pipeline consumes per HL-PLAN-001. acceptance_criteria
-            # is included because the review gate and the implementation prompt both read it:
-            # a plan without it can be neither started nor accepted.
             required_sections = [
                 ('summary', str, lambda x: 10<=len(x)<=4000),
                 ('project_scope', dict, lambda x: all(k in x for k in ['repo','commit','source_paths','linked_discovery_id','linked_formulation_id','linked_goal_id','linked_task_id'])),
@@ -237,7 +216,6 @@ class InvestigationPlanner:
                 if x is None or not isinstance(x, type_check) or not validator(x):
                     raise ValueError('Missing or invalid required plan section: ' + key)
 
-            # Auto-populate status_dates with current timestamp for created/approved
             stamp = now()
             if 'status_dates' not in value:
                 value['status_dates'] = {}
@@ -247,21 +225,15 @@ class InvestigationPlanner:
             ident=draft_id
             payload=json.dumps(value,ensure_ascii=False)
             with self.store.lock:
-                # The draft becomes the plan in place — same id, same created_at — so the record the
-                # world is already rendering does not blink out and reappear as a different one.
                 updated=self.store.connection.execute(
                     "UPDATE investigation_plans SET report=?,state='proposed' WHERE id=? AND state='drafting'",
                     (payload,ident)).rowcount
                 if not updated:
-                    # Swept as stale while the model was writing, or the row never landed: recreate it
-                    # rather than throw away a plan that passed validation.
                     self.store.connection.execute(
                         'INSERT INTO investigation_plans (id,formulation_id,task_id,report,state,created_at) VALUES (?,?,?,?,?,?)',
                         (ident,formulation_id,task_id,payload,'proposed',stamp))
                 self.store.connection.commit()
             self.store.emit('investigation.plan_completed',{'plan_id':ident,'formulation_id':formulation_id,'task_id':task_id})
-            # HL-VERIFY-001: compile the criteria into checks now, so the Planning tab can show
-            # what will be verified before a build starts. Compilation never blocks approval.
             if self.verifier is not None:
                 try:
                     self.verifier.compile_criteria(ident, value)
@@ -270,8 +242,6 @@ class InvestigationPlanner:
                                     {'plan_id': ident, 'error': str(exc)[:300]})
             return self.get(ident)
         except Exception as exc:
-            # A rejected or crashed draft leaves nothing behind: the Planning tab must not list a plan
-            # that can never be reviewed, and the formulation has to stay retryable.
             self._discard_draft(draft_id)
             self.store.emit('investigation.plan_failed',{'formulation_id':formulation_id,'error':str(exc)[:400]})
             raise

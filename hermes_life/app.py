@@ -1,3 +1,5 @@
+# Hermes Life FastAPI application: assembles the runtime, store and every
+# memory/workflow service, and serves their REST and WebSocket routes.
 import sqlite3
 import asyncio
 import os
@@ -16,45 +18,39 @@ from .world import sync_world
 from .autonomy import Autonomy
 from .discovery import Discovery
 from .decision import DecisionEngine
-from .curiosity_workflow import register_routes as register_curiosity_workflow_routes  # HL_FLOW_003
+from .curiosity_workflow import register_routes as register_curiosity_workflow_routes
 from .formulation import GoalFormulator
 from .investigation import InvestigationPlanner
 from .implementation import ImplementationEngine
 from .implementation_review import ImplementationReview
 from .implementation_revision import ImplementationRevision
-from .verification import VerificationEngine  # HL-VERIFY-001
-from .workflow_status import WorkflowStatus  # HL-UI-STATE-001
+from .verification import VerificationEngine
+from .workflow_status import WorkflowStatus
 from .personality import Personality, PersonalityAdapter, add_identity_routes
 from .conversation_memory import ConversationMemory
 from .conversation_recall import Recall
-from .vault_memory import VaultMemory  # PHASE49_VAULT_MEMORY
-from .memory_service import MemoryService, add_memory_routes  # P4_OBSIDIAN_ADAPTER
-from .extended_memory import EpisodicMemory, RelationalMemory, add_extended_memory_routes  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
-from .autonomous_memory import AutonomousMemory, add_autonomous_memory_routes  # memory-and-identity.md §5.1 (formation)
-from .consolidation import MemoryConsolidation, add_consolidation_routes  # memory-and-identity.md §5.2 (consolidation)
-from .retrieval import RetrievalPipeline, add_retrieval_routes  # memory-and-identity.md §5.3 (retrieval)
-from .memory_jobs import MemoryJobStore, MemoryJobWorker, add_memory_job_routes  # MEM-AUD-02
-from .memory_controls import MemoryControls, add_memory_control_routes  # MEM-AUD-03
-from .memory_evidence import MemoryEvidence, add_memory_evidence_routes  # MEM-AUD-05
-from .retrieval_audit import RetrievalAudit, add_retrieval_audit_routes  # MEM-AUD-07
-from .memory_backup import add_backup_routes  # MEM-AT-18: backup/restore
-from .vault_writer import VaultWriter, add_vault_writer_routes  # MEM-AUD-06
+from .vault_memory import VaultMemory
+from .memory_service import MemoryService, add_memory_routes
+from .extended_memory import EpisodicMemory, RelationalMemory, add_extended_memory_routes
+from .autonomous_memory import AutonomousMemory, add_autonomous_memory_routes
+from .consolidation import MemoryConsolidation, add_consolidation_routes
+from .retrieval import RetrievalPipeline, add_retrieval_routes
+from .memory_jobs import MemoryJobStore, MemoryJobWorker, add_memory_job_routes
+from .memory_controls import MemoryControls, add_memory_control_routes
+from .memory_evidence import MemoryEvidence, add_memory_evidence_routes
+from .retrieval_audit import RetrievalAudit, add_retrieval_audit_routes
+from .memory_backup import add_backup_routes
+from .vault_writer import VaultWriter, add_vault_writer_routes
 from .knowledge_library import KnowledgeLibrary
-from .search import add_search_routes  # HERMESHA §2/§3/§5 global search aggregate
-from .project_workspaces import ProjectWorkspaces, add_project_routes, add_fs_routes, SELECTOR  # PHASE411_PROJECT_WORKSPACES
-from .project_knowledge import ProjectKnowledge, add_knowledge_routes  # PHASE414_PROJECT_KNOWLEDGE
-from .project_approvals import add_approval_routes  # PHASE412_APPROVALS
+from .search import add_search_routes
+from .project_workspaces import ProjectWorkspaces, add_project_routes, add_fs_routes, SELECTOR
+from .project_knowledge import ProjectKnowledge, add_knowledge_routes
+from .project_approvals import add_approval_routes
 from .maintenance import MaintenanceService
 from .study import StudyService, create_study_service
 from .chat_models import ChatModels
 
-#: convo-redesign.md §10 — for a follow-up in an existing conversation, continue
-#: the previous Hermes CLI session (`hermes chat --resume <id>`) instead of
-#: replaying the earlier turns as text. OFF by default: the resume path cannot be
-#: exercised without a live work-machine session, so it is opted into per
-#: deployment and verified against the real worker before it is relied on.
 RESUME_SESSIONS = os.getenv('HERMES_LIFE_RESUME_SESSIONS', '').strip().lower() in ('1', 'true', 'yes', 'on')
-
 
 class GoalInput(BaseModel):
     title: str = Field(min_length=1, max_length=160)
@@ -71,17 +67,9 @@ class TaskInput(BaseModel):
     revision_text: str | None = None
     provider: str | None = None
     model: str | None = None
-    #: Explicit session to continue (convo-redesign.md §10). Takes precedence
-    #: over the conversation's most recent session; without it, resume is only
-    #: attempted when HERMES_LIFE_RESUME_SESSIONS is enabled.
     resume_session_id: str | None = None
 
-#: Environment allowlist for the /ws/terminal PTY shell (HA-002). The uvicorn
-#: process carries keys.env secrets (API keys, gate hash) that must never be
-#: inherited by a shell, authenticated or not: anything not on this list is
-#: dropped from the child environment.
 _TERMINAL_ENV_ALLOW = ('PATH', 'HOME', 'USER', 'SHELL', 'TERM', 'LANG', 'LC_ALL', 'TMPDIR')
-
 
 def terminal_environ(base: dict | None = None) -> dict:
     src = dict(os.environ if base is None else base)
@@ -90,12 +78,7 @@ def terminal_environ(base: dict | None = None) -> dict:
     env.setdefault('PATH', '/usr/local/bin:/usr/bin:/bin')
     return env
 
-
-#: HA-028: how many concurrent PTY shells /ws/terminal serves at once. Each
-#: session is a full forked shell; without a cap a client could fork the server
-#: inside out.
 TERMINAL_MAX_SESSIONS = 4
-
 
 def reap_child(pid, grace=1.0):
     """HA-028: reap a forked PTY shell so a session leaves no zombie behind.
@@ -111,7 +94,7 @@ def reap_child(pid, grace=1.0):
             if os.waitpid(pid, os.WNOHANG)[0] == pid:
                 return
         except ChildProcessError:
-            return  # already reaped elsewhere
+            return
         if time.monotonic() >= deadline:
             break
         time.sleep(0.05)
@@ -123,7 +106,6 @@ def reap_child(pid, grace=1.0):
         os.waitpid(pid, 0)
     except ChildProcessError:
         pass
-
 
 class TerminalSessions:
     """HA-028: the cap on concurrent /ws/terminal shells.
@@ -148,7 +130,6 @@ class TerminalSessions:
         with self._lock:
             self._open = max(0, self._open - 1)
 
-
 def parse_after(value) -> int:
     """HA-024: the ?after= watermark, parsed defensively.
 
@@ -160,7 +141,6 @@ def parse_after(value) -> int:
         return max(0, int(value))
     except (TypeError, ValueError):
         return 0
-
 
 class EventStream:
     """HA-024: one poller feeding every /ws/events connection.
@@ -177,7 +157,7 @@ class EventStream:
         self.store = store
         self.interval = interval
         self._guard = threading.Lock()
-        self._sockets = {}  # websocket -> per-socket ?after= watermark
+        self._sockets = {}
         self._pump = None
 
     def join(self, websocket, after):
@@ -201,7 +181,7 @@ class EventStream:
                 try:
                     batch = self.store.events(min(marks.values()))
                 except Exception:
-                    batch = []  # a transient read error must not kill every stream
+                    batch = []
                 for websocket, mark in marks.items():
                     gone = False
                     for event in batch:
@@ -210,7 +190,7 @@ class EventStream:
                         try:
                             await websocket.send_json(event)
                         except Exception:
-                            self.leave(websocket)  # a dead socket drops out here
+                            self.leave(websocket)
                             gone = True
                             break
                         mark = event['sequence']
@@ -223,36 +203,23 @@ class EventStream:
             with self._guard:
                 self._pump = None
 
-
 class Runtime:
     def __init__(self, database, adapter=None):
         self.store = Store(database)
         self.chat_models = ChatModels(self.store)
-        # ChatModels' table is NOT part of schema.migrate — it used to be created
-        # only in the FastAPI lifespan, so every Runtime used outside the HTTP
-        # app (tests, CLI, background workers) failed its first task with
-        # "no such table: chat_task_models". The runtime owns its schema.
         self.chat_models.migrate()
-        # MEM-AUD-06: ONE vault writer, created first so every component that
-        # writes generated content shares it (memory service, episodic and
-        # relational mirrors, consolidation).
         self.vault_writer = VaultWriter(self.store)
-        self.episodic_memory = EpisodicMemory(self.store, writer=self.vault_writer)  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
-        self.relational_memory = RelationalMemory(self.store, writer=self.vault_writer)  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
+        self.episodic_memory = EpisodicMemory(self.store, writer=self.vault_writer)
+        self.relational_memory = RelationalMemory(self.store, writer=self.vault_writer)
         self.conversations = ConversationMemory(self.store)
         self.recall = Recall(self.store)
         self.vault_memory = VaultMemory(self.store, self.recall, writer=self.vault_writer)
-        # MEM-AUD-06: the service writes through the SAME vault writer.
-        self.memory = MemoryService(self.store, writer=self.vault_writer)  # P4_OBSIDIAN_ADAPTER
+        self.memory = MemoryService(self.store, writer=self.vault_writer)
         self.knowledge_library = KnowledgeLibrary(self.store)
         timeout = int(os.getenv('HERMES_LIFE_TIMEOUT', '1800'))
 
-        # HL-AUTO-004: a scope is a capability, not a label. A call site holds the
-        # chain matching the approval it acts on, so an approved read-only
-        # investigation cannot reach the interactive toolset.
         self.delegates = {profile: (adapter if adapter is not None else HermesAdapter(
             timeout_seconds=timeout, profile=profile)) for profile in PROFILES}
-        # Enhanced contextual retrieval pipeline (memory-and-identity.md §5.3 (retrieval))
         self.retrieval = RetrievalPipeline(
             store=self.store,
             recall=self.recall,
@@ -260,46 +227,25 @@ class Runtime:
             relational_memory=self.relational_memory,
             vault_memory=self.vault_memory,
         )
-        # Personality depends on episodic_memory, relational_memory, AND retrieval.
-        # Constructed BEFORE the adapter chains below: PersonalityAdapter receives
-        # it, so first use must never precede assignment (HA-003).
         self.personality = Personality(self.store, self.episodic_memory,
                                        self.relational_memory, self.retrieval)
-        # HL-PERS-001 §5A/§5C/#11: the user-facing chain carries persona, learned profile, recalled
-        # memory, lessons, reflections and library excerpts — all composed by PersonalityAdapter in the
-        # one documented order (personality.compose_prompt). The library is a source inside that order,
-        # not a wrapper around it.
         self.adapters = {profile: PersonalityAdapter(
             self.delegates[profile], self.personality, audience='chat',
             library=self.knowledge_library) for profile in PROFILES}
         self.adapter = self.adapters['interactive']
-        # Persona-free, library-free chains for prompts whose answer is judged or parsed as data
-        # (verification criteria and adjudication, memory extraction). Same tool scope, no injection.
         self.analysis_adapters = dict(self.delegates)
         self.analysis_adapter = self.analysis_adapters['read_only']
         self.vault_memory.adapter = self.analysis_adapter
-        # Autonomous episodic/relational memory formation (memory-and-identity.md §5.1 (formation))
         self.autonomous_memory = AutonomousMemory(
             self.store, self.episodic_memory, self.relational_memory)
-        self.autonomous_memory.adapter = self.analysis_adapter  # extraction answers in JSON, not in persona
-        # Memory consolidation service (memory-and-identity.md §5.2 (consolidation))
-        # MEM-AUD-06: consolidation writes projections through the same writer.
+        self.autonomous_memory.adapter = self.analysis_adapter
         self.consolidation = MemoryConsolidation(self.store, writer=self.vault_writer)
-        # MEM-AUD-02: durable formation jobs. The worker is started in the
-        # lifespan (see startup), not here, so nothing runs before migrations.
         self.memory_jobs = MemoryJobStore(self.store)
-        # MEM-AUD-03: user-facing suppression/deletion controls over every
-        # memory family (structured rows + vault notes).
         self.memory_controls = MemoryControls(
             self.store, episodic=self.episodic_memory,
             relational=self.relational_memory, notes=self.memory)
-        # MEM-AUD-05: evidence classes, disputes, relations and source anchors.
         self.memory_evidence = MemoryEvidence(self.store)
-        # MEM-AUD-07: request-level retrieval audit.
         self.retrieval_audit = RetrievalAudit(self.store)
-        #: Task id → explicit CLI session to continue, set by POST /api/tasks
-        #: (convo-redesign.md §10). Popped by run_task; never persisted, because
-        #: the task row records the session the CLI reports on exit instead.
         self.resume_overrides = {}
         self.project_workspaces = ProjectWorkspaces(self)
         self.project_knowledge = ProjectKnowledge(self)
@@ -342,8 +288,6 @@ class Runtime:
                 "WHERE g.task_id=? AND f.state='approved' LIMIT 1", (ident,)).fetchone()
         return 'read_only' if row else 'interactive'
 
-    # ---- MEM-AUD-02: durable formation job handlers -------------------
-
     def _run_vault_extraction_job(self, job):
         """Vault extraction as a durable job. Vault extraction is already
         idempotent per task (hl_memory_extraction_runs is keyed by task_id)."""
@@ -359,9 +303,6 @@ class Runtime:
         task_id = job.get('task_id')
         if not conversation_id or not task_id:
             return {'skipped': True, 'reason': 'missing conversation_id or task_id'}
-        # MEM-AUD-03: a queued job consults the exclusion policy before it
-        # forms anything — a suppressed conversation/task must not produce new
-        # memories.
         excluded = self.memory_controls.excluded_by_policy(
             'formation', conversation_id=conversation_id, task_id=task_id)
         if excluded:
@@ -377,26 +318,10 @@ class Runtime:
             self.store.update_task(ident, 'running')
             self.store.set_agent('executing',ident)
             self.store.emit('task.started', {'scope': scope}, ident)
-            # The model the user CHOSE for this task. selected_for_task() ignores a
-            # row that exists only because telemetry was observed, so an empty
-            # provider/model is never passed to the adapter as a chosen model.
             choice = self.chat_models.selected_for_task(ident)
             def on_event(name, payload):
-                # Recorded for EVERY chat, not only ones where a model was picked:
-                # the runtime names the model it loaded (`hermes.system`) and reports
-                # its counters (`hermes.result`), and this is what creates the usage
-                # row for "Worker default" chats that have no model choice.
-                # `hermes.session_usage` is the CLI's own authoritative record for
-                # the session — the real model, the last request's prompt size and
-                # the price it computed — and it wins where the pairs disagree.
                 if name in ('hermes.result', 'hermes.system', 'hermes.session_usage'):
                     self.chat_models.observe(ident, payload)
-                # The CLI names its session in its init event, before the first
-                # token. Recording it here (not only when the turn ends) is what
-                # lets the chat re-read this turn's transcript on reload. Since
-                # the labeled `hermes.reasoning` channel exists, live reasoning
-                # comes from the stream; this transcript read is the reload
-                # fallback. State is preserved — this only adds the id.
                 if isinstance(payload, dict):
                     early_session = payload.get('session_id')
                     current = self.store.task(ident) or {}
@@ -405,35 +330,19 @@ class Runtime:
                                                session_id=str(early_session))
                 self.store.emit(name, payload, ident)
             conversation_id = self.conversations.conversation_for_task(ident)
-            # convo-redesign.md §10: continue the conversation's previous Hermes
-            # CLI session when one is available. The session already carries the
-            # earlier turns, so replaying them as text would duplicate them —
-            # the text context is therefore skipped while resuming. Recall and
-            # vault memory stay: they are Hermes Life knowledge, not session
-            # history, so the session does not already hold them.
             resume = self.resume_overrides.pop(ident, None)
             if resume is None and RESUME_SESSIONS and conversation_id:
                 resume = self.conversations.latest_session_id(conversation_id, exclude_task=ident)
             context = self.conversations.context(conversation_id, ident) if conversation_id and not resume else ''
-            # Select a registered project from chat or goal prompts using @project slug.
             selected = SELECTOR.search(prompt)
             if selected:
-                # A read-only scope must not be told it may modify the workspace.
                 workspace = self.project_workspaces.context(
                     selected.group(1), read_only=(scope == 'read_only'))
                 context = workspace + self.project_knowledge.context(selected.group(1), prompt) + context
 
             recall = self.recall.retrieve(prompt, conversation_id) if conversation_id else ''
             recall += self.vault_memory.retrieve_notes(prompt)
-            # Only pass `resume` when there is something to resume. Adapters that
-            # predate the kwarg (and every duck-typed adapter stub) accept the
-            # documented signature only, so an unconditional `resume=None` turns
-            # their tasks into TypeErrors — i.e. silent failures.
             run_kwargs = {'resume': resume} if resume else {}
-            # MEM-AT-04: a provider change keeps the same approved identity
-            # revision and the same eligible context (both are read from the
-            # stores, not from the provider) — but the provider's LIMITS are
-            # named and recorded instead of left for the user to discover.
             limitations = []
             if choice and scope == 'interactive':
                 limitations = self.chat_models.compute_limitations(
@@ -445,8 +354,6 @@ class Runtime:
             else:
                 result = adapter.run(recall + context + prompt, on_event, ident, **run_kwargs)
             if limitations:
-                # The prompt size is only known once the run recorded it, so
-                # the limit is recomputed against the ACTUAL context tokens.
                 try:
                     actual = (self.store.task(ident) or {}).get('context_tokens')
                     limitations = self.chat_models.compute_limitations(
@@ -456,15 +363,12 @@ class Runtime:
                     self.chat_models.set_limitations(ident, limitations)
                 except Exception:
                     pass
-            cancelled = self._is_cancelled(ident)  # HA-022: a cancel settles the task first
+            cancelled = self._is_cancelled(ident)
             if not cancelled:
                 self.store.update_task(ident, 'completed', **result)
                 self.record_experience(ident, 'completed', prompt)
             if conversation_id:
                 self.conversations.finish(conversation_id, ident, result)
-                # MEM-AUD-02: formation is enqueued, not run inline. The two LLM
-                # calls no longer delay task settlement, and the job row is the
-                # durable, retryable record of the work (idempotency key per task).
                 try:
                     self.memory_jobs.enqueue('vault', conversation_id, ident,
                                              key=f'vault:{ident}')
@@ -475,7 +379,7 @@ class Runtime:
             if not cancelled:
                 self.store.emit('task.completed', {'session_id':result.get('session_id')},ident)
         except Exception as exc:
-            cancelled = self._is_cancelled(ident)  # HA-022: a killed task stays cancelled
+            cancelled = self._is_cancelled(ident)
             if not cancelled:
                 self.store.update_task(ident, 'failed', error=str(exc))
                 self.record_experience(ident, 'failed', str(exc))
@@ -512,7 +416,6 @@ class Runtime:
             self.store.emit('experience.record_failed',
                             {'task_id': task_id, 'error': type(exc).__name__}, task_id)
 
-
 def _recover_lifecycle_handoffs(autonomy, planner):
     """Restart recovery: replan approved investigations whose plan was never recorded.
 
@@ -524,8 +427,7 @@ def _recover_lifecycle_handoffs(autonomy, planner):
             return
         planner.recover_pending()
     except Exception:
-        pass  # recovery is best-effort and must never block or crash startup
-
+        pass
 
 def create_app(database=None, adapter=None):
     path = database or os.getenv('HERMES_LIFE_DB', str(Path.home() / '.local/share/hermes-life/life.db'))
@@ -538,10 +440,8 @@ def create_app(database=None, adapter=None):
     implementer = ImplementationEngine(runtime, planner)
     reviewer = ImplementationReview(runtime, implementer)
     revisions = ImplementationRevision(runtime, implementer, reviewer)
-    verifier = VerificationEngine(runtime, implementer, reviewer)  # HL-VERIFY-001
-    workflow = WorkflowStatus(runtime)  # HL-UI-STATE-001: one read-only status authority
-    # HL-AUTO-001 Phase 1: one policy engine + shared registries. Not a second scheduler —
-    # selection still happens in Autonomy.tick; this governs authorization and evidence records.
+    verifier = VerificationEngine(runtime, implementer, reviewer)
+    workflow = WorkflowStatus(runtime)
     from .autonomy_policy import AutonomyPolicy, PolicyDenied
     from .opportunities import OpportunityRegistry
     from .initiative import InitiativeEngine
@@ -553,18 +453,16 @@ def create_app(database=None, adapter=None):
                                        workspaces=runtime.project_workspaces)
     from .portfolio import PortfolioEngine, DEFAULT_ESTIMATE_SECONDS
     portfolio = PortfolioEngine(runtime.store, autonomy_policy, bootstrapper)
-    # Independent verification is wired into the three places that can change a candidate,
-    # and can request a targeted revision through the existing FLOW-006 engine.
     planner.verifier = verifier
     implementer.verifier = verifier
     reviewer.verifier = verifier
     verifier.revisions = revisions
-    autonomy.planner = planner  # lifecycle handoff at goal completion needs the planner
-    autonomy.study = runtime.study  # HL-STUDY-004: scheduler hook for study units
+    autonomy.planner = planner
+    autonomy.study = runtime.study
     from .experience import ExperienceEngine
     experience = ExperienceEngine(runtime.store, opportunities)
     portfolio.experience = experience
-    portfolio.autonomy = autonomy  # Phase 4: selection + completion hooks on the ONE scheduler
+    portfolio.autonomy = autonomy
     autonomy.portfolio = portfolio
     @asynccontextmanager
     async def lifespan(app):
@@ -573,16 +471,12 @@ def create_app(database=None, adapter=None):
             runtime.knowledge_library.migrate()
             recover_interrupted(runtime.store.connection)
         runtime.chat_models.migrate()
-        # HA-024: world state is synced here at startup and on demand by
-        # GET /api/world/state — never per /ws/events connection.
         sync_world(runtime.store)
-        portfolio.reconcile()  # Phase 4: resolve leased milestones against real goal state
+        portfolio.reconcile()
         autonomy.start()
         revisions.start()
         decision.start()
-        runtime.consolidation.start()  # memory-and-identity.md §5.2 (consolidation)
-        # MEM-AUD-02: recover jobs stranded 'running' by a crash, then run the
-        # formation worker. Formation is durable and asynchronous from here on.
+        runtime.consolidation.start()
         runtime.memory_jobs.recover_running()
         runtime.memory_worker = MemoryJobWorker(
             runtime.store, runtime.memory_jobs, {
@@ -590,60 +484,50 @@ def create_app(database=None, adapter=None):
                 'formation': runtime._run_formation_job,
             })
         runtime.memory_worker.start()
-        # HL-LIB-001 §4.4: backfill missing/stale chunk embeddings in a daemon thread
-        # so startup never waits on the model; search stays functional meanwhile.
         def _backfill_library_embeddings():
             try:
                 runtime.knowledge_library.backfill()
             except Exception:
-                pass  # degraded mode: keyword-only search remains fully functional
+                pass
         threading.Thread(target=_backfill_library_embeddings, daemon=True,
                          name='library-backfill').start()
-        # Recover interrupted implementation runs (mark as interrupted, emit events)
         implementer.recover_interrupted()
-        # Best-effort restart recovery for a handoff lost between goal completion and
-        # plan creation. Gated on autonomy being enabled so planned/disabled installs
-        # and the manual API flows are unaffected; plan() itself is idempotent.
         threading.Thread(target=_recover_lifecycle_handoffs, args=(autonomy, planner), daemon=True).start()
         try:
             yield
         finally:
             decision.stop()
             if getattr(runtime, 'memory_worker', None) is not None:
-                runtime.memory_worker.stop()  # MEM-AUD-02
-            runtime.consolidation.stop()  # memory-and-identity.md §5.2 (consolidation)
+                runtime.memory_worker.stop()
+            runtime.consolidation.stop()
             revisions.stop()
             autonomy.stop()
 
     app = FastAPI(title='Hermes Life', version='0.3.8', lifespan=lifespan)
-    # HL-AUTH-001: password-protected entrance for the public dev deployment.
-    # Inert unless HERMES_LIFE_GATE_PASSWORD_HASH is configured — local dev and
-    # tests are unaffected when the gate is off.
     from .entrance_gate import (GateConfig, add_gate_middleware, add_gate_routes,
                                 add_passkey_routes)
     gate = GateConfig()
     app.state.gate = gate
     add_gate_routes(app, gate)
     add_passkey_routes(app, gate)
-    add_gate_middleware(app, gate)  # added last so it is the outermost boundary
+    add_gate_middleware(app, gate)
     app.state.runtime = runtime
     add_project_routes(app, runtime, runtime.project_workspaces)
-    # §5: the hosted-filesystem browser — attachment without project registration.
     add_fs_routes(app, runtime, runtime.project_workspaces)
     add_knowledge_routes(app, runtime.project_knowledge)
-    add_memory_routes(app, runtime)  # P4_OBSIDIAN_ADAPTER
-    add_extended_memory_routes(app, runtime)  # memory-and-identity.md §6 (relational/episodic behaviour), §5.1 (formation)
-    add_autonomous_memory_routes(app, runtime)  # memory-and-identity.md §5.1 (formation)
-    add_identity_routes(app, runtime)  # MEM-AUD-01: versioned approved identity
-    add_memory_job_routes(app, runtime)  # MEM-AUD-02: durable formation jobs
-    add_memory_control_routes(app, runtime)  # MEM-AUD-03: suppression/deletion controls
-    add_memory_evidence_routes(app, runtime)  # MEM-AUD-05: evidence/dispute/relations
-    add_retrieval_audit_routes(app, runtime)  # MEM-AUD-07: retrieval audit
-    add_backup_routes(app, runtime)  # MEM-AT-18: backup/restore
-    add_vault_writer_routes(app, runtime)  # MEM-AUD-06: projection + edit audit
-    add_consolidation_routes(app, runtime)  # memory-and-identity.md §5.2 (consolidation)
-    add_retrieval_routes(app, runtime)  # memory-and-identity.md §5.3 (retrieval)
-    add_search_routes(app, runtime)  # HERMESHA §2/§3/§5: one global search aggregate
+    add_memory_routes(app, runtime)
+    add_extended_memory_routes(app, runtime)
+    add_autonomous_memory_routes(app, runtime)
+    add_identity_routes(app, runtime)
+    add_memory_job_routes(app, runtime)
+    add_memory_control_routes(app, runtime)
+    add_memory_evidence_routes(app, runtime)
+    add_retrieval_audit_routes(app, runtime)
+    add_backup_routes(app, runtime)
+    add_vault_writer_routes(app, runtime)
+    add_consolidation_routes(app, runtime)
+    add_retrieval_routes(app, runtime)
+    add_search_routes(app, runtime)
     add_approval_routes(app, runtime.project_workspaces)
     app.state.autonomy = autonomy
     app.state.autonomy_policy = autonomy_policy
@@ -711,7 +595,6 @@ def create_app(database=None, adapter=None):
 
     @app.get('/api/personality/experiences')
     def personality_experiences():
-        # Terminal task outcomes (HL-PERS-001 §3 Experience), not internal reflective runs.
         return [dict(row) for row in runtime.personality.experiences(10)]
 
     @app.get("/api/autonomy")
@@ -722,7 +605,6 @@ def create_app(database=None, adapter=None):
     def autonomy_control(payload: AutonomyInput):
         return autonomy.enable(payload.enabled)
 
-    # -- HL-AUTO-001 Phase 1: policy, opportunities, proposals, decisions, budgets ----
     class AutonomyConfigInput(BaseModel):
         mode: str | None = None
         allowlist: list[str] | None = None
@@ -856,7 +738,6 @@ def create_app(database=None, adapter=None):
         except ValueError as exc:
             raise HTTPException(422, str(exc))
 
-    # -- HL-AUTO-001 Phase 2: initiative ingestion, learning, ranking -----------------
     @app.post('/api/opportunities/scan')
     def scan_opportunities():
         return initiative.detect()
@@ -896,7 +777,6 @@ def create_app(database=None, adapter=None):
     def verified_skills():
         return {'skills': initiative.skills()}
 
-    # -- HL-AUTO-001 Phase 3: proposal -> project bootstrap ---------------------------
     class BootstrapInput(BaseModel):
         project_name: str
         remote_path: str
@@ -921,7 +801,6 @@ def create_app(database=None, adapter=None):
     def autonomy_projects(origin: str | None = None):
         return {'projects': bootstrapper.projects(origin)}
 
-    # -- HL-AUTO-001 Phase 4: portfolio orchestration ---------------------------------
     class MilestoneInput(BaseModel):
         title: str
         prompt: str
@@ -968,7 +847,6 @@ def create_app(database=None, adapter=None):
         except ValueError as exc:
             raise HTTPException(404, str(exc))
 
-    # -- HL-AUTO-001 Phase 5: experience records and bounded retries ------------------
     @app.get('/api/autonomy/experiences')
     def list_experiences(project: str | None = None, limit: int = 100):
         return {'experiences': experience.list(project, limit)}
@@ -985,7 +863,6 @@ def create_app(database=None, adapter=None):
 
     @app.get('/api/discoveries')
     def list_discoveries():
-        # HL-UI-STATE-001: the displayed status comes from the chain, not from `state`.
         return workflow.annotate('discoveries', discovery.list())
 
     @app.post('/api/discoveries/scan')
@@ -1021,7 +898,7 @@ def create_app(database=None, adapter=None):
     def curiosity_queue():
         return workflow.annotate('curiosity', decision.curiosity())
 
-    register_curiosity_workflow_routes(app, runtime, discovery, workflow)  # HL_FLOW_003 + HL-UI-STATE-001
+    register_curiosity_workflow_routes(app, runtime, discovery, workflow)
 
     @app.post('/api/curiosity/{ident}/{state}')
     def curiosity_change(ident: str,state: str):
@@ -1070,8 +947,6 @@ def create_app(database=None, adapter=None):
         auto_revision: bool
 
     class ImplementationInput(BaseModel):
-        # HL-FLOW-005: optional. When omitted the engine derives the project from the
-        # plan's lineage (plan -> formulation -> discovery.project).
         project: str | None = Field(default=None, max_length=80)
 
     @app.get('/api/implementations')
@@ -1152,7 +1027,6 @@ def create_app(database=None, adapter=None):
                     result['revision'] = {'attempt_id': attempt['id'], 'state': attempt['state']}
                     result['next_action'] = 'Revision queued automatically in isolated work-machine staging workspace'
                 except (ValueError, KeyError) as exc:
-                    # The review is already durable; startup recovery can enqueue it.
                     result['revision_queue_error'] = str(exc)
             return result
         except KeyError as exc:
@@ -1205,7 +1079,6 @@ def create_app(database=None, adapter=None):
         except KeyError as exc: raise HTTPException(404,str(exc))
         except (ValueError,RuntimeError) as exc: raise HTTPException(409,str(exc))
 
-    # ---------------------------------------------------------------- HL-VERIFY-001
     @app.get('/api/investigation-plans/{plan_id}/criteria')
     def plan_criteria(plan_id: str):
         """Compiled checks for each acceptance criterion (what will be verified)."""
@@ -1367,7 +1240,6 @@ def create_app(database=None, adapter=None):
                 entry=runtime.recall.remember(review['candidate'],kind,origin='explicit',
                                               rationale=rationale or None,decided_by=actor)
             runtime.vault_memory.mirror_memory(entry)
-            # The memory this candidate replaced is no longer current either (§5G).
             if old:
                 runtime.vault_memory.retire_memory(old['id'], old['kind'], 'superseded', entry['id'],
                                                    rationale, actor)
@@ -1383,7 +1255,6 @@ def create_app(database=None, adapter=None):
              'actor':actor,'rationale':rationale or None})
         return {'id':review_id,'status':decision,'rationale':rationale or None,'actor':actor}
 
-    # Study routes (HL-STUDY-001..004)
     class StudySourceInput(BaseModel):
         uri: str = Field(min_length=1, max_length=500)
         title: str = Field(min_length=1, max_length=200)
@@ -1473,8 +1344,6 @@ def create_app(database=None, adapter=None):
 
     @app.post('/api/memories', status_code=201)
     def remember(payload: dict):
-        # A human saving a memory is an explicit statement unless they say otherwise; an unknown
-        # provenance is refused by Recall.remember rather than guessed (HL-PERS-001 §5D).
         try:
             entry = runtime.recall.remember(payload.get('content',''), payload.get('kind','decision'),
                 payload.get('conversation_id'), payload.get('turn_id'), payload.get('supersedes'),
@@ -1483,14 +1352,12 @@ def create_app(database=None, adapter=None):
                 rationale=payload.get('rationale'), decided_by=payload.get('decided_by'))
         except (TypeError, ValueError) as exc:
             raise HTTPException(422,str(exc))
-        # §5G: the mirror follows the record, including a memory a human saved directly.
         runtime.vault_memory.mirror_memory(entry)
         if payload.get('supersedes'):
             runtime.vault_memory.retire_memory(payload['supersedes'], payload.get('kind','decision'),
                 'superseded', entry['id'], payload.get('rationale'), payload.get('decided_by'))
         return entry
 
-    # Personality / Learned Behavioral Profile endpoints (HL-PERS-001)
     @app.get('/api/personality/profile')
     def personality_profile():
         """Get the current learned behavioral profile (preferences, corrections, decisions, workflows)."""
@@ -1503,16 +1370,10 @@ def create_app(database=None, adapter=None):
         return {'context': context}
 
     class ProfileCorrectionInput(BaseModel):
-        # The memory is identified by the path; the body carried a second, unread `memory_id` that
-        # made every correction 422 when omitted, so the path is the only identity.
-        # supersede=replace with new content, delete=invalidate with no replacement,
-        # merge=this memory duplicates merge_into, so retire it in favour of that one.
         action: str = Field(pattern='^(supersede|delete|merge)$')
         new_content: str | None = Field(default=None, max_length=1600)
         new_kind: str | None = Field(default=None, pattern='^(preference|correction|decision|workflow|project)$')
         merge_into: str | None = Field(default=None, max_length=64)
-        # HL-PERS-001 §5F / §7 #8: a correction must say who made it and why, or the profile cannot
-        # be audited. `rationale` is therefore required, not optional.
         rationale: str = Field(min_length=4, max_length=500)
         actor: str | None = Field(default=None, max_length=120)
 
@@ -1573,13 +1434,8 @@ def create_app(database=None, adapter=None):
             correction = runtime.recall.record_correction(memory_id, 'merge', payload.actor,
                                                           payload.rationale, payload.merge_into)
             action, new_memory, new_memory_id, merged_into = 'merged', None, None, payload.merge_into
-        # HL-PERS-001 §5G: the vault mirrors the record, so a retired memory is marked there and a
-        # correction's replacement gets its own note. The vault is secondary — mirror_memory and
-        # retire_memory report failure instead of raising, so a bad vault never fails a correction.
         if new_memory is not None:
             runtime.vault_memory.mirror_memory(new_memory)
-        # The vault note records what the memory *is* now, not which button was pressed: an invalidated
-        # memory reads as invalidated, not as "deleted".
         status = {'superseded': 'superseded', 'deleted': 'invalidated', 'merged': 'merged'}[action]
         runtime.vault_memory.retire_memory(memory_id, existing['kind'], status,
             new_memory_id or merged_into, payload.rationale, payload.actor)
@@ -1597,17 +1453,11 @@ def create_app(database=None, adapter=None):
 
     @app.get('/api/tasks')
     def tasks():
-        # Decorate every task with conversation_id so the Frontend can
-        # follow up on the same conversation thread without first loading
-        # the conversations list.
         rows = runtime.store.tasks()
         for t in rows:
             cid = runtime.conversations.conversation_for_task(t['id'])
             if cid:
                 t['conversation_id'] = cid
-        # §11/§13: one workflow annotation per task — outcome class and the
-        # linked chain, derived by the same read-only resolver every other
-        # tab trusts. No frontend-side second derivation.
         return workflow.annotate('tasks', rows)
 
     @app.get('/api/tasks/{task_id}')
@@ -1618,18 +1468,14 @@ def create_app(database=None, adapter=None):
         cid = runtime.conversations.conversation_for_task(task_id)
         if cid:
             task['conversation_id'] = cid
-        # §13: the outcome document view renders the task's linked lifecycle.
         return workflow.annotate('tasks', [task])[0]
 
     @app.get('/api/chat/models')
     def chat_models():
         catalog = runtime.chat_models.catalog()
-        # Resolve the worker's configured default model from the first live catalogue entry
-        # or from the configured list. This is shown when "Worker default" is selected.
         default_model = None
         default_provider = None
         if catalog:
-            # Prefer a configured default (first pinned entry), else first live
             default_model = catalog[0]['model']
             default_provider = catalog[0]['provider']
         return {'models': catalog,
@@ -1642,9 +1488,6 @@ def create_app(database=None, adapter=None):
         record = runtime.chat_models.for_task(task_id) or {'task_id': task_id,
                                                           'model': None, 'provider': None,
                                                           'input_tokens': None, 'context_window': None}
-        # MEM-AT-04: the reported limitations travel with the usage record so
-        # the chat surface can show them instead of leaving the user to
-        # discover a provider's limits by hitting them.
         record['limitations'] = runtime.chat_models.limitations_for(task_id)
         return record
 
@@ -1694,9 +1537,6 @@ def create_app(database=None, adapter=None):
             task = runtime.store.create_task(payload.prompt)
             runtime.chat_models.save(task['id'], selected_chat_model)
             if payload.resume_session_id and task:
-                # §10: explicit continuation target for this one task. Consumed
-                # by run_task and never persisted — the task row keeps the
-                # session the CLI reports on exit.
                 runtime.resume_overrides[task['id']] = payload.resume_session_id
             cid = runtime.conversations.add_user_turn(payload.prompt,payload.conversation_id,task['id'])
             if payload.revision_of is not None:
@@ -1717,24 +1557,16 @@ def create_app(database=None, adapter=None):
             raise HTTPException(404, 'Task not found')
         if task['state'] not in ('queued', 'running', 'pending'):
             raise HTTPException(409, f'Task cannot be cancelled in state: {task["state"]}')
-        # Try to cancel via the active adapter
         scope = runtime.task_scope(task_id)
         adapter = runtime.adapters[scope]
         if adapter.cancel(task_id):
             runtime.store.update_task(task_id, 'cancelled', error='Cancelled by user')
             runtime.record_experience(task_id, 'cancelled', 'Cancelled by user')
             runtime.store.emit('task.cancelled', {'task_id': task_id}, task_id)
-            # HA-022: the global task slot is NOT released here. It is owned by
-            # the run (create_task acquired it; run_task's finally releases it
-            # exactly once) — releasing it from this stale-state path raced that
-            # release (RuntimeError('release unlocked lock')) or handed the slot
-            # to a second task while this one was still running. run_task sees
-            # the 'cancelled' state and skips its own completion bookkeeping.
             return runtime.store.task(task_id)
         else:
             raise HTTPException(409, 'Task not found in active process registry')
 
-    # Maintenance routes (HL-MAINT-001/002, HL-ENV-004)
     class PruneInput(BaseModel):
         older_than_days: float = Field(default=30, ge=1, le=3650)
         confirm: bool = False
@@ -1786,26 +1618,20 @@ def create_app(database=None, adapter=None):
             raise HTTPException(404, 'Event not found')
         return events[0]
 
-    # HA-024: one shared poller feeds every /ws/events connection.
     event_stream = EventStream(runtime.store)
 
     @app.websocket('/ws/events')
     async def ws_events(websocket: WebSocket):
         await websocket.accept()
-        # HA-024: a bad ?after= used to raise ValueError out of this handler and
-        # kill the socket; it now degrades to the 0 watermark (full replay).
         event_stream.join(websocket, parse_after(websocket.query_params.get('after')))
         try:
             while True:
-                # Clients send nothing here; receiving is how a disconnect is
-                # noticed so the socket is taken out of the fan-out.
                 await websocket.receive_text()
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
             event_stream.leave(websocket)
 
-    # HA-028: cap concurrent PTY shells per server process.
     terminal_sessions = TerminalSessions()
 
     @app.websocket('/ws/terminal')
@@ -1821,8 +1647,6 @@ def create_app(database=None, adapter=None):
         if os.getenv('HERMES_LIFE_ENABLE_TERMINAL', '').strip() != '1':
             await websocket.close(code=4403)
             return
-        # HA-028: refuse excess sessions with the disabled-path close code,
-        # before anything is forked.
         if not terminal_sessions.acquire():
             await websocket.close(code=4403)
             return
@@ -1866,10 +1690,6 @@ def create_app(database=None, adapter=None):
                 except (WebSocketDisconnect, RuntimeError):
                     pass
             writer_task = asyncio.create_task(_writer())
-            # Client-side end of session (disconnect/error) must tear the shell down
-            # too: the main loop waits on the reader's EOF, which only arrives when
-            # the SHELL exits — a closed tab used to leak a live shell. The writer
-            # finishing is the client-gone signal; feed the same None sentinel.
             writer_task.add_done_callback(lambda _t: queue.put_nowait(None))
             try:
                 while True:
@@ -1882,11 +1702,6 @@ def create_app(database=None, adapter=None):
             finally:
                 writer_task.cancel()
                 try:
-                    # Bounded await, not .result() (raised InvalidStateError on a
-                    # pending task and skipped the SIGTERM below — HA-002) and not an
-                    # unbounded await (a wedged writer stalls teardown forever): if
-                    # cancellation does not land within 2s we move on and kill the
-                    # child, which unblocks any stuck read/write.
                     await asyncio.wait_for(writer_task, timeout=2)
                 except (asyncio.CancelledError, RuntimeError, TimeoutError, OSError):
                     pass
@@ -1898,8 +1713,6 @@ def create_app(database=None, adapter=None):
                     _os.kill(pid, _signal.SIGTERM)
                 except (ProcessLookupError, OSError):
                     pass
-                # HA-028: reap the shell in the background — SIGTERM alone left a
-                # zombie child of the uvicorn process behind per session.
                 _threading.Thread(target=reap_child, args=(pid,), daemon=True,
                                   name='terminal-reap').start()
         finally:

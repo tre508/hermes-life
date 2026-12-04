@@ -1,3 +1,5 @@
+# SQLite persistence for tasks, events and agent/world state, with WAL mode,
+# a global re-entrant lock and event emission for the UI.
 import json
 import sqlite3
 import threading
@@ -5,10 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-
 def now():
     return datetime.now(timezone.utc).isoformat()
-
 
 class Store:
     def __init__(self, path):
@@ -35,9 +35,6 @@ class Store:
 
     def tasks(self):
         with self.lock:
-            # §11: Results is an outcomes LIBRARY — it must reach durable
-            # outcomes, not just the newest hundred executions. 500 rows
-            # covers the store today with headroom; revisit at scale.
             return [dict(r) for r in self.connection.execute('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 500')]
 
     def update_task(self, ident, state, **fields):
@@ -70,7 +67,6 @@ class Store:
             'plan_id', 'run_id', 'attempt_id', 'origin', 'correlation_id', 'error'
         }
         link_values = {k: v for k, v in links.items() if k in allowed_links}
-        # Default origin to 'unknown' for backward compatibility
         if 'origin' not in link_values:
             link_values['origin'] = 'unknown'
 

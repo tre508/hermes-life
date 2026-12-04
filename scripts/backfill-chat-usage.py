@@ -30,14 +30,12 @@ DEFAULT_WORKER_ENV = os.path.join(REPO, 'config', 'hermes-life-lenovo.env')
 
 _ENV_LINE = re.compile(r'^\s*export\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$')
 
-
 class _Store:
     """The minimum ChatModels needs: a connection and a lock."""
 
     def __init__(self, connection):
         self.connection = connection
         self.lock = threading.Lock()
-
 
 def _load_env(path):
     """Minimal reader for the `export K=V` files start.sh sources.
@@ -56,7 +54,6 @@ def _load_env(path):
             raw = raw[1:-1]
         os.environ.setdefault(key, raw)
     return True
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -81,15 +78,11 @@ def main():
     models = ChatModels(_Store(connection))
 
     if args.dry_run:
-        # Column adds only; no observation is written.
         print(f'dry run against {args.db} — no writes')
 
     models.migrate()
 
     if not args.dry_run:
-        # Load the catalogue once so windows and rates are available while
-        # replaying: both lookups are cache-only by design (the live event handler
-        # must never block on the network).
         catalogue = models.catalog()
         print(f'catalogue loaded: {len(catalogue)} models (windows and rates available)')
 
@@ -120,9 +113,6 @@ def main():
 
     applied_sessions = 0
     if not args.no_worker_sessions and not args.dry_run:
-        # The CLI's own store is authoritative: the real model, the last request's
-        # prompt size (`_usage_anchor`) and the price IT computed. Read in one
-        # round trip and applied by session id, which these rows already carry.
         _load_env(args.worker_env)
         try:
             from hermes_life.hermes_adapter import HermesAdapter
@@ -141,9 +131,6 @@ def main():
 
     attributed = 0
     if args.worker_default_model and not args.dry_run:
-        # The runtime only names a model when it was overridden, so historical tasks
-        # have none and their window is unresolvable. Attribute the worker's
-        # configured default, recorded as such rather than as a runtime report.
         for row in connection.execute(
                 "SELECT task_id FROM chat_task_models WHERE model IS NULL OR model=''").fetchall():
             if models.attribute_default_model(row['task_id'], args.worker_default_model):
@@ -183,7 +170,6 @@ def main():
               f"window={record['context_window']} input={record['input_tokens']} "
               f"output={record['output_tokens']} turn={record['turn_input_tokens']} "
               f"cost={'$%.4f' % cost if cost is not None else 'n/a'}")
-
 
 if __name__ == '__main__':
     main()

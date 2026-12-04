@@ -41,15 +41,12 @@ from .store import now
 VAULT_ENV = 'HERMES_LIFE_OBSIDIAN_VAULT'
 VAULT_DEFAULT = '/run/media/gayzer/black/obsidian/hermes'
 
-
 def vault_root():
     return Path(os.environ.get(VAULT_ENV, VAULT_DEFAULT)).expanduser()
-
 
 def revision_of(text):
     """Content revision used for conflict detection."""
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]
-
 
 class VaultWriteConflict(Exception):
     """The target file changed since the projection was written.
@@ -58,19 +55,13 @@ class VaultWriteConflict(Exception):
     correction candidate and leaves the file alone.
     """
 
-
 class VaultWriter:
     """The only writer for generated vault content."""
 
     def __init__(self, store, root=None):
         self.store = store
         self.root = Path(root) if root else vault_root()
-        # MEM-AUD-12: the paths this process wrote itself. The vault watcher
-        # compares disk against the index and would otherwise report the
-        # system's own writes back as external activity ("self-echo").
         self._self_writes: dict[str, float] = {}
-
-    # ------------------------------------------------------------- helpers
 
     def _resolve(self, relative):
         """Resolve a vault-relative path, refusing to escape the vault."""
@@ -92,8 +83,6 @@ class VaultWriter:
                 (str(uuid.uuid4()), memory_id, family, str(relative), revision,
                  status, now()))
             self.store.connection.commit()
-
-    # ------------------------------------------------------- self-write ledger
 
     def note_self_write(self, path):
         """Record that THIS process wrote a path (so the watcher can tell
@@ -151,8 +140,6 @@ class VaultWriter:
                 (min(max(int(limit), 1), 2000),)).fetchall()
         return [dict(r) for r in rows]
 
-    # --------------------------------------------------------------- writes
-
     def write(self, memory_id, family, relative, text, overwrite=True):
         """Write a generated file, recording its revision.
 
@@ -175,8 +162,6 @@ class VaultWriter:
                 existing = self.projection(memory_id)
                 return {'status': 'unchanged', 'path': str(relative),
                         'revision': existing['revision'] if existing else None}
-            # An external edit to a generated projection is a correction
-            # candidate — never an automatic overwrite.
             existing = self.projection(memory_id)
             if existing:
                 observed = revision_of(current)
@@ -275,8 +260,6 @@ class VaultWriter:
         return {'status': 'updated', 'memory_id': memory_id, 'path': relative,
                 'revision': revision}
 
-    # -------------------------------------------------- external edit track
-
     def record_external_edit(self, memory_id, path, previous_revision,
                              observed_revision, actor='external'):
         """Record an external edit to a projection as a correction candidate."""
@@ -368,7 +351,6 @@ class VaultWriter:
                     projection['memory_id'], projection['path'],
                     projection['revision'], observed))
         return found
-
 
 def add_vault_writer_routes(app, runtime):
     """Projection + external-edit inspection (MEM-AUD-06)."""

@@ -1,7 +1,6 @@
-/**
- * D7 (chat drafts wired to the ONE ledger) + D9 (Projects→Chat send actions).
- * Source-contract style, same as chat-attach-fs.test.ts.
- */
+// Tests composer drafts and sending: draft persistence across conversation switches, clearing only after backend acknowledgement, file reference chips, and send selection without submitting.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,8 +13,6 @@ const chat = readFileSync(join(src, 'hermes-chat.ts'), 'utf8');
 const attach = readFileSync(join(src, 'chat-attach.ts'), 'utf8');
 const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
 const lib = readFileSync(join(src, 'project-editor-lib.ts'), 'utf8');
-
-// --- D7: drafts --------------------------------------------------------------
 
 test('the chat composer uses the shared conv-composer draft ledger', () => {
     assert.match(chat, /import \{ readDraft, writeDraft, clearDraft \} from '\.\/conv-composer'/,
@@ -40,12 +37,10 @@ test('the draft clears only after the backend acknowledges the send', () => {
     assert.match(chat, /restoreChatDraft\(\);/, 'a reload restores the current draft');
 });
 
-// --- D9: Projects → Chat ------------------------------------------------------
-
 test('file references reach the composer as chips and never auto-send', () => {
     assert.match(attach, /export function addExternalRef\(value:string\)/, 'the chat-attach entry point');
-    // HA-045 resolves the tree path to an absolute host path first (variable
-    // renamed path→abs) — the chip still comes from the context menu.
+
+
     assert.match(ui, /addExternalRef\((path|abs)\)/, 'Projects calls it from the context menu');
     assert.match(ui, /'Send file reference to chat'/, 'the menu item exists');
 });

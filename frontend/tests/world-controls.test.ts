@@ -1,8 +1,6 @@
-/**
- * HL-UI-PLAN-001 §4.3.2 — world camera controls contract.
- * Controls are overlaid in Home; intents flow through hermes:world-camera;
- * town-view owns the renderer. Unsupported controls (zoom, follow, bubbles) are absent.
- */
+// Tests World controls: overlay placement, intent emission without direct renderer access, and hiding unsupported toggles.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

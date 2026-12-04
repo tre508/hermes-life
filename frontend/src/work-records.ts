@@ -1,15 +1,5 @@
-/**
- * Shared Work record components (redesign §17 phase 4 — one kit, every page).
- *
- * Compact record rows, tab strips, status badges, search inputs and empty
- * states used by the Work subpages. Presentation only: every caller keeps its
- * own data ownership, endpoints and derived-status helpers — this module never
- * fetches and never derives a second truth about state. It only SHAPES what a
- * caller already knows.
- *
- * Pure DOM builders with no CSS import and no Node globals, so tests can
- * import this file directly (the stylesheet is loaded once by main.v2.ts).
- */
+// Shared UI primitives for work views: tones, badges, tab strips, search input, record rows and empty states.
+
 
 export type Tone = 'running' | 'ok' | 'wait' | 'bad' | 'off' | 'accent';
 
@@ -23,11 +13,6 @@ const node = (tag: string, text = '', cls = ''): HTMLElement => {
     return n;
 };
 
-/**
- * Map a status word to a visual tone. Reads ONE status string the caller
- * already derived (workflow resolver output or record state) — never the raw
- * record — so callers stay the single source of state truth.
- */
 export function stateTone(status: string): Tone {
     const t = status.toLowerCase();
     if (!t || t === 'unknown') return 'off';
@@ -42,7 +27,7 @@ export function stateTone(status: string): Tone {
 export const badge = (text: string, tone: Tone = stateTone(text)): HTMLElement =>
     node('span', text, `wr-chip wr-chip-${tone}`);
 
-/** Compact stamp: today → clock time, this year → "Nov 9", older → full date. */
+
 export function shortStamp(value: unknown, now = new Date()): string {
     if (!value) return '—';
     const d = new Date(String(value));
@@ -54,7 +39,7 @@ export function shortStamp(value: unknown, now = new Date()): string {
     return d.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-/** One-line record title: collapse whitespace, cut at a word boundary. */
+
 export function titleLine(text: string, max = 120): string {
     const clean = text.replace(/\s+/g, ' ').trim();
     if (clean.length <= max) return clean;
@@ -65,7 +50,7 @@ export function titleLine(text: string, max = 120): string {
 
 export interface TabDef { id: string; label: string; count?: number }
 
-/** Tab strip with counts; the caller owns which tab is active. */
+
 export function tabStrip(tabs: TabDef[], active: string, onPick: (id: string) => void): HTMLElement {
     const nav = node('nav', '', 'wr-tabs');
     nav.setAttribute('aria-label', 'Filtered views');
@@ -81,7 +66,7 @@ export function tabStrip(tabs: TabDef[], active: string, onPick: (id: string) =>
     return nav;
 }
 
-/** Search input; debounced-free — callers throttle if they need to. */
+
 export function searchInput(placeholder: string, onInput: (q: string) => void, value = ''): HTMLInputElement {
     const input = document.createElement('input');
     input.type = 'search';
@@ -96,25 +81,20 @@ export function searchInput(placeholder: string, onInput: (q: string) => void, v
 export interface RowOptions {
     title: string;
     meta?: string;
-    /** Status text the caller derived (workflow resolver or record state). */
+
     state?: string;
-    /** Extra trailing chips (verification, origin, priority). */
+
     chips?: Array<{ label: string; tone?: Tone }>;
     actions?: HTMLElement[];
     onSelect?: () => void;
     selected?: boolean;
-    /**dim rows read as finished/superseded history. */
+
     dim?: boolean;
-    /** Optional linked-lifecycle strip (§13), rendered on its own wrapped line
-     *  below the row content on the same row box. */
+    
+
     strip?: HTMLElement;
 }
 
-/**
- * One compact record row (44–52px): title + secondary meta on the left,
- * status chip, action buttons on the right. The whole row is clickable when
- * `onSelect` is given; action buttons stop propagation so both work.
- */
 export function recordRow(opts: RowOptions): HTMLElement {
     const row = node('div', '', 'wr-row');
     if (opts.selected) row.classList.add('wr-row-selected');
@@ -151,15 +131,13 @@ export function recordRow(opts: RowOptions): HTMLElement {
     return row;
 }
 
-/** Column header row for a table of record rows. */
+
 export function tableHead(cells: string[]): HTMLElement {
     const head = node('div', '', 'wr-thead');
     for (const c of cells) head.append(node('span', c, 'wr-th'));
     return head;
 }
 
-/** Named section heading inside a workspace panel (one level only — the
- *  workspace header owns the page title; this never repeats it). */
 export function sectionHeading(text: string, trailing?: HTMLElement): HTMLElement {
     const head = node('div', '', 'wr-section-head');
     head.append(node('h3', text));
@@ -167,7 +145,7 @@ export function sectionHeading(text: string, trailing?: HTMLElement): HTMLElemen
     return head;
 }
 
-/** Empty state: what is (not) here, why, and the one way to change it. */
+
 export function emptyState(title: string, hint: string, action?: HTMLElement): HTMLElement {
     const box = node('div', '', 'wr-empty');
     box.append(node('p', title, 'wr-empty-title'), node('p', hint, 'wr-empty-hint'));
@@ -175,7 +153,7 @@ export function emptyState(title: string, hint: string, action?: HTMLElement): H
     return box;
 }
 
-/** Left/right toolbar row: controls on the left, transient actions right. */
+
 export function toolbarRow(left: HTMLElement[], right: HTMLElement[] = []): HTMLElement {
     const bar = node('div', '', 'wr-toolbar');
     const l = node('div', '', 'wr-toolbar-left');
@@ -186,7 +164,7 @@ export function toolbarRow(left: HTMLElement[], right: HTMLElement[] = []): HTML
     return bar;
 }
 
-/** Compact icon-ish refresh button for a panel's toolbar. */
+
 export function refreshButton(label: string, onClick: () => void): HTMLButtonElement {
     const b = node('button', label) as HTMLButtonElement;
     b.type = 'button';
@@ -195,7 +173,7 @@ export function refreshButton(label: string, onClick: () => void): HTMLButtonEle
     return b;
 }
 
-/** A small quiet action button for use inside rows/toolbars. */
+
 export function actionButton(label: string, onClick: () => void, cls = ''): HTMLButtonElement {
     const b = node('button', label) as HTMLButtonElement;
     b.type = 'button';
@@ -207,7 +185,7 @@ export function actionButton(label: string, onClick: () => void, cls = ''): HTML
     return b;
 }
 
-/** Drawer-style detail region that slides in under/beside a record list. */
+
 export function detailHost(id: string): HTMLElement {
     let host = $(id);
     if (!host) {

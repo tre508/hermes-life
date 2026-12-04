@@ -1,4 +1,4 @@
-/* Phase 4.2 — Hermes World-matched messaging panel. Scoped to chat root. */
+/* Styles the floating hermes chat panel: chrome, header, thread list, composer. */
 #hermes-chat-root{--hc-bg:#0b242e;--hc-panel:#102b35;--hc-raised:#193744;--hc-border:#527f83;--hc-muted:#9bb6be;--hc-text:#e4f3f4;--hc-mint:#9ce5c7;position:fixed;z-index:9999;right:20px;bottom:20px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--hc-text);font-size:14px;line-height:1.45}
 #hermes-chat-root *{box-sizing:border-box}
 #hc-panel{position:absolute;right:0;bottom:64px;width:min(560px,calc(100vw - 24px));height:min(690px,calc(100dvh - 100px));background:linear-gradient(150deg,#092631 0%,#0d222b 95%);border:1px solid #73aa9d;border-radius:22px;box-shadow:0 20px 65px #000b,0 0 0 2px #7ab0a322;overflow:hidden;display:flex;flex-direction:column;min-height:290px}
@@ -9,25 +9,6 @@
 .hc-brand-copy{min-width:0}.hc-brand strong{display:block;font-size:19px;line-height:1.2;color:#f4fff9}.hc-brand small{display:block;margin-top:3px;font-size:11px;color:#b2ced3;white-space:nowrap}
 .hc-actions{display:flex;align-items:center;gap:7px;flex-wrap:nowrap;flex-shrink:0}.hc-actions button{display:inline-flex;gap:5px;align-items:center;justify-content:center;min-height:33px;padding:6px 9px;background:#15323d;border:1px solid #588a83;border-radius:8px;color:#e6f8ef;font:600 12px system-ui,sans-serif;cursor:pointer;white-space:nowrap}.hc-actions button:hover,.hc-actions button:focus-visible{background:#20515a;border-color:#9ce5c7}
 #hc-threads{flex:0 1 auto;max-height:195px;overflow-y:auto;padding:8px;background:#12323d;border-bottom:1px solid #457373;display:flex;flex-direction:column;gap:4px}#hc-threads button{width:100%;text-align:left;padding:9px 11px;background:transparent;border:0;border-radius:8px;color:#e6f5f5;cursor:pointer}#hc-threads button:hover{background:#24505a}
-/* scroll-behavior:auto, deliberately NOT smooth. This container is scrolled
-   PROGRAMMATICALLY many times a second (per streamed token, per trace refresh,
-   per appended bubble) — with `smooth` every one of those assignments starts a
-   CSS scroll ANIMATION instead of moving. Measured: with `smooth`,
-   `scrollTop = 400` reads back 0; with `auto` it reads back 400. That made the
-   view crawl during a run and, at the end of a turn, animated it to whatever
-   `topBefore` happened to be. Keep the smooth behaviour for the explicit
-   "jump to latest" action only (see jumpLatest in hermes-chat.ts). */
-/* overflow-anchor:none is load-bearing, not cosmetic. With the default (`auto`)
-   the browser silently DRAGS the scroll position to keep its own anchor stable
-   whenever content above the reader changes height — and this container is
-   exactly that case: the trace re-read rehydrates reasoning into turns ABOVE
-   the reader, measured at +21,500px of content for one turn. Measured on a
-   27,748px thread: with `auto` the scroll moved 16,000 -> 26,279 on its own,
-   with NO scrollTop assignment anywhere in the app (verified by wrapping the
-   setter, scrollTo, scrollBy, scrollIntoView and focus — none fired). With
-   `none` the same scroll stayed exactly where the reader left it. The app owns
-   the position instead: `if(stick)` follows the bottom, and scrollAnchor()/
-   applyAnchor() put a scrolled-up reader back on their own content. */
 #hc-messages{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:20px 21px;display:flex;flex-direction:column;gap:17px;scroll-behavior:auto;overscroll-behavior:contain;overflow-anchor:none}
 .hc-empty{margin:auto;text-align:center;color:var(--hc-muted);line-height:1.8;max-width:260px}
 .hc-bubble{display:flex;flex-direction:column;gap:4px;max-width:87%;min-width:0}.hc-bubble.user{align-self:flex-end;align-items:flex-end}.hc-bubble.assistant{align-self:flex-start;align-items:flex-start}
@@ -39,43 +20,21 @@
 #hc-send:focus-visible,#hc-details:focus-visible,#hc-panel button:focus-visible{outline:2px solid #b4efd5;outline-offset:2px}
 @media(max-width:600px){#hermes-chat-root{right:9px;bottom:9px}#hc-panel{bottom:56px;width:calc(100vw - 18px);height:calc(100dvh - 77px);border-radius:16px}.hc-head{padding:12px;gap:8px}.hc-actions{gap:4px}.hc-actions button{padding:6px;font-size:11px}.hc-logo{width:29px;height:29px;font-size:18px}.hc-brand{gap:6px}.hc-brand strong{font-size:16px}.hc-brand small{font-size:9px}#hc-messages{padding:15px 12px}.hc-bubble{max-width:92%}#hc-form{padding:11px;gap:8px}#hc-send{padding:0 11px}}
 @media(max-width:370px){.hc-actions button{font-size:0;min-width:31px}.hc-actions button .hc-action-icon{font-size:16px}.hc-brand small{display:none}}
-/* Chat audit §2/§5 — collapsed chrome. The provider/context/usage block is
-   reference material; collapsed by default so the conversation owns the height.
-   The head carries the thread title, not the product name. */
-/* V2 audit #30: jump-to-latest lives inside the scroll container, sticky at its
-   bottom edge — it floats over the message stream, never over the composer. */
 #hc-jump-latest{position:sticky;bottom:8px;align-self:flex-end;margin-right:4px;background:#1d5b4c;border:1px solid #6fae95;color:#eafff6;border-radius:999px;padding:4px 12px;font:600 11.5px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px #000a;z-index:5}
 #hc-jump-latest[hidden]{display:none!important}
 #hc-jump-latest:hover{background:#246b58;border-color:#9ce5c7}
-/* The provider/context/usage strip moved INTO the composer (always visible);
-   the old header disclosure is gone. */
-/* Account/security actions are not chat-frequency actions (audit §7). */
-/* V2 audit #11: Account moved to the global topbar (Logout + Passkey live there). */
-/* The thread title is the heading; keep it from being pushed out by actions. */
 .hc-brand-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(46vw,520px)}
 #hc-threads button[aria-current="true"]{background:#24505a;box-shadow:inset 2px 0 0 #9ce5c7}
-/* Audit §3: the scroll region must never be squeezed to nothing — the fixed
-   chrome used to collapse it and clip the composer behind overflow:hidden. */
 #hc-messages{min-height:140px}
 #hc-events{flex:0 1 auto;max-height:26vh}
 #hc-progress,#hc-project-workspace{flex:0 0 auto}
-/* Audit §9: the composer is the centre of the experience, not a one-line box.
-   Auto-growing textarea, an explicit tool row, and a footer that names the
-   working context and the model beside Send/Stop. Trimmed hard: the audit also
-   demands the conversation keep its height, so the composer must earn its rows. */
 #hc-form{display:block;padding:8px 14px 10px;background:#0e2530;border-top:1px solid #33545f;flex:0 0 auto;min-width:0}
 .hc-composer-box{position:relative;display:flex;flex-direction:column;gap:6px;border:1px solid #426e72;border-radius:14px;background:#0b222c;padding:8px 10px;transition:border-color .15s ease}
 .hc-composer-box:focus-within{border-color:#7ab0a3;box-shadow:0 0 0 2px #9ce5c722}
 #hc-input{width:100%;min-height:52px;max-height:42vh;resize:none;overflow-y:auto;background:transparent;border:0;padding:2px 2px 0;font:15.5px/1.5 Inter,system-ui,sans-serif;color:#edfafa;outline:none}
 #hc-input::placeholder{color:#8fb0b8}
 #hc-input:focus{box-shadow:none;border-color:transparent}
-/* V2 audit §3: three areas — text entry, tools row, action row. The tools row is
-   the menu's positioning anchor. */
 .hc-composer-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.3;position:relative}
-/* Chat attach (user redesign 2026-11-25): chips above the entry area + the
-   Desktop-style menu. The chips row is flex even when empty so the composer
-   chrome height is stable (every composer row is chrome — re-measure the total
-   after changing this block). */
 #hc-attach-chips{display:flex;flex-wrap:wrap;gap:4px;padding:2px 2px 0;min-height:0}
 #hc-attach-chips[hidden]{display:none!important}
 .hc-attach-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 4px 2px 7px;border-radius:8px;border:1px solid #3c6a70;background:#15323d;color:#cfe9e2;font:600 11px/1.4 system-ui,sans-serif}
@@ -96,9 +55,6 @@
 .hc-attach-dialog-row{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .hc-attach-dialog button{padding:6px 14px;border-radius:8px;border:1px solid #3c6a70;background:#15323d;color:#cfe9e2;font:600 12px/1.3 system-ui,sans-serif;cursor:pointer}
 .hc-attach-dialog .hc-attach-ok{background:#1d5b4c;border-color:#9ce5c7;color:#b8f4dc}
-/* §5 host picker: browse the hosted filesystem and attach WITHOUT registering a
-   project. A <dialog> (Escape + backdrop for free), one directory level per view
-   so a click never walks a whole tree. */
 .hc-fs-picker{border:1px solid #3c6a70;border-radius:12px;background:#122a33;color:#d9efe9;padding:0;width:min(680px,92vw);max-height:82dvh;display:flex;flex-direction:column}
 .hc-fs-picker::backdrop{background:rgba(0,0,0,.55)}
 .hc-fs-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-bottom:1px solid #23454e}
@@ -137,12 +93,9 @@
 #hc-model-button:hover{border-color:#7ab0a3;color:#e4f3f4}
 #hc-model-button[aria-expanded="true"]{border-color:#7ab0a3;color:#b8f4dc}
 .hc-caret{color:#7f9aa0;font-size:10px}
-/* The usage chip IS the persistent resource toolbar — inline text on the same row
-   as the model selector, clickable for the detail popover (never a second pill). */
 #hc-usage-chip{display:inline-flex;align-items:center;max-width:none;padding:0;border:none;background:none;border-radius:0}
 #hc-usage-chip:hover{border:none}
 #hc-usage-chip[aria-expanded="true"]{color:#b8f4dc}
-/* The popovers anchor above the action row; both are hidden-attribute toggled. */
 #hc-model-popover,#hc-usage-popover{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:30;background:#0e2833;border:1px solid #3d6a6f;border-radius:12px;box-shadow:0 18px 40px #000a;padding:10px 12px;max-height:46dvh;overflow:auto}
 #hc-model-popover[hidden],#hc-usage-popover[hidden]{display:none!important}
 #hc-tools-popover{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:30;background:#0e2833;border:1px solid #3d6a6f;border-radius:12px;box-shadow:0 18px 40px #000a;padding:10px 12px;max-height:46dvh;overflow:auto}
@@ -166,9 +119,7 @@
 .hc-usage-meter{display:flex;align-items:center;gap:10px}
 #hc-context-bar{flex:1 1 auto;min-width:0}
 .hc-usage-grid{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
-/* Hidden state holders: present for the wiring, absent from the screen. */
 .hc-hidden-control{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
-/* Audit §9C: Send is primary, not the loudest thing on screen. */
 #hc-send{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #6fae95;border-radius:10px;background:#1d5b4c;color:#eafff6;min-height:28px;line-height:1.2;padding:0 14px;font:600 13px system-ui,sans-serif;cursor:pointer;flex-shrink:0}
 #hc-send:hover:not(:disabled){background:#246b58;border-color:#9ce5c7}
 #hc-send[data-mode="stop"]{background:#5a2b28;border-color:#c1796f;color:#ffe9e4}
@@ -176,38 +127,20 @@
 #hc-send:disabled{opacity:.5;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){#hc-messages{scroll-behavior:auto}}
 
-/* PHASE47_STREAMING: live Hermes text, distinct from persisted final message. */
 #hc-messages .hc-streaming .hc-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 #hc-messages .hc-streaming .hc-body::after { content: '▍'; color: #8fdfc7; animation: hc-caret 1s steps(1,end) infinite; }
 @keyframes hc-caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #hc-messages .hc-streaming .hc-body::after { animation: none; } }
 
-/* PHASE49_TRACE: in-thread reasoning & tool activity (ChatGPT-style).
-   Typography is the differentiation: reasoning is PROSE (sans, slightly
-   larger, italic, warm violet), tool calls are MACHINE lines (mono, cool
-   green, name pill), results are boxed output. Never the same voice.
-   The trace is IN FLOW: each reasoning block / tool row is its own element
-   inside the message stream, appended as it arrives and updated in place —
-   the CLI transcript's shape, not one accumulated block at the bottom. */
-/* One wrapper per turn's trace: it sits between the prompt and the answer, and
-   being a single element is what lets a re-hydrated trace replace the live one
-   without disturbing the surrounding bubbles. */
 #hc-panel .hc-trace-flow{display:flex;flex-direction:column;gap:0;min-width:0;max-width:100%}
-/* Reasoning: human prose. Sans-serif, larger than the trace base, italic,
-   violet accent — it reads as a person thinking, not a machine logging. */
 #hc-panel .hc-trace-thought{margin:6px 0;border-left:2px solid #6FABC8;padding:0 0 0 10px}
 #hc-panel .hc-trace-thought>summary{cursor:pointer;color:#9BC8E0;font-weight:600;font-size:11.5px;letter-spacing:.02em;padding:2px 0;list-style:none;user-select:none}
 #hc-panel .hc-trace-thought>summary::before{content:'▾ ';color:#6FABC8}
 #hc-panel .hc-trace-thought:not([open])>summary::before{content:'▸ '}
 #hc-panel .hc-trace-thought .hc-body{color:#CDE4EE;font-size:13px;line-height:1.6;font-style:italic;padding:4px 0 2px}
 #hc-panel .hc-trace-thought .hc-body code{font-style:normal}
-/* Mid-turn narration from the durable trace — quieter than a bubble. */
 #hc-panel .hc-trace-note{color:#8fa8ae;font-size:12.5px;line-height:1.55;padding:2px 0;white-space:pre-wrap}
-/* Tool calls: machine lines. Monospace, green accent, name pill.
-   Each row: ✓/● status, index number, tool pill, statement, duration. */
 #hc-panel .hc-tool{margin:6px 0;border-left:2px solid #2f6f57;padding:2px 0 2px 10px}
-/* Grid, not flex: a wrapped command must not run its text into the duration
-   (`head -20420ms`). The duration stays pinned to the first line, right column. */
 #hc-panel .hc-tool-line{display:grid;grid-template-columns:auto auto auto minmax(0,1fr) auto;align-items:baseline;gap:0 7px}
 #hc-panel .hc-tool-status{color:#6fdca0;font-size:11px;line-height:1.5}
 #hc-panel .hc-tool-status.hc-tool-live{color:#f2c14e;animation:hc-pulse 1.2s ease-in-out infinite}
@@ -216,11 +149,7 @@
 #hc-panel .hc-tool-name{color:#9fe8c9;background:#1a3f4a;border:1px solid #2f6f57;border-radius:9px;padding:1px 8px;font:600 10px/1.5 system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap}
 #hc-panel .hc-tool-cmd{min-width:0;color:#cfe9e2;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
 #hc-panel .hc-tool-ms{color:#7f9aa0;font:10.5px/1.5 ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
-/* Result lines carry their own voice: quiet teal, indented under the row,
-   failures flip to red at the first character. */
 #hc-panel .hc-tool-out{color:#87e7ba;font:11px/1.5 ui-monospace,monospace;margin:2px 0 0 22px;overflow-wrap:anywhere}
-/* Failures announce themselves: red text, red left edge. The class is set
-   by renderTraceInto when the summary starts with "failed · ". */
 #hc-panel .hc-tool-out.hc-tool-failed{color:#f28b82;border-left:2px solid #b3261e;padding-left:8px}
 @media (prefers-reduced-motion:reduce){#hc-panel .hc-tool-status.hc-tool-live{animation:none}}
 #hc-panel .hc-tool-more{margin:3px 0 0 18px}
@@ -229,12 +158,6 @@
 #hc-panel .hc-tool-more[open]>summary::before{content:'▾ '}
 #hc-panel .hc-tool-result{margin:3px 0 0;padding:6px 8px;background:#091e26;border:1px solid #1c3a47;border-radius:8px;color:#a9c6c3;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow-y:auto}
 
-
-/* PERSISTENT RESOURCE TOOLBAR — Context% | Tokens | Cost | Balance, on the SAME
-   action row as the model selector (#hc-model-button, beside it). Compact inline
-   text with subtle separators rather than outlined buttons or cards; clicking it
-   opens the detail popover. It flexes to fill the row and hides overflow on narrow
-   widths so the Send button is never pushed off. */
 .hc-metrics-toolbar{
   display:flex;
   align-items:center;
@@ -255,7 +178,6 @@
 .hc-metric-balance{color:#b8f4dc}
 .hc-metric-sep{color:#4a7c8a;opacity:.55}
 
-/* MODEL POPOVER ENHANCEMENTS */
 .hc-model-search{
   width:100%;
   box-sizing:border-box;
@@ -272,12 +194,10 @@
 .hc-popover-group{margin-bottom:4px}
 .hc-popover-group[hidden]{display:none}
 
-/* Usage popover context bar colors matching thresholds */
 #hc-context-bar.ok{accent-color:#3db87a}
 #hc-context-bar.warn{accent-color:#e8b84d}
 #hc-context-bar.crit{accent-color:#e06c75}
 
-/* CLI-STYLE MODEL POPOVER — column-aligned table */
 .hc-popover-header{
   display:flex;
   gap:8px;
@@ -327,11 +247,6 @@
 
 .hc-popover-group[hidden]{display:none}
 
-/* Spec §4.1 — collapsible conversation-history sidebar. One class on the chat
-   root takes the aside OUT of the panel's flex row (display:none), so the
-   conversation column takes the space; the header's ☰ reopens it. Visibility is
-   class-driven on purpose — no [hidden] attribute for an author display rule to
-   outrank. */
 #hc-sidebar-collapse{margin-right:auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;border:1px solid transparent;border-radius:8px;background:transparent;color:#9bb6be;font:600 13px system-ui,sans-serif;cursor:pointer}
 #hc-sidebar-collapse:hover{background:#20515a;border-color:#9ce5c7;color:#e6f8ef}
 #hc-sidebar-expand{display:none;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;border:1px solid #3c6a70;border-radius:8px;background:#15323d;color:#cfe9e2;font-size:15px;cursor:pointer}
@@ -339,8 +254,6 @@
 #hermes-chat-root.hc-sidebar-collapsed #hc-thread-sidebar{display:none}
 #hermes-chat-root.hc-sidebar-collapsed #hc-sidebar-expand{display:inline-flex}
 
-/* MEM-AT-04: a provider/model limitation is reported, so it is marked where
-   the metrics are read — not hidden in a tooltip nobody opens. */
 .hc-metric-limited{
    color:var(--hc-warn,#f0b429);
    text-decoration:underline dotted;

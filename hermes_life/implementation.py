@@ -17,10 +17,6 @@ if TYPE_CHECKING:
 from .guest_env import ENV_PROVISION, ENV_RESOLVER, PROJECTS_ROOT, for_worker
 from .store import now
 
-# Runs inside the work machine. A fixed command is selected by the evaluator, never by
-# untrusted plan/agent output. Only prepared experiment directories are tested.
-# FLOW-007A: interpreter resolution and environment provisioning are owned by
-# guest_env so the revision worker cannot drift away from this path.
 GUEST = for_worker(ENV_RESOLVER + ENV_PROVISION + r'''
 import importlib.util,json,pathlib,re,shutil,subprocess,sys,time
 
@@ -86,9 +82,7 @@ elif op=='environment':
 else:raise ValueError('Invalid operation')
 ''')
 
-
 class ImplementationEngine:
-    #: HL-VERIFY-001: injected by create_app once the verification engine exists.
     verifier: 'VerificationEngine | None' = None
 
     def __init__(self, runtime, planner):
@@ -131,7 +125,6 @@ class ImplementationEngine:
                 (ident,)).fetchall()]
 
     def _ensure_evaluation_history(self):
-        # Additive migration. Existing schema/data and approval gates untouched.
         with self.store.lock:
             self.store.connection.execute('''CREATE TABLE IF NOT EXISTS implementation_evaluations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -147,7 +140,6 @@ class ImplementationEngine:
 
     def _record_evaluation(self, ident, previous_state, resulting_state, baseline, candidate, duration_ms=None, directory=None):
         self._ensure_evaluation_history()
-        # Get current environment for provenance
         env = self.environment(ident)
         env_json = json.dumps(env) if env else None
         with self.store.lock:
@@ -159,7 +151,6 @@ class ImplementationEngine:
             self.store.connection.commit()
 
     def _ensure_environment_history(self):
-        # Additive migration. Existing schema/data and approval gates untouched.
         with self.store.lock:
             self.store.connection.execute('''CREATE TABLE IF NOT EXISTS implementation_environments (
                 run_id TEXT PRIMARY KEY,
@@ -234,7 +225,6 @@ class ImplementationEngine:
 
     @staticmethod
     def _result_state(candidate):
-        # An unavailable interpreter/pytest is not a failed candidate test.
         status = candidate.get('status')
         if status == 'passed':
             return 'candidate_passed'
@@ -242,7 +232,6 @@ class ImplementationEngine:
             return 'candidate_failed'
         if status == 'evaluation_error':
             return 'evaluation_error'
-        # Compatibility with older fake adapters / test payloads.
         code = candidate.get('exit_code')
         output = candidate.get('output', '')
         if 'No module named pytest' in output or code in (2, 3, 4, 5, 124, None):
@@ -254,7 +243,6 @@ class ImplementationEngine:
             baseline = self._guest({'operation': 'test', 'id': ident, 'kind': 'baseline'})
         candidate = self._guest({'operation': 'test', 'id': ident, 'kind': 'candidate'})
         state = self._result_state(candidate)
-        # Extract provenance from candidate result
         duration_ms = candidate.get('duration_ms')
         directory = candidate.get('directory')
         self._record_evaluation(ident, previous_state, state, baseline, candidate, duration_ms, directory)
@@ -298,8 +286,6 @@ class ImplementationEngine:
                    WHERE p.id=?''', (plan_id,)).fetchone()
         name = row['project'] if row else None
         if not name:
-            # Fallback for plans whose formulation/discovery rows are gone but whose
-            # report still records the discovery it came from.
             try:
                 scope = json.loads(plan['report']).get('project_scope') or {}
             except (KeyError, TypeError, ValueError):
@@ -323,11 +309,8 @@ class ImplementationEngine:
             plan = self.planner.get(plan_id)
             if not plan:
                 raise KeyError('Plan not found')
-            # Preserve the HL-FLOW-001 approval gate.
             if plan.get('state') != 'approved':
                 raise ValueError('Plan is not approved for implementation')
-            # HL-FLOW-005: the plan's lineage already names the project, so the caller
-            # does not have to retype it. An explicit name still wins.
             if not project:
                 project = self.resolve_project(plan_id, plan)
                 if not project:
@@ -336,9 +319,6 @@ class ImplementationEngine:
             if not self._valid_project(project):
                 raise ValueError('Invalid project name')
             report = json.loads(plan['report'])
-            # A plan without acceptance criteria can be neither started nor accepted, so
-            # refuse it with a reason (409) and create no run, rather than failing later
-            # on a missing key with a 404 and a dead 'failed' run row.
             criteria = report.get('acceptance_criteria')
             if not isinstance(criteria, list) or not criteria:
                 raise ValueError('Plan has no acceptance criteria; cannot start implementation')
@@ -356,8 +336,6 @@ class ImplementationEngine:
             paths = self._guest({'operation': 'prepare', 'project': project, 'id': ident})
             self._update(ident, 'testing_baseline',
                          candidate_path=paths['candidate'], baseline_path=paths['baseline'])
-            # FLOW-007B: an unusable environment fails the run before any agent work is spent,
-            # and it is reported as an environment failure rather than a candidate result.
             self._ensure_environment(ident)
             baseline = self._guest({'operation': 'test', 'id': ident, 'kind': 'baseline'})
             self._update(ident, 'implementing', baseline_json=json.dumps(baseline))
@@ -371,7 +349,6 @@ class ImplementationEngine:
             result = self.runtime.adapter.run(prompt, lambda k, v: self.store.emit(k, v))
             self._update(ident, 'evaluating', response=result.get('result', ''))
             evaluated = self._evaluate(ident, 'evaluating', baseline)
-            # HL-VERIFY-001: verify the candidate against the approved plan's criteria.
             self._auto_verify(ident)
             return evaluated
         except Exception as exc:
@@ -395,18 +372,12 @@ class ImplementationEngine:
             row = self.get(ident)
             if not row:
                 raise KeyError('Implementation not found')
-            # Candidate and baseline must already have been prepared. The guest
-            # helper independently verifies the fixed experiments root and run ID.
             if not row['candidate_path'] or not row['baseline_path']:
                 raise ValueError('Implementation has no prepared workspaces')
-            # Allow reevaluation from standard eligible states OR from interrupted
-            # state (recovery path) since workspaces are verified above.
             eligible_states = ('candidate_failed', 'candidate_passed', 'evaluation_error', 'interrupted')
             if row['state'] not in eligible_states:
                 raise ValueError('Implementation is not eligible for reevaluation')
             before = row['state']
-            # Preserve the prior recorded evaluation before overwriting the
-            # original *_json columns. Older records predate history support.
             if not self.evaluations(ident):
                 try:
                     old_baseline = json.loads(row['baseline_json']) if row['baseline_json'] else {}
@@ -414,9 +385,6 @@ class ImplementationEngine:
                 except (ValueError, TypeError):
                     old_baseline, old_candidate = {}, {}
                 self._record_evaluation(ident, before, before, old_baseline, old_candidate)
-            # FLOW-007B: reuse the recorded environment, rebuilding it when its interpreter is
-            # gone. A changed or missing environment must not destroy a reviewable candidate;
-            # a failure here leaves the previous state intact.
             self._ensure_environment(ident)
             self._update(ident, 'evaluating')
             self.store.emit('implementation.reevaluation_started', {'run_id': ident})
@@ -427,7 +395,6 @@ class ImplementationEngine:
                 self.store.emit('implementation.reevaluation_failed',
                                 {'run_id': ident, 'error': str(exc)[:300]})
                 raise
-            # HL-VERIFY-001: a changed evaluation invalidates the previous verification.
             self._auto_verify(ident)
             return evaluated
         finally:
@@ -443,7 +410,6 @@ class ImplementationEngine:
         """
         stamp = now()
         with self.store.lock:
-            # Find runs in transient states
             rows = self.store.connection.execute(
                 "SELECT id, state, candidate_path, baseline_path FROM implementation_runs "
                 "WHERE state IN ('preparing','testing_baseline','implementing','evaluating')"
@@ -455,11 +421,9 @@ class ImplementationEngine:
                 has_workspaces = bool(row['candidate_path'] and row['baseline_path'])
 
                 if has_workspaces:
-                    # Can be reevaluated - workspaces are intact
                     new_state = 'interrupted'
                     error_msg = f'Backend restarted during {old_state}'
                 else:
-                    # No workspaces prepared - terminal interrupted state
                     new_state = 'interrupted'
                     error_msg = f'Backend restarted during {old_state} (no workspaces prepared)'
 
@@ -469,7 +433,6 @@ class ImplementationEngine:
                 )
                 self.store.connection.commit()
 
-                # Emit event for each recovered run
                 self.store.emit('implementation.interrupted', {
                     'run_id': ident,
                     'previous_state': old_state,
@@ -511,7 +474,6 @@ class ImplementationEngine:
             if not run:
                 raise KeyError('Implementation not found')
 
-            # 1. Require an accepted review
             review = self.runtime.store.connection.execute(
                 'SELECT * FROM implementation_reviews WHERE run_id=?', (ident,)
             ).fetchone()
@@ -520,7 +482,6 @@ class ImplementationEngine:
             if review['decision'] != 'accepted':
                 raise ValueError('Review decision is not "accepted"; cannot apply')
 
-            # 2. Re-derive the candidate diff and verify SHA-256 matches review
             from .implementation_review import SNAPSHOT_GUEST
             import shlex, subprocess, json
             adapter = self.runtime.adapter
@@ -536,7 +497,6 @@ class ImplementationEngine:
             if actual_sha256 != review['evidence_sha256']:
                 raise ValueError('Candidate has changed since review; re-review required')
 
-            # 3. Get project and host path
             project = run['project']
             project_row = self.runtime.store.connection.execute(
                 'SELECT * FROM hl_projects WHERE name=?', (project,)
@@ -550,13 +510,11 @@ class ImplementationEngine:
                     'project_unsynced: ' + repr(project)
                     + ' has no synchronized base commit; sync the project before applying')
 
-            # 4. Verify host repo is at base commit with clean tree
             host = Path(project_row['host_path']).resolve(strict=True)
             allowed_root = self.runtime.project_workspaces.allowed_root
             if not host.is_relative_to(allowed_root):
                 raise ValueError('Registered host path is no longer permitted')
 
-            # Use the existing git helper from project_workspaces
             git = self.runtime.project_workspaces._git
             host_head = git(['rev-parse', 'HEAD'], host).strip()
             if host_head != project_row['commit_hash']:
@@ -565,17 +523,14 @@ class ImplementationEngine:
             if status:
                 raise ValueError('Host working tree is not clean; commit or resolve changes first')
 
-            # 5. Build the diff to apply (same as review snapshot but full diff)
             diff = snapshot.get('diff', '')
             if not diff.strip():
                 raise ValueError('No changes to apply')
 
-            # 6. Require confirmation phrase
             expected_confirmation = f'APPLY {project}'
             if confirmation != expected_confirmation:
                 raise ValueError(f'Confirmation must be exactly: {expected_confirmation}')
 
-            # 7. git apply --check then git apply
             import subprocess
             payload = diff.encode()
             for args in (['git', 'apply', '--check'], ['git', 'apply']):
@@ -585,7 +540,6 @@ class ImplementationEngine:
                     raise ValueError('Could not apply reviewed changes: ' +
                                      proc.stderr.decode(errors='replace')[-700:])
 
-            # 8. Record applied state and emit event
             stamp = now()
             with self.store.lock:
                 self.store.connection.execute('''UPDATE implementation_runs
@@ -599,10 +553,6 @@ class ImplementationEngine:
                 'apply_sha256': actual_sha256,
                 'host_path': str(host)
             })
-            # HA-006: the host tree just changed — shared file-change events so
-            # Projects/Chat see the applied files without a reload (ex-build-spec
-            # §4.4 — doc removed; apply contract HL-BUILD-005, engineering-contracts.md
-            # §10.6).
             self.runtime.project_workspaces.emit_applied_changes(project, host)
 
             return {'status': 'applied', 'run_id': ident, 'project': project,
@@ -624,7 +574,6 @@ class ImplementationEngine:
         if not run:
             raise KeyError('Implementation not found')
 
-        # Require an accepted review
         review = self.runtime.store.connection.execute(
             'SELECT * FROM implementation_reviews WHERE run_id=?', (ident,)
         ).fetchone()
@@ -633,7 +582,6 @@ class ImplementationEngine:
         if review['decision'] != 'accepted':
             raise ValueError('Review decision is not "accepted"')
 
-        # Re-derive snapshot to get the diff
         from .implementation_review import SNAPSHOT_GUEST
         import shlex, subprocess, json
         adapter = self.runtime.adapter
@@ -653,11 +601,6 @@ class ImplementationEngine:
         project_row = self.runtime.store.connection.execute(
             'SELECT * FROM hl_projects WHERE name=?', (project,)
         ).fetchone()
-        # Host application targets a REGISTERED host repository with a recorded base
-        # commit. A work-machine source project (/home/hermes/projects/<name>) usually has no host
-        # repository at all, so say exactly which blocker applies instead of refusing
-        # without an explanation (spec failure categories: project_not_registered,
-        # project_unsynced). The reviewed diff is still returned for the reviewer.
         if not project_row or not project_row['host_path'] or not project_row['commit_hash']:
             blocker = 'project_unsynced' if project_row else 'project_not_registered'
             self.store.emit('implementation.apply_blocked',
@@ -679,7 +622,6 @@ class ImplementationEngine:
                 'blockers': [blocker]
             }
 
-        # Check host state
         host = Path(project_row['host_path']).resolve(strict=True)
         allowed_root = self.runtime.project_workspaces.allowed_root
         if not host.is_relative_to(allowed_root):

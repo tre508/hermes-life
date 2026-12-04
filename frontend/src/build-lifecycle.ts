@@ -1,15 +1,5 @@
-/** Pure derivation of the Build implementation-run lifecycle (HL-WORK-001 M3).
- *
- * Stages Prepare → Baseline → Implement → Test → Evaluate → Review → Apply are
- * derived ONLY from existing backend records — the implementation run row
- * (/api/implementations), its review decision (/review-state), and its
- * verification (/verification). No second state machine: the run's own
- * `state` field and the workflow resolver's `workflow` annotation stay
- * authoritative; this module only lays them onto the stage rail and
- * annotates each stage with its backing record when one exists.
- *
- * No DOM, no fetch — unit-tested.
- */
+// Derives a build run’s stage states and labels for decisions and test outcomes from its record.
+
 
 export type StageState = 'pending' | 'current' | 'complete' | 'blocked' | 'failed';
 
@@ -17,9 +7,9 @@ export interface BuildStage {
     key: string;
     label: string;
     state: StageState;
-    /** Human note; names the backing record when one exists. */
+
     note: string;
-    /** The backing record that produced this stage's state, when present. */
+
     record?: string;
 }
 
@@ -29,7 +19,7 @@ const stage = (key: string, label: string, state: StageState, note = '', record?
 const done = (key: string, label: string, note = '', record?: string): BuildStage =>
     stage(key, label, 'complete', note, record);
 
-/** Decision text exactly as the review surface renders it. */
+
 export function decisionLabel(decision: Record<string, unknown> | null | undefined): string {
     if (!decision) return '';
     const d = str(decision.decision);
@@ -39,7 +29,7 @@ export function decisionLabel(decision: Record<string, unknown> | null | undefin
     return d;
 }
 
-/** Test outcome text parsed from the run's stored baseline/candidate JSON. */
+
 export function testOutcome(run: Record<string, unknown>): { baseline: string; candidate: string } {
     const parse = (key: string): string => {
         try {
@@ -50,7 +40,7 @@ export function testOutcome(run: Record<string, unknown>): { baseline: string; c
     return { baseline: parse('baseline_json'), candidate: parse('candidate_json') };
 }
 
-/** Derive the 7-stage rail for one implementation run. Always returns 7 items. */
+
 export function deriveBuildStages(
     run: Record<string, unknown>,
     decision: Record<string, unknown> | null | undefined,
@@ -62,7 +52,7 @@ export function deriveBuildStages(
         (record && typeof record === 'object' && record !== null && 'attempt' in record)
             ? `revision #${str((record as Record<string, unknown>).attempt)}` : undefined;
 
-    // Stage indices: 0 Prepare, 1 Baseline, 2 Implement, 3 Test, 4 Evaluate, 5 Review, 6 Apply
+
     const idx: Record<string, number> = {
         preparing: 0, testing_baseline: 1, implementing: 2, evaluating: 4,
         candidate_passed: 4, candidate_failed: 4, evaluation_error: 4, failed: 2,
@@ -77,7 +67,7 @@ export function deriveBuildStages(
         : i < finishedIdx ? 'complete'
         : i === finishedIdx ? stageStateFor(st)
         : 'pending';
-    // When a stage is "current", prior stages are complete.
+
     const state = (i: number): StageState => (currentIdx === i ? 'current' : currentIdx !== -1 ? (i < currentIdx ? 'complete' : 'pending') : at(i));
 
     const stages: BuildStage[] = [
@@ -95,18 +85,12 @@ export function deriveBuildStages(
             verification && verification.disposition ? 'verification record' : undefined),
     ];
 
-    // Review: complete once a decision is recorded; current when the
-    // candidate is verified/passed and waiting for a human; failed never
-    // (a rejection is a completed review, not a failure).
     let reviewState: StageState = 'pending';
     let reviewNote = '';
     if (decision) { reviewState = 'complete'; reviewNote = decisionLabel(decision); }
     else if (st === 'candidate_passed') { reviewState = 'current'; reviewNote = 'Candidate awaiting your review'; }
     stages.push(stage('review', 'Review', reviewState, reviewNote, decision ? 'review decision' : undefined));
 
-    // Apply is a separate, human-authorized step. We never claim it ran:
-    // accepted → pending ("awaiting separate application"); rejected →
-    // blocked ("nothing to apply"); otherwise pending.
     const dl = decisionLabel(decision);
     stages.push(stage('apply', 'Apply',
         dl === 'Rejected' ? 'blocked' : 'pending',

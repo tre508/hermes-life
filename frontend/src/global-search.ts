@@ -1,12 +1,6 @@
-/**
- * Global search (hermesha-unified-ui-spec.md §2 — Global utilities: search,
- * Attention, settings, status) — one aggregate field in the top bar.
- *
- * Reads GET /api/search and routes every hit through the canonical
- * navigation-state intents. It invents no navigation path of its own: the
- * backend result's `deeplink` names the intent and this module executes it.
- * A degraded source (e.g. an unreachable vault) is surfaced, never hidden.
- */
+// Global search bar with a grouped-result panel; resolves results to navigation actions such as opening tasks or views.
+
+
 import { openTask, openWorkView, openWorkspace, setSelection } from './navigation-state.ts';
 import type { WorkView } from './navigation-state.ts';
 
@@ -29,7 +23,7 @@ export const GROUP_LABEL: Record<string, string> = {
     memory: 'Memory', note: 'Vault notes', library: 'Library',
 };
 
-/** Group results by kind, preserving each group's best-first order. */
+
 export function groupResults(results: SearchResult[]): Array<[string, SearchResult[]]> {
     const groups = new Map<string, SearchResult[]>();
     for (const r of results) {
@@ -46,7 +40,7 @@ export type NavAction =
     | { type: 'workspace'; workspace: string }
     | { type: 'note'; noteId: string };
 
-/** Normalize a result's deeplink into a navigation action (null if unknown). */
+
 export function resolveAction(r: SearchResult): NavAction | null {
     const { intent, args } = r.deeplink ?? { intent: '', args: {} };
     switch (intent) {
@@ -84,8 +78,6 @@ function perform(action: NavAction): void {
             break;
     }
 }
-
-// --------------------------------------------------------------------------- DOM
 
 let input: HTMLInputElement | null = null;
 let panel: HTMLElement | null = null;
@@ -192,11 +184,11 @@ export function initGlobalSearch(): void {
             closePanel();
         }
     });
-    // Click-away closes the panel.
+
     document.addEventListener('click', ev => {
         if (panel && !panel.hidden && !panel.contains(ev.target as Node) && ev.target !== input) closePanel();
     });
-    // `/` focuses search unless the user is already typing in a field.
+
     document.addEventListener('keydown', ev => {
         if (ev.key !== '/' || ev.metaKey || ev.ctrlKey) return;
         const el = ev.target as HTMLElement | null;

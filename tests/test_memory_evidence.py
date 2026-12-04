@@ -23,12 +23,10 @@ from hermes_life.memory_evidence import MemoryEvidence, contradicts
 from hermes_life.schema import migrate
 from hermes_life.store import Store
 
-
 def seeded(path):
     store = Store(path)
     migrate(store.connection)
     return store
-
 
 def test_evidence_columns_exist(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -36,7 +34,6 @@ def test_evidence_columns_exist(tmp_path):
         columns = {r[1] for r in store.connection.execute(f'PRAGMA table_info({table})')}
         assert 'evidence_class' in columns, table
         assert 'dispute_state' in columns, table
-
 
 def test_semantic_memory_classifies_its_evidence(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -49,7 +46,6 @@ def test_semantic_memory_classifies_its_evidence(tmp_path):
     evidence = MemoryEvidence(store)
     assert evidence.evidence_class('semantic', explicit['id']) == 'user_stated'
     assert evidence.evidence_class('semantic', inferred['id']) == 'inference'
-
 
 def test_episodic_and_relational_carry_an_evidence_class(tmp_path, monkeypatch):
     store = seeded(tmp_path / 'life.db')
@@ -66,7 +62,6 @@ def test_episodic_and_relational_carry_an_evidence_class(tmp_path, monkeypatch):
     assert evidence.evidence_class('episodic', ep['id']) == 'observed'
     assert evidence.evidence_class('relational', rel['id']) == 'observed'
 
-
 def test_contradiction_marks_both_sides_disputed(tmp_path):
     store = seeded(tmp_path / 'life.db')
     recall = Recall(store)
@@ -79,13 +74,11 @@ def test_contradiction_marks_both_sides_disputed(tmp_path):
     assert evidence.dispute_state('semantic', second['id'])['dispute_state'] == 'disputed'
     relations = evidence.relations(ident=first['id'])
     assert any(r['relation'] == 'contradicts' for r in relations)
-    # Both memories remain — a dispute never deletes or resolves.
     with store.lock:
         rows = {r['id']: r['status'] for r in store.connection.execute(
             'SELECT id,status FROM hl_memories')}
     assert rows[first['id']] == 'active'
     assert rows[second['id']] == 'active'
-
 
 def test_contradiction_signal_is_conservative():
     assert contradicts('the pipeline uses isolated workspaces',
@@ -94,7 +87,6 @@ def test_contradiction_signal_is_conservative():
                            'the pipeline uses isolated workspaces')
     assert not contradicts('completely different subject matter here',
                            'nothing alike at all')
-
 
 def test_dispute_resolution_requires_a_reason(tmp_path):
     store = seeded(tmp_path / 'life.db')
@@ -112,7 +104,6 @@ def test_dispute_resolution_requires_a_reason(tmp_path):
     resolved = evidence.resolve_dispute('semantic', row['id'], reason='checked the host')
     assert resolved['dispute_state'] == 'resolved'
 
-
 def test_relations_are_recorded_and_inspectable(tmp_path):
     store = seeded(tmp_path / 'life.db')
     recall = Recall(store)
@@ -126,7 +117,6 @@ def test_relations_are_recorded_and_inspectable(tmp_path):
     relations = evidence.relations(ident=a['id'])
     assert any(r['relation'] == 'supports' and r['to_id'] == b['id'] for r in relations)
 
-
 def test_source_anchors_record_the_message_and_excerpt(tmp_path):
     store = seeded(tmp_path / 'life.db')
     recall = Recall(store)
@@ -137,7 +127,6 @@ def test_source_anchors_record_the_message_and_excerpt(tmp_path):
     sources = evidence.sources('semantic', row['id'])
     assert any(s['source_kind'] == 'message' and s['source_id'] == '42'
                and s['excerpt'] == 'I prefer dark mode' for s in sources)
-
 
 def test_supersede_requires_and_persists_the_rationale(tmp_path, monkeypatch):
     store = seeded(tmp_path / 'life.db')
@@ -162,7 +151,6 @@ def test_supersede_requires_and_persists_the_rationale(tmp_path, monkeypatch):
     supersedes = [r for r in relations if r['relation'] == 'supersedes']
     assert supersedes and 'same event, newer wording' in (supersedes[0]['note'] or '')
 
-
 def test_consolidation_supersede_persists_the_rationale(tmp_path):
     from hermes_life.consolidation import MemoryConsolidation
     store = seeded(tmp_path / 'life.db')
@@ -186,7 +174,6 @@ def test_consolidation_supersede_persists_the_rationale(tmp_path):
     relations = evidence.relations(ident=old_id)
     assert any(r['relation'] == 'supersedes' and 'merged duplicate' in (r['note'] or '')
                for r in relations)
-
 
 def test_retrieval_marks_disputed_memories(tmp_path):
     store = seeded(tmp_path / 'life.db')

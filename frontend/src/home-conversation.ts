@@ -1,15 +1,6 @@
-/**
- * HL-UI-PLAN-001 uichange.md §2–§3 — Home's live conversation panel.
- *
- * One conversation slot (home-slot.ts) and one chat instance. While Home is live the
- * shared chat root is hosted in the Home panel; everywhere else it stays in the Chat
- * workspace host. The panel is never a second chat.
- *
- * States: none (no slot, composer only) -> live (panel open) <-> minimized
- *         live -> finish() releases the slot; the conversation stays in Chat history.
- * The composer requests session changes with `hermes:home-session` events, so it
- * never imports this module (and therefore never the chat).
- */
+// Manages the home conversation slot: enter, resume, minimize and finish, synced with chat events.
+
+
 import { hostChatRootIn } from './hermes-chat.ts';
 import { getCurrentWorkspace, onNavigationChange, openWorkspace } from './navigation-state.ts';
 import { getHomeThread, setHomeThread } from './home-slot.ts';
@@ -18,7 +9,7 @@ const MIN_KEY = 'hl-home-minimized';
 const $ = (id: string) => document.getElementById(id);
 
 let minimized = localStorage.getItem(MIN_KEY) === '1';
-/** A session is assigned to Home (slot set, or a Home send is in flight). */
+
 let live = getHomeThread() !== '';
 
 function setMinimized(value: boolean): void {
@@ -27,14 +18,14 @@ function setMinimized(value: boolean): void {
     else localStorage.removeItem(MIN_KEY);
 }
 
-/** Start the Home session. The composer's send opens the chat, so no open call here. */
+
 function enterLive(): void {
     live = true;
     setMinimized(false);
     sync();
 }
 
-/** Bring back a minimized session; reopens the chat on the slot's conversation. */
+
 function resume(): void {
     setMinimized(false);
     const slot = getHomeThread();
@@ -47,7 +38,7 @@ function minimize(): void {
     sync();
 }
 
-/** Release the Home slot. The conversation itself stays in Chat history. */
+
 function finish(): void {
     live = false;
     setMinimized(false);
@@ -55,7 +46,7 @@ function finish(): void {
     sync();
 }
 
-/** One rule decides where the chat lives and whether the Home panel shows. */
+
 function sync(): void {
     const onHome = getCurrentWorkspace() === 'home';
     const showPanel = live && !minimized && onHome;

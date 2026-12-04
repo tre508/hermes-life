@@ -1,23 +1,9 @@
-/**
- * UUX-004E — URL/history/deep-link semantics.
- *
- * Covers the pure URL layer of navigation-state.ts:
- *   - query encoding (serializeNavQuery) and parsing (parseNavQuery)
- *   - enum validation of workspace / workview values
- *   - deep-link task validation against the loaded task list
- *     (missing/deleted task → controlled empty state, not silence)
- *   - popstate restore of workspace/subview/task
- *   - history policy: real gestures push, passive updates replace
- *
- * location/history are stubbed with a minimal in-memory implementation
- * so the module can run under node:test without a browser.
- */
+// Tests URL navigation state: query serialization and parsing, round-trips, legacy redirects, deep links, task validation, history push/replace, and back navigation.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// ---------------------------------------------------------------------------
-// Minimal location/history stub BEFORE importing the module.
-// ---------------------------------------------------------------------------
 type HistEntry = { url: string; state: unknown };
 
 const store = {
@@ -82,7 +68,7 @@ g.location = {
     get search() { return currentSearch ? `?${currentSearch}` : ''; },
 };
 g.history = new FakeHistory();
-// The module listens on window.addEventListener — stub window too.
+
 const winStub = {
     addEventListener(_type: string, handler: unknown) {
         if (_type === 'popstate') popHandlers.push(handler as PopHandler);
@@ -100,16 +86,12 @@ g.removeEventListener = winStub.removeEventListener;
 const nav = await import('../src/navigation-state.ts');
 
 function resetHistory(startSearch = ''): void {
-    // Seed one entry the way a real browser always has one.
+
     store.entries = [{ url: urlOf('/', startSearch), state: null }];
     store.index = 0;
     setUrl(urlOf('/', startSearch));
     (g.history as FakeHistory).state = null;
 }
-
-// ---------------------------------------------------------------------------
-// Encoding / parsing
-// ---------------------------------------------------------------------------
 
 test('serializeNavQuery encodes workspace, workview and task', () => {
     const q = nav.serializeNavQuery({
@@ -148,7 +130,7 @@ test('parseNavQuery accepts valid enums and ignores invalid ones', () => {
 });
 
 test('round-trip: parse(serialize(state)) preserves workspace/workview/task', () => {
-    // 'results' is folded into Work (spec §4/§13) — see the redirect test below.
+
     for (const ws of ['home', 'work', 'activity', 'knowledge'] as const) {
         for (const wv of ['overview', 'discoveries', 'goals', 'plans', 'tasks', 'builds', 'reviews', 'results'] as const) {
             const q = nav.serializeNavQuery({
@@ -169,10 +151,6 @@ test('regroup: ?view=system (Memory) redirects to knowledge', () => {
     assert.equal(nav.parseNavQuery('view=system').workspace, 'knowledge');
 });
 
-// ---------------------------------------------------------------------------
-// Deep link restore + validation
-// ---------------------------------------------------------------------------
-
 test('initial URL deep link restores workspace/subview/task and pushes nothing extra', async () => {
     resetHistory('view=work&workview=plans&task=abc-123');
     const deepLinked = nav.initHistory();
@@ -181,15 +159,13 @@ test('initial URL deep link restores workspace/subview/task and pushes nothing e
     assert.equal(snap.workspace, 'work');
     assert.equal(snap.workView, 'plans');
     assert.equal(snap.selectedTaskId, 'abc-123');
-    // No push happened for the initial parse (entries stay flat).
+
     assert.ok(store.entries.length <= 1, `expected at most one stamped entry, got ${store.entries.length}`);
 });
 
 test('bare URL defaults to Home (no deep link), via replaceState', async () => {
     resetHistory('');
-    // Fresh module instance would be needed for initHistory's once-guard;
-    // the flag persists in this module instance, so assert the semantics
-    // through the intents instead: openWorkspace replace keeps depth flat.
+
     const before = store.entries.length;
     nav.openWorkspace('system', { replace: true });
     assert.equal(nav.getCurrentWorkspace(), 'system');
@@ -199,9 +175,9 @@ test('bare URL defaults to Home (no deep link), via replaceState', async () => {
 
 test('registered validator rejects a deleted task id with controlled empty state data', async () => {
     resetHistory('view=work&workview=tasks&task=ghost-task');
-    // Simulate the Work workspace's validator with a loaded list.
+
     const off = nav.registerTaskValidator(() => ['real-1', 'real-2']);
-    // Re-apply the same query the way popstate would.
+
     firePopstate({ nav: undefined });
     const snap = nav.getNavigationState();
     assert.equal(snap.selectedTaskId, null, 'ghost task cleared, not silently kept');
@@ -217,15 +193,11 @@ test('validator returning null (list not loaded) accepts the task optimistically
     off();
 });
 
-// ---------------------------------------------------------------------------
-// History policy
-// ---------------------------------------------------------------------------
-
 test('openTask with a NEW task id pushes a history entry; same-task re-selection replaces', async () => {
     resetHistory('view=work&workview=tasks');
     nav.openTask('task-one', { destination: 'work' });
     const afterPush = store.entries.length;
-    nav.openTask('task-one', { destination: 'work' }); // passive re-selection
+    nav.openTask('task-one', { destination: 'work' }); 
     assert.equal(store.entries.length, afterPush, 'same-task re-selection must not deepen history');
     nav.openTask('task-two', { destination: 'work' });
     assert.ok(store.entries.length > afterPush, 'new selection is a real gesture');
@@ -233,29 +205,29 @@ test('openTask with a NEW task id pushes a history entry; same-task re-selection
 
 test('Back returns to the previous workspace/subview/task deterministically', async () => {
     resetHistory('');
-    nav.resetNavigation({ replace: true }); // fresh module state for isolation
+    nav.resetNavigation({ replace: true }); 
     nav.openWorkspace('work');
     nav.openWorkView('plans');
     nav.openTask('task-x', { destination: 'work' });
     assert.equal(nav.getCurrentWorkspace(), 'work');
     assert.equal(nav.getSelectedTaskId(), 'task-x');
 
-    (g.history as FakeHistory).back(); // back to workview=plans, no task
+    (g.history as FakeHistory).back(); 
     let snap = nav.getNavigationState();
     assert.equal(snap.workspace, 'work');
     assert.equal(snap.workView, 'plans');
     assert.equal(snap.selectedTaskId, null);
 
-    (g.history as FakeHistory).back(); // back to work, tasks
+    (g.history as FakeHistory).back(); 
     snap = nav.getNavigationState();
     assert.equal(snap.workspace, 'work');
     assert.equal(snap.workView, 'tasks');
 
-    (g.history as FakeHistory).back(); // back to bare world (regroup default)
+    (g.history as FakeHistory).back(); 
     snap = nav.getNavigationState();
     assert.equal(snap.workspace, 'home');
 
-    (g.history as FakeHistory).forward(); // forward to work/tasks
+    (g.history as FakeHistory).forward(); 
     snap = nav.getNavigationState();
     assert.equal(snap.workspace, 'work');
     assert.equal(snap.workView, 'tasks');
@@ -272,11 +244,11 @@ test('openActivityForTask encodes the selected filter in the URL', () => {
 
 test('popstate restores task from URL even without an embedded state snapshot', () => {
     resetHistory('view=results&task=url-only-task');
-    firePopstate({ state: null }); // e.g. a foreign history entry
-    // ?view=results is folded into Work → Results (spec §4/§13).
+    firePopstate({ state: null }); 
+
     assert.equal(nav.getCurrentWorkspace(), 'work');
     assert.equal(nav.getNavigationState().workView, 'results');
-    // No validator registered here → optimistic acceptance.
+
     assert.equal(nav.getSelectedTaskId(), 'url-only-task');
 });
 

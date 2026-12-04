@@ -1,7 +1,6 @@
-/** Phase 4 presentation-only interactions for ONE Hermesha Command Centre.
- * Does not fetch/mutate application state or duplicate existing workspace controllers.
- * Uses navigation-state.ts for canonical navigation intents.
- */
+// Wires town room-selection events to the command-centre room-info panel, syncing title, description and navigation.
+
+
 import { openWorkspace, openWorkView, type WorkView } from './navigation-state.ts';
 
 const roomToLocation: Record<string, string | null> = {
@@ -34,10 +33,10 @@ function selectRoom(roomKey: string): void {
   }
   const location = roomToLocation[roomKey];
   if (location) {
-    // The existing town-view owns actual selection/navigation and authoritative records.
+
     window.dispatchEvent(new CustomEvent('town:building', { detail: { location } }));
   } else {
-    // Break Room has no backend LocationId; show truthful presentation-only context.
+
     const panel = document.getElementById('world-room-panel');
     const panelTitle = document.getElementById('world-room-title');
     const desc = document.getElementById('world-room-description');
@@ -51,8 +50,6 @@ function selectRoom(roomKey: string): void {
   }
 }
 
-// Clicking an architectural room in Three.js uses the same existing
-// Phase 4 room inspector; the Break Room has no backend LocationId.
 const physicalToKey: Record<string, string> = {
   director_office: 'director', research_station: 'research',
   review_station: 'review', dev_station: 'dev',
@@ -64,7 +61,7 @@ window.addEventListener('hermesha:room:select', (event: Event) => {
   if (key) selectRoom(key);
 });
 
-// Role/room interactions from the renderer update the side-panel indicator.
+
 const locationToKey: Record<string, string> = Object.fromEntries(
   Object.entries(roomToLocation).filter(([, value]) => value !== null)
     .map(([key, value]) => [value!, key]),
@@ -74,7 +71,7 @@ window.addEventListener('town:building', (event: Event) => {
   if (!location) return;
   const key = locationToKey[location];
   if (!key) return;
-  // Do not re-dispatch town:building here (avoids recursive events).
+
   const title = roomTitles[key];
   document.querySelectorAll('#primary-nav [data-hc-room]').forEach(el => {
     if ((el as HTMLElement).dataset.hcRoom === key) el.setAttribute('aria-current', 'location');
@@ -94,7 +91,7 @@ document.querySelectorAll<HTMLButtonElement>('#primary-nav button[data-hc-room]'
   btn.addEventListener('click', () => {
     const room = btn.dataset.hcRoom;
     if (!room) return;
-    // Ensure Home is active, then select room
+
     openWorkspace('home');
     queueMicrotask(() => selectRoom(room));
   });
@@ -104,13 +101,11 @@ document.querySelectorAll<HTMLButtonElement>('#primary-nav button[data-hc-workvi
   btn.addEventListener('click', () => {
     const workview = btn.dataset.hcWorkview;
     if (!workview) return;
-    // Canonical intent: open Work workspace with specific subview
+
     openWorkView(workview as WorkView);
   });
 });
 
-// Header's synchronization control invokes the existing page refresh rather than
-// a new API that could produce divergent snapshots.
 document.getElementById('hc-sync')?.addEventListener('click', () => window.location.reload());
 document.getElementById('hc-room-info-close')?.addEventListener('click', () => {
   const info = document.getElementById('hc-room-info');

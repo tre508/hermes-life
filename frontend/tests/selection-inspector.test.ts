@@ -1,18 +1,13 @@
-/**
- * HL-WORK-001 M1 — typed per-workview selection + Context Inspector.
- *
- * Covers the selection model (navigation-state.ts) with an in-memory
- * localStorage stub, plus static-source checks that the inspector panel
- * is owned by context-inspector.ts and that work-workspace no longer
- * writes the global panel directly (the stale-selection bug).
- */
+// Tests selection state: per-workview typing and isolation, localStorage persistence, listeners on real changes, kind mappings, and inspector ownership of the panel.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-// In-memory localStorage BEFORE importing the module.
+
 const mem = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = {
     getItem: (k: string) => (mem.has(k) ? mem.get(k)! : null),
@@ -30,7 +25,7 @@ const { KIND_LABEL } = await import('../src/context-inspector.ts');
 test('selection is typed per workview and isolated between views', () => {
     setSelection('tasks', { kind: 'task', id: 't-1' });
     assert.deepEqual(getSelection('tasks'), { kind: 'task', id: 't-1' });
-    // Other views own their own (empty) selection — no leakage.
+
     assert.equal(getSelection('builds'), null);
     assert.equal(getSelection('overview'), null);
     assert.equal(getValidSelection('builds'), null);
@@ -64,7 +59,7 @@ test('selection change listeners fire only on real changes', async () => {
     const nav = await import('../src/navigation-state.ts');
     const off = nav.onSelectionChange(() => { calls += 1; });
     nav.setSelection('goals', { kind: 'goal', id: 'g-1' });
-    nav.setSelection('goals', { kind: 'goal', id: 'g-1' }); // same — no notify
+    nav.setSelection('goals', { kind: 'goal', id: 'g-1' }); 
     assert.equal(calls, 1);
     off();
 });

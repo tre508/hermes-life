@@ -1,25 +1,12 @@
-/**
- * Presentation vocabulary and text rendering.
- *
- * The redesign changes the metaphor from a pixel-art town to an AI operations facility, so the words
- * the operator reads have to change with it (discrepancy report §10). The persisted model identifiers
- * do **not** change — `town_square`, `library` and the rest remain the contract — only what is shown.
- * Every visible surface reads its wording from here, so the 3D signage, the no-WebGL list, the HUD and
- * the room panel can never disagree.
- *
- * Labels are sprites over a 2D canvas: a handful of tiny textures, no font files, no atlas. Each one is
- * drawn on a dark plate inside the texture, which is what keeps it legible over the floor, over a wall
- * and over a workstation without competing with the geometry behind it (report §9).
- */
+// Canvas-texture sprites and decals for town labels: wrapped text, resident names, equipment signs and task panels.
+
+
 import * as THREE from 'three';
 
 import { ROSTER, type LocationId, type Role } from '../town-model';
 import { PALETTE, type Track } from './palette';
 import { locationLabel } from '../town-vocabulary';
 
-/**
- * Break a label into at most `maxLines` lines of `perLine`, with an ellipsis when it must cut.
- */
 export function wrapText(text: string, perLine: number, maxLines: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
@@ -40,24 +27,18 @@ export function wrapText(text: string, perLine: number, maxLines: number): strin
 }
 
 export interface LabelStyle {
-  /** Rendered width in world units. The texture is 4x wider than tall, so height follows. */
+
   width: number;
   colour: string;
-  /** A bordered, brighter plate for permanent environment signage. */
+
   signage?: boolean;
-  /** Larger type for signage read at panel size. */
+
   large?: boolean;
 }
 
-/** A shared font stack, so every label in the facility is set in the same type. */
+
 const FONT = 'system-ui, "Segoe UI", Inter, sans-serif';
 
-/**
- * A label that always faces the camera, drawn on a dark plate so it stays readable over anything.
- *
- * Billboarded on purpose: with one fixed camera, half of any ring of stations would show the blank
- * back of a flat sign (discovery: milestone 3).
- */
 export function textSprite(track: Track, text: string, style: LabelStyle): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -66,7 +47,7 @@ export function textSprite(track: Track, text: string, style: LabelStyle): THREE
   if (context) {
     const { width: w, height: h } = canvas;
     context.clearRect(0, 0, w, h);
-    // The plate: what keeps a label readable anywhere in the scene.
+
     const radius = style.signage ? 20 : 24;
     const inset = style.signage ? 5 : 12;
     context.beginPath();
@@ -80,8 +61,8 @@ export function textSprite(track: Track, text: string, style: LabelStyle): THREE
       context.stroke();
       context.globalAlpha = 1;
     }
-    // Fit the type to the plate: a long name ("Verification Laboratory") must shrink rather than run
-    // off the canvas, which is what used to clip the end of the label.
+
+
     const weight = style.large ? 700 : 600;
     const available = w - inset * 2 - 26;
     let size = style.large ? 54 : 48;
@@ -108,13 +89,6 @@ export function textSprite(track: Track, text: string, style: LabelStyle): THREE
   return sprite;
 }
 
-/**
- * Permanent department signage, painted into the floor at the front edge of the department's plate.
- *
- * Audit v2 §9: the old labels were plates floating above each work area, competing with the monitors,
- * covering equipment and reading as interface pasted onto a scene. A decal is architectural — it lies
- * in the surface, can never cover a figure or a screen, and reads cleanly from an isometric eye.
- */
 export function floorDecal(track: Track, text: string, accent: string, width = 2.3): THREE.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -151,33 +125,27 @@ export function floorDecal(track: Track, text: string, accent: string, width = 2
   return plane;
 }
 
-/** The resident's name, kept small and close to the figure so it reads as a nametag, not a sign. */
+
 export function residentName(track: Track, role: Role): THREE.Sprite {
   return textSprite(track, ROSTER[role].name.toUpperCase(), {
     width: 1.78, colour: ROSTER[role].accent, signage: true, large: true,
   });
 }
 
-/** A one-line environmental caption (equipment, wall panels). */
+
 export function equipmentSign(track: Track, text: string, accent: string): THREE.Sprite {
   return textSprite(track, text, { width: 1.7, colour: accent });
 }
 
-/** A station's activity readout: the resident's real label, and nothing when there is no label. */
+
 export interface TaskPanel {
   sprite: THREE.Sprite;
   texture: THREE.CanvasTexture;
-  /** What is currently painted, so a poll that changes nothing costs nothing. */
+
   painted: string;
   paint(text: string | null, accent: string): void;
 }
 
-/**
- * The contextual readout over a workstation.
- *
- * Separate from the station's permanent signage on purpose (§9): the sign says where you are, this says
- * what is happening, and it only exists when the model has something true to put on it.
- */
 export function taskPanel(track: Track, width = 2.0): TaskPanel {
   const canvas = document.createElement('canvas');
   canvas.width = 512;

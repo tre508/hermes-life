@@ -1,12 +1,6 @@
-/**
- * HL-UI-PLAN-001 §4 — the shell contract.
- *  - primary navigation is a collapsed 44px vertical global rail (VS Code
- *    activity-bar style), expandable to a labeled 200px rail
- *  - Chat and Projects are PEERS in one segmented group (not nested)
- *  - the eight physical rooms fold into a menu, all still deep-linkable
- *  - Settings is a top-level destination with its own workspace section
- *  - the workspace grid is 40px header / rail + main + inspector / 24px status
- */
+// Tests the top nav bar: grid metrics, collapsed rail with expansion toggle, Chat/Projects grouping, the rooms menu, Settings, and the World/Home merge.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,8 +31,8 @@ test('the nav is a collapsed vertical rail with a labeled expansion toggle', () 
     assert.match(navBlock, /id="rail-toggle"/);
     assert.match(shellCss, /#app\.rail-open \{[^}]*grid-template-columns: 200px/);
     assert.match(shellCss, /\.rail-label \{[^}]*display: none/);
-    // Labels render when the rail is open (the default), so the sidebar never
-    // reads as a row of nameless icons.
+
+
     assert.match(shellCss, /\.rail-open[^}]*\.rail-label[^}]*display:\s*inline/);
     assert.match(mainV2, /railStored !== '0', false/, 'rail defaults OPEN (labeled); only a stored \'0\' collapses it');
 });

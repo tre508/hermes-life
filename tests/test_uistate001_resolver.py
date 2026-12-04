@@ -14,7 +14,6 @@ from hermes_life.schema import migrate
 
 NOTE = '# TODO: Add automated tests for this project'
 
-
 def chain(app, discovery_id, *, discovery_state='approved', fingerprint=None, project='demo',
           path='main.py', note=None, goal=None, task=None, formulation=None, plan=None, run=None,
           review=None, created_at='2026-01-01T00:00:00+00:00'):
@@ -28,8 +27,6 @@ def chain(app, discovery_id, *, discovery_state='approved', fingerprint=None, pr
     with app.state.runtime.store.lock:
         con.execute("""INSERT INTO discoveries(id,fingerprint,project,path,line,note,proposed_prompt,
             rationale,state,created_at,updated_at,goal_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    # The column is UNIQUE, so seeded rows need distinct stored fingerprints;
-                    # only the duplicate test deliberately collides after normalisation.
                     (discovery_id, fingerprint or json.dumps([project, path, note, discovery_id]),
                      project, path, 1, note, 'p', 'r', discovery_state, created_at, created_at,
                      goal[0] if goal else None))
@@ -63,16 +60,13 @@ def chain(app, discovery_id, *, discovery_state='approved', fingerprint=None, pr
                         (run[0], review, 'sha', '[true]', 'ok', created_at, 'human'))
         con.commit()
 
-
 def build(tmp_path):
     app = create_app(tmp_path / 'uistate.db')
     migrate(app.state.runtime.store.connection)
     return app
 
-
 def status_of(app, discovery_id):
     return app.state.workflow.snapshot()['discoveries'][discovery_id]
-
 
 def checksum(app):
     con = app.state.runtime.store.connection
@@ -82,7 +76,6 @@ def checksum(app):
         for row in con.execute('SELECT * FROM ' + table + ' ORDER BY rowid'):
             digest.update(repr(tuple(row)).encode())
     return digest.hexdigest()
-
 
 def test_every_stage_of_the_status_table(tmp_path):
     app = build(tmp_path)
@@ -123,13 +116,11 @@ def test_every_stage_of_the_status_table(tmp_path):
     for ident, (stage, status) in stages.items():
         record = snapshot['discoveries'][ident]
         assert (record['stage'], record['status']) == (stage, status), (ident, record)
-    # Approval alone is never completion: only the accepted candidate is history.
     assert snapshot['discoveries']['d-queued']['status'] != 'Completed'
     assert snapshot['counts']['active'] == 1 and snapshot['counts']['history'] == 2
-    assert snapshot['counts']['in_progress'] == 3      # queued, running, investigation complete
+    assert snapshot['counts']['in_progress'] == 3
     assert snapshot['counts']['planning'] == 2 and snapshot['counts']['build'] == 2
-    assert snapshot['counts']['needs_attention'] == 4  # active + in_progress, nothing else
-
+    assert snapshot['counts']['needs_attention'] == 4
 
 def test_a_drafting_plan_is_not_offered_for_approval(tmp_path):
     """A plan exists while the model is still writing it, but there is nothing to approve yet.
@@ -145,15 +136,13 @@ def test_a_drafting_plan_is_not_offered_for_approval(tmp_path):
     record = app.state.workflow.snapshot()['discoveries']['d-drafting']
     assert record['stage'] == 'planning'
     assert record['status'] == 'Drafting the plan'
-    assert record['next_action'] == 'await'          # never approve_plan before there is a plan
+    assert record['next_action'] == 'await'
 
-    # The plans endpoint the Planning tab reads must say the same thing.
     row = app.state.runtime.store.connection.execute(
         'SELECT * FROM investigation_plans WHERE id=?', ('p-drafting',)).fetchone()
     annotated = app.state.workflow.annotate('plans', [dict(row)])[0]
     assert annotated['workflow']['next_action'] == 'await'
     assert annotated['workflow']['status'] == 'Drafting the plan'
-
 
 def test_a_finished_investigation_leaves_the_active_view_without_being_deleted(tmp_path):
     app = build(tmp_path)
@@ -161,12 +150,10 @@ def test_a_finished_investigation_leaves_the_active_view_without_being_deleted(t
           task=('t-one', 'completed'))
     snapshot = app.state.workflow.snapshot()
     assert snapshot['discoveries']['d-one']['stage'] == 'in_progress'
-    # The row is still there, untouched, with its evidence.
     with app.state.runtime.store.lock:
         row = app.state.runtime.store.connection.execute(
             "SELECT state, note FROM discoveries WHERE id='d-one'").fetchone()
     assert row['state'] == 'approved' and row['note'] == NOTE
-
 
 def test_resolution_writes_nothing(tmp_path):
     app = build(tmp_path)
@@ -177,11 +164,8 @@ def test_resolution_writes_nothing(tmp_path):
     app.state.workflow.annotate('discoveries', [{'id': 'd-a'}, {'id': 'd-b'}])
     assert checksum(app) == before
 
-
 def test_duplicate_findings_are_grouped_and_marked_superseded(tmp_path):
     app = build(tmp_path)
-    # Same todo, two line numbers: the canonical identity ignores the line, the stored column
-    # (legacy rows) does not.
     chain(app, 'd-old', discovery_state='proposed', note=NOTE, path='main.py',
           created_at='2026-01-01T00:00:00+00:00')
     chain(app, 'd-new', discovery_state='proposed', note=NOTE, path='main.py',
@@ -195,7 +179,6 @@ def test_duplicate_findings_are_grouped_and_marked_superseded(tmp_path):
     assert 'duplicate of d-old' in new['reason']
     assert snapshot['counts']['superseded'] == 1
 
-
 def test_a_completed_twin_supersedes_unfinished_duplicates(tmp_path):
     app = build(tmp_path)
     chain(app, 'd-done', note=NOTE, formulation='f', goal=('g', 'completed'), task=('t', 'completed'),
@@ -208,9 +191,7 @@ def test_a_completed_twin_supersedes_unfinished_duplicates(tmp_path):
     twin = snapshot['discoveries']['d-tw']
     assert twin['status'] == 'Superseded' and twin['duplicate_of'] == 'd-done'
     assert 'Completed' in twin['reason']
-    # The superseded plan is marked too, so nobody starts a build for finished work.
     assert snapshot['plans']['p2']['status'] == 'Superseded'
-
 
 def test_curiosity_badge_follows_the_chain_not_its_own_state(tmp_path):
     app = build(tmp_path)
@@ -223,10 +204,9 @@ def test_curiosity_badge_follows_the_chain_not_its_own_state(tmp_path):
                'investigating','r','t','t')""")
         app.state.runtime.store.connection.commit()
     record = app.state.workflow.snapshot()['curiosity']['c-1']
-    assert record['curiosity_state'] == 'investigating'      # the stale column
-    assert record['status'] == 'Awaiting review'             # the verified chain
+    assert record['curiosity_state'] == 'investigating'
+    assert record['status'] == 'Awaiting review'
     assert record['next_action'] == 'open_review'
-
 
 def test_results_are_reproducible_across_resolvers(tmp_path):
     app = build(tmp_path)
@@ -235,7 +215,6 @@ def test_results_are_reproducible_across_resolvers(tmp_path):
     second = app.state.workflow.snapshot()
     first.pop('generated_at'), second.pop('generated_at')
     assert first == second, 'status must not depend on in-memory state'
-
 
 def test_the_curiosity_workflow_route_the_tab_renders_is_annotated(tmp_path):
     """The Discover tab renders /api/curiosity/workflow, so that route needs the verdict too."""
@@ -253,9 +232,8 @@ def test_the_curiosity_workflow_route_the_tab_renders_is_annotated(tmp_path):
         row = next(r for r in rows if r['id'] == 'c-1')
         assert row['workflow']['status'] == 'Awaiting review'
         assert row['workflow']['next_action'] == 'open_review'
-        assert row['plan_id'] == 'p-cw'          # what the "View plan" button needs
-        assert row['state'] == 'investigating'   # the stored column is left alone
-
+        assert row['plan_id'] == 'p-cw'
+        assert row['state'] == 'investigating'
 
 def test_endpoints_annotate_consistently(tmp_path):
     app = build(tmp_path)
@@ -272,6 +250,5 @@ def test_endpoints_annotate_consistently(tmp_path):
         assert runs[0]['workflow']['status'] == snapshot['runs']['r-one']['status']
         assert goals[0]['workflow']['status'] == snapshot['goals']['g-one']['status']
         assert all('workflow' in row for row in discoveries + plans + runs + goals)
-        # The tabs therefore cannot disagree about the same record.
         assert runs[0]['workflow']['stage'] == 'build'
         assert client.get('/api/workflow/status').json()['counts']['build'] == 1

@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 
 from hermes_life.app import create_app
 
-
 class FakeAdapter:
     def available(self):
         return True
@@ -22,7 +21,6 @@ class FakeAdapter:
 
     def cancel(self, task_id):
         return True
-
 
 def _client(tmp_path, monkeypatch, files=('src/main.py',)):
     monkeypatch.setenv('HERMES_LIFE_PROJECT_ROOT', str(tmp_path))
@@ -37,7 +35,6 @@ def _client(tmp_path, monkeypatch, files=('src/main.py',)):
     assert r.status_code == 201, r.text
     return client, root
 
-
 def test_delete_moves_the_file_into_trash_under_its_relative_path(tmp_path, monkeypatch):
     client, root = _client(tmp_path, monkeypatch)
     r = client.delete('/api/projects/alpha/file', params={'path': 'src/main.py'})
@@ -47,12 +44,10 @@ def test_delete_moves_the_file_into_trash_under_its_relative_path(tmp_path, monk
     assert body['trash'].startswith('.trash/src/main.py')
     assert not (root / 'src' / 'main.py').exists()
     assert (root / body['trash']).read_text() == 'print("hi")\n'
-    # The tree no longer lists the file — and never lists the trash dir itself.
     tree = client.get('/api/projects/alpha/tree').json()
     paths = [e['path'] for e in tree['entries']]
     assert 'src/main.py' not in paths
     assert not any(p.startswith('.trash') for p in paths)
-
 
 def test_delete_never_overwrites_an_existing_trash_entry(tmp_path, monkeypatch):
     client, root = _client(tmp_path, monkeypatch)
@@ -64,14 +59,11 @@ def test_delete_never_overwrites_an_existing_trash_entry(tmp_path, monkeypatch):
     assert second.status_code == 200
     assert second.json()['trash'] != first.json()['trash']
 
-
 def test_delete_refuses_escaping_and_missing_paths(tmp_path, monkeypatch):
     client, root = _client(tmp_path, monkeypatch)
     assert client.delete('/api/projects/alpha/file', params={'path': '../escape'}).status_code in (400, 404, 409)
     assert client.delete('/api/projects/alpha/file', params={'path': 'nope.py'}).status_code in (400, 404, 409)
-    # The file itself is untouched.
     assert (root / 'src' / 'main.py').exists()
-
 
 def test_binary_upload_writes_exact_bytes(tmp_path, monkeypatch):
     client, root = _client(tmp_path, monkeypatch)
@@ -80,7 +72,6 @@ def test_binary_upload_writes_exact_bytes(tmp_path, monkeypatch):
         'path': 'assets/dot.bin', 'content_base64': base64.b64encode(payload).decode()})
     assert r.status_code == 200, r.text
     assert (root / 'assets' / 'dot.bin').read_bytes() == payload
-
 
 def test_text_write_still_refuses_binary_targets(tmp_path, monkeypatch):
     client, root = _client(tmp_path, monkeypatch, files=())

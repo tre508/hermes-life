@@ -1,10 +1,6 @@
-/**
- * UI-VIS-007 §8 — Tool activity grouping tests.
- *
- * Pure functions with deterministic shapes; run under node:test without
- * a DOM (groups render happens browser-side; here we lock down the
- * adapter that turns a long raw event stream into collapsed cards).
- */
+// Tests tool activity grouping: categorisation by tool kind, pairing of tool_use with tool_result by id, failure status, and pending state.
+
+
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { categoriseTool, groupToolActivity, CATEGORY_LABEL } from '../src/tool-group.ts';
@@ -118,7 +114,7 @@ describe('Tool activity grouping — pairing and bucketing', () => {
       { sequence: 4, type: 'hermes.tool_result', payload: { name: 'terminal', tool_call_id: 'tc-2', is_error: true, error: 'fail' }, task_id: 't1', timestamp: '2026-01-01T00:00:03Z' },
       { sequence: 5, type: 'hermes.tool_result', payload: { name: 'terminal', tool_call_id: 'tc-1', output: 'OK' }, task_id: 't1', timestamp: '2026-01-01T00:00:04Z' },
     ], 't1');
-    // A still-pending run pulls group status to "pending".
+
     assert.strictEqual(result[0].status, 'pending');
   });
 

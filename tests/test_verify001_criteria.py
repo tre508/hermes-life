@@ -24,7 +24,6 @@ REPORT = {
     'test_approach': {'baseline_command': 'pytest -q', 'candidate_command': 'pytest -q'},
 }
 
-
 class Compiler:
     transport = 'ssh'
 
@@ -43,11 +42,9 @@ class Compiler:
     def cancel(self, task_id):
         return True
 
-
 def seeded_app(tmp_path, report=None):
     app = create_app(tmp_path / 'verify.db')
     store = app.state.runtime.store
-    # create_app defers DDL to the lifespan; seed against a migrated database instead.
     from hermes_life.schema import migrate
     migrate(store.connection)
     with store.lock:
@@ -57,7 +54,6 @@ def seeded_app(tmp_path, report=None):
                     (json.dumps(report or REPORT),))
         con.commit()
     return app
-
 
 COMPILED = {
     'deliverable_class': 'code_change',
@@ -72,7 +68,6 @@ COMPILED = {
     ],
 }
 
-
 def test_criteria_compile_into_checks_and_keep_their_text(tmp_path):
     app = seeded_app(tmp_path)
     compiler = Compiler(COMPILED)
@@ -86,7 +81,6 @@ def test_criteria_compile_into_checks_and_keep_their_text(tmp_path):
     assert [c['checks'][0]['kind'] for c in result['criteria']] == ['pytest', 'file_read', 'json_object']
     assert result['criteria'][2]['checks'][0]['keys'] == ['summary', 'evidence']
 
-
 def test_compiler_omission_leaves_the_criterion_unverified_not_weakened(tmp_path):
     app = seeded_app(tmp_path)
     partial = {'deliverable_class': 'evidence_report',
@@ -99,7 +93,6 @@ def test_compiler_omission_leaves_the_criterion_unverified_not_weakened(tmp_path
     assert result['criteria'][1]['auto_verifiable'] == 0 and result['criteria'][1]['checks'] == []
     assert result['criteria'][1]['criterion_text'] == CRITERIA[1]
 
-
 def test_unavailable_compiler_records_compiled_criteria_without_checks(tmp_path):
     app = seeded_app(tmp_path)
     app.state.runtime.analysis_adapters['read_only'] = Compiler(fail=True)
@@ -107,7 +100,6 @@ def test_unavailable_compiler_records_compiled_criteria_without_checks(tmp_path)
     assert len(result['criteria']) == 3
     assert all(c['auto_verifiable'] == 0 and c['checks'] == [] for c in result['criteria'])
     assert 'compiler unavailable' in (result['compiler_note'] or '')
-
 
 def test_interpretive_checks_are_kept_but_never_count_as_automatic():
     checks, dropped = clean_checks([
@@ -117,7 +109,6 @@ def test_interpretive_checks_are_kept_but_never_count_as_automatic():
     ], criterion_count=2)
     assert [c['kind'] for c in checks] == ['pytest', 'interpretive', 'interpretive']
     assert dropped == []
-
 
 def test_auto_verifiable_counts_only_executable_checks(tmp_path):
     app = seeded_app(tmp_path)
@@ -131,7 +122,6 @@ def test_auto_verifiable_counts_only_executable_checks(tmp_path):
     assert [c['auto_verifiable'] for c in result['criteria']] == [1, 0, 1]
     assert [c['method'] for c in result['criteria']] == ['pytest', 'interpretive', 'json_object']
     assert app.state.verifier.summary('plan')['auto_verifiable'] == 2
-
 
 def test_irrelevant_fields_do_not_discard_a_usable_check():
     """Compilers are noisy: junk parameters must not cost a valid check."""
@@ -148,7 +138,6 @@ def test_irrelevant_fields_do_not_discard_a_usable_check():
     assert 'path' not in checks[2]
     assert dropped == ['invalid path for kind file_contains']
 
-
 def test_invalid_checks_are_dropped_not_executed():
     checks, dropped = clean_checks([
         {'ordinal': 1, 'kind': 'shell', 'root': 'candidate', 'path': 'x'},
@@ -164,7 +153,6 @@ def test_invalid_checks_are_dropped_not_executed():
     assert any('ordinal out of range' in d for d in dropped)
     assert any('missing needle' in d for d in dropped)
 
-
 def test_criteria_routes_expose_and_recompile(tmp_path):
     app = seeded_app(tmp_path)
     compiler = Compiler(COMPILED)
@@ -174,7 +162,6 @@ def test_criteria_routes_expose_and_recompile(tmp_path):
         listed = client.get('/api/investigation-plans/plan/criteria').json()
         assert listed['deliverable_class'] == 'code_change'
         assert len(listed['criteria']) == 3
-        # The plan list annotates what will be verified, for the Planning tab.
         row = next(p for p in client.get('/api/investigation-plans').json() if p['id'] == 'plan')
         assert row['criteria'] == 3 and row['auto_verifiable'] == 3
         assert row['deliverable_class'] == 'code_change'

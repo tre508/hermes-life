@@ -1,10 +1,6 @@
-/** Static contract for the project-files panel: registration, upload, open/edit.
- *
- * The gate blanks data-dependent UI headlessly, so these assert the shipped WIRING
- * (ids, endpoints, handlers) in src/project-tab.ts; behaviour lives with the
- * user's own browser pass plus the state fixture harness/composer-telemetry.html's
- * sibling to be added if states need fixtures.
- */
+// Tests the project files UI: project listing and selection, registration, creation, uploads, open/edit/save with a staleness guard, and attach moved to the context menu.
+
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -25,23 +21,23 @@ test('registration: candidate directories from /api/projects/roots, one click to
     assert.match(ui, /'\/api\/projects\/roots'/);
     assert.match(ui, /regList\.id='hc415-register-list'/);
     assert.match(ui, /regName\.id='hc415-register-name'/);
-    // A pasted path wins over the chosen chip; the server still validates the
-    // path against the allowed roots.
+
+
     assert.match(ui, /const root=pasted\|\|chosenRoot/);
     assert.match(ui, /await post\('\/api\/projects',\{name,host_path:root\}\)/);
-    // The slug is derived, so an uppercase directory name (Vid-Gayzer) still registers.
+
     assert.match(ui, /slugify/);
     assert.match(css, /#hc415-register-list/);
-    // Directories outside the default project folder: a paste field plus the
-    // backend's extra allowed roots.
+
+
     assert.match(ui, /hc415-register-path/);
     assert.match(css, /#hc415-register-path/);
 });
 
 test('create: a brand-new project is one name away (directory + README; git optional)', () => {
     assert.match(ui, /'＋ Create'/);
-    // Git is optional (VS Code-style): a plain folder is the default; the
-    // checkbox opts into a repository (needed for sync/review).
+
+
     assert.match(ui, /hc415-create-git/);
     assert.match(ui, /await post\('\/api\/projects\/create',\{name,git:createGit\.checked\}\)/);
     assert.match(ui, /Created '\+name\+' — directory and README are ready/);
@@ -69,13 +65,13 @@ test('open/edit/save: the preview has an editor and saves via PUT with a stalene
 
 test('clicking a file OPENS it; attach moves to the context menu (no permanent row button)', () => {
     assert.match(ui, /row\.onclick=\(\)=>\{void openFile\(node\.path\)\}/);
-    // Explorer spec: NO permanently visible row buttons — attach lives in the
-    // row context menu (Attach/Detach), not as a per-row ⊕/✓ control.
+
+
     assert.match(ui, /items\.push\(item\(attached\.has\(path\)\?'Detach':'Attach',\(\)=>\{void toggleFile\(path\)\}\)\)/);
     assert.doesNotMatch(ui, /const attach=button\(attached\.has\(node\.path\)\?'✓':'⊕'/);
-    // Tree rows must not be <button> elements: they carry a chevron/icon split.
+
     assert.doesNotMatch(ui, /const row=document\.createElement\('button'\);row\.type='button';/);
     assert.match(ui, /row\.setAttribute\('role','button'\)/);
-    // The old coupling — attach AND preview in one handler — is gone.
+
     assert.doesNotMatch(ui, /sbPreview\.textContent=f\.content;sbPreview\.setAttribute\('aria-label'/);
 });

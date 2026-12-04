@@ -1,4 +1,5 @@
-/** Phase 6: structural contracts that must survive visual redesigns. */
+// Tests the town facility plan: eight rooms, seven roles, preserved LocationIds, and the screenshot-based room graph.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PHYSICAL_ROOMS, roomForRole, roomToWorld } from '../src/town-world/ship-rooms';

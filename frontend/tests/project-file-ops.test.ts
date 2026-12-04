@@ -1,9 +1,6 @@
-/**
- * D1–D5 (build spec d1-d5-build-spec.md): file-change subscription, explorer
- * create/rename/move, dirty tracking, open-doc persistence, chat file links.
- * Source-contract style like chat-attach-fs.test.ts — pins the behaviors the
- * spec requires so a refactor can't silently drop them.
- */
+// Tests workspace file operations: file.changed fan-out handling, external-change safety, create/rename/move routes, dirty tracking, tab persistence, and path resolution by project prefix.
+
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,8 +13,6 @@ const ui = readFileSync(join(src, 'project-tab.ts'), 'utf8');
 const lib = readFileSync(join(src, 'project-editor-lib.ts'), 'utf8');
 const css = readFileSync(join(src, 'workspace-panels.css'), 'utf8');
 
-// --- D1: live file-change events --------------------------------------------
-
 test('the workspace subscribes to the existing hermes:event fan-out for file.changed', () => {
     assert.match(ui, /addEventListener\('hermes:event'/, 'reuses the main event stream');
     assert.match(ui, /evt\.type!=='file\.changed'/, 'filters to file.changed');
@@ -26,9 +21,7 @@ test('the workspace subscribes to the existing hermes:event fan-out for file.cha
 });
 
 test('an external change never pulls a file out from under unsaved edits', () => {
-    // The conflict branch must come BEFORE the reload branch and never reload.
-    // HA-013 generalized the handler from the active doc to every open doc
-    // (variable renamed st→p) — the guarded-reload behavior is unchanged.
+
     const dirty = ui.search(/if\(dirtyDocs\.has\((st|p)\.path\)\)\{/);
     const reload = ui.search(/void openFile\((st|p)\.path\)/);
     assert.ok(dirty >= 0 && reload >= 0, 'both branches exist');
@@ -40,8 +33,6 @@ test('an external change never pulls a file out from under unsaved edits', () =>
 test('file.changed with change=deleted closes the tab honestly', () => {
     assert.match(ui, /p\.change==='deleted'/, 'deletions are handled distinctly');
 });
-
-// --- D2: create / rename / move ----------------------------------------------
 
 test('the context menu offers create and rename/move on files and folders', () => {
     assert.match(ui, /'New file here…'/, 'dir rows create files inside');
@@ -67,11 +58,9 @@ test('the create/rename prompt is a dialog, not a browser prompt', () => {
     assert.ok(!/window\.prompt\(/.test(ui), 'no window.prompt');
 });
 
-// --- D4: dirty tracking -------------------------------------------------------
-
 test('user edits mark the doc dirty; programmatic set() does not', () => {
-    // Engine-agnostic contract (Monaco): the content listener distinguishes a
-    // real user edit from a programmatic set() (squelch) so only keystrokes dirty.
+
+
     assert.match(lib, /onDidChangeContent\(\(\)=>\{\s*if\(!squelch\)userChange\?\.\(\)/,
         'the lib distinguishes user edits from set()');
     assert.match(lib, /squelch=true;/, 'set() suppresses the dirty signal');
@@ -85,8 +74,6 @@ test('closing a dirty tab asks; saving or cancelling clears the mark', () => {
     assert.match(ui, /dirtyDocs\.delete\(state\.path\);conflictDocs\.delete\(state\.path\)/, 'save clears dirty+conflict');
 });
 
-// --- D5: open-doc persistence -------------------------------------------------
-
 test('open tabs and the active doc persist across reloads', () => {
     assert.match(ui, /OPEN_DOCS_KEY='hermes-life-project-open-docs'/, 'the storage key');
     assert.match(ui, /function persistOpenDocs\(\)/, 'writes on change');
@@ -94,8 +81,6 @@ test('open tabs and the active doc persist across reloads', () => {
     assert.match(ui, /saved\.project!==choice\(\)\|\|!saved\.docs\.length\)return/, 'restores only for the same workspace');
     assert.match(ui, /captureScroll\(\)/, 'scroll is captured before a switch');
 });
-
-// --- D3: chat file links open Projects ----------------------------------------
 
 test('consulted files are buttons that request a Projects open', () => {
     assert.match(ui, /hermes:projects:open-file/, 'the event contract');

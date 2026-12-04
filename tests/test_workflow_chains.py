@@ -3,7 +3,6 @@ import pytest
 
 from hermes_life.workflow_status import WorkflowStatus
 
-
 class FakeStore:
     """Minimal in-memory stand-in for the real store (lock/connection shape)."""
 
@@ -14,7 +13,7 @@ class FakeStore:
 
     @property
     def connection(self):
-        return self  # rows() only executes SELECTs through it
+        return self
 
     def execute(self, query):
         for name, rows in self._tables.items():
@@ -22,11 +21,9 @@ class FakeStore:
                 return list(dict(r) for r in rows)
         return []
 
-
 class FakeRuntime:
     def __init__(self, tables):
         self.store = FakeStore(tables)
-
 
 def build_runtime():
     discovery = {
@@ -50,11 +47,9 @@ def build_runtime():
     }
     return FakeRuntime(tables)
 
-
 @pytest.fixture()
 def status():
     return WorkflowStatus(build_runtime())
-
 
 def test_chain_registered_under_every_record_id(status):
     snap = status.snapshot()
@@ -66,11 +61,9 @@ def test_chain_registered_under_every_record_id(status):
     assert linked['run_id'] == 'r1'
     assert chain['r1'] is linked
 
-
 def test_task_outcome_class_implementation_when_run_linked(status):
     tasks = status.snapshot()['tasks']
     assert tasks['t1']['outcome_class'] == 'implementation'
-
 
 def test_task_without_linkage_is_report_with_task_only_chain():
     wf = WorkflowStatus(FakeRuntime({
@@ -86,7 +79,6 @@ def test_task_without_linkage_is_report_with_task_only_chain():
         'discovery_id': None, 'curiosity_id': None, 'formulation_id': None,
         'goal_id': None, 'task_id': 'solo', 'plan_id': None, 'run_id': None,
         'verification': None}
-
 
 def test_orphan_goal_chain_links_through_formulation():
     formulation = {'id': 'fo9', 'discovery_id': None, 'goal_id': 'g9', 'state': 'approved',
@@ -108,14 +100,10 @@ def test_orphan_goal_chain_links_through_formulation():
     assert chain['task_id'] == 't9' and chain['plan_id'] == 'p9' and chain['run_id'] == 'r9'
     assert snap['tasks']['t9']['outcome_class'] == 'implementation'
 
-
 def test_investigation_class_without_plan(status):
-    # goal+task linked but no plan: task outcome is an investigation report
     snap = status.snapshot()
-    # the fixture's task IS linked to a plan; build a second scenario inline
     runtime = build_runtime()
     runtime.store._tables['investigation_plans'] = []
     wf = WorkflowStatus(runtime)
     assert wf.snapshot()['tasks']['t1']['outcome_class'] == 'investigation'
-    # and the original resolver still saw it (sanity: the fixture did have a plan)
     assert 'p1' in status.snapshot()['chains']

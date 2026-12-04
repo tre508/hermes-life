@@ -41,7 +41,6 @@ DB = Path(os.getenv('HERMES_LIFE_DB', str(Path.home() / '.local/share/hermes-lif
 LEDGER = DB.parent / 'town-fixture.json'
 STEP_SECONDS = 24
 
-# (table, key column) — the whole footprint, so `clear` cannot miss a row.
 TABLES = (
     ('tasks', 'id'),
     ('goals', 'id'),
@@ -53,10 +52,8 @@ TABLES = (
     ('hl_memory_reviews', 'task_id'),
 )
 
-
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
-
 
 def connect():
     if not DB.exists():
@@ -64,7 +61,6 @@ def connect():
     connection = sqlite3.connect(str(DB))
     connection.row_factory = sqlite3.Row
     return connection
-
 
 def load_ledger():
     if LEDGER.exists():
@@ -74,17 +70,14 @@ def load_ledger():
             pass
     return {'ids': {table + '.' + key: [] for table, key in TABLES}, 'agent': None}
 
-
 def save_ledger(ledger):
     LEDGER.write_text(json.dumps(ledger, indent=2))
-
 
 def note(ledger, table, key, value):
     bucket = ledger['ids'].setdefault(table + '.' + key, [])
     if value not in bucket:
         bucket.append(value)
-    save_ledger(ledger)      # persist immediately: an id we cannot find is a row we cannot clear
-
+    save_ledger(ledger)
 
 def wipe(connection, ledger):
     deleted = {}
@@ -102,7 +95,6 @@ def wipe(connection, ledger):
     save_ledger(ledger)
     return deleted
 
-
 def save_agent(connection, ledger):
     if ledger.get('agent'):
         return
@@ -110,14 +102,10 @@ def save_agent(connection, ledger):
     ledger['agent'] = {'state': row['state'], 'current_task': row['current_task']}
     save_ledger(ledger)
 
-
 def set_agent(connection, state, task):
     connection.execute('UPDATE agent_state SET state=?,current_task=?,updated_at=? WHERE id=1',
                        (state, task, now()))
     connection.commit()
-
-
-# --- record writers ------------------------------------------------------------------------------
 
 def add_task(connection, ledger, state, prompt):
     ident = str(uuid4())
@@ -127,7 +115,6 @@ def add_task(connection, ledger, state, prompt):
         (ident, prompt, state, stamp, stamp))
     note(ledger, 'tasks', 'id', ident)
     return ident
-
 
 def add_goal(connection, ledger, state, title):
     ident = str(uuid4())
@@ -139,7 +126,6 @@ def add_goal(connection, ledger, state, title):
     note(ledger, 'goals', 'id', ident)
     return ident
 
-
 def add_plan(connection, ledger, state):
     ident = str(uuid4())
     connection.execute(
@@ -148,7 +134,6 @@ def add_plan(connection, ledger, state):
         (ident, str(uuid4()), str(uuid4()), '# Plan\n\nInvestigate the renderer.', state, now()))
     note(ledger, 'investigation_plans', 'id', ident)
     return ident
-
 
 def add_run(connection, ledger, state, project='hermes-life'):
     ident = str(uuid4())
@@ -160,14 +145,12 @@ def add_run(connection, ledger, state, project='hermes-life'):
     note(ledger, 'implementation_runs', 'id', ident)
     return ident
 
-
 def add_review(connection, ledger, run_id, decision):
     connection.execute(
         'INSERT INTO implementation_reviews (run_id,decision,evidence_sha256,criteria_json,feedback,decided_at) '
         'VALUES (?,?,?,?,?,?)',
         (run_id, decision, 'fixture', '[]', 'fixture decision', now()))
     note(ledger, 'implementation_reviews', 'run_id', run_id)
-
 
 def add_revision(connection, ledger, run_id, state, attempt=1):
     ident = str(uuid4())
@@ -180,7 +163,6 @@ def add_revision(connection, ledger, run_id, state, attempt=1):
     note(ledger, 'implementation_revisions', 'id', ident)
     note(ledger, 'implementation_revisions', 'run_id', run_id)
 
-
 def add_memory_review(connection, ledger, status='pending'):
     task_id = str(uuid4())
     connection.execute(
@@ -188,12 +170,8 @@ def add_memory_review(connection, ledger, status='pending'):
         (task_id, 'Candidate memory from a finished task.', 'Awaiting review', status, now()))
     note(ledger, 'hl_memory_reviews', 'task_id', task_id)
 
-
-# --- the scenarios -------------------------------------------------------------------------------
-
 def step_idle(connection, ledger):
     return 'nothing in flight — every resident idle'
-
 
 def step_coordinator_working(connection, ledger):
     save_agent(connection, ledger)
@@ -202,7 +180,6 @@ def step_coordinator_working(connection, ledger):
     set_agent(connection, 'executing', ident)
     return 'coordinator working at his console; the other six idle'
 
-
 def step_coordinator_queued(connection, ledger):
     save_agent(connection, ledger)
     add_task(connection, ledger, 'queued', 'First queued task.')
@@ -210,75 +187,61 @@ def step_coordinator_queued(connection, ledger):
     set_agent(connection, 'idle', None)
     return 'coordinator queued, with a badge'
 
-
 def step_researcher(connection, ledger):
     save_agent(connection, ledger)
     add_goal(connection, ledger, 'running', 'Investigate how the renderer composes the scene')
     return 'researcher working at the Research Laboratory'
-
 
 def step_researcher_queued(connection, ledger):
     save_agent(connection, ledger)
     add_goal(connection, ledger, 'pending', 'Investigate the memory surface')
     return 'researcher queued — goal accepted but not yet running (badge)'
 
-
 def step_planner_waiting(connection, ledger):
     add_plan(connection, ledger, 'proposed')
     return 'planner waiting for your approval (badge, arms folded)'
-
 
 def step_planner_drafting(connection, ledger):
     add_plan(connection, ledger, 'drafting')
     return 'planner working on the plan (the drafting record is real; the plan has no body yet)'
 
-
 def step_builder(connection, ledger):
     add_run(connection, ledger, 'implementing')
     return 'builder working at the Development Studio'
-
 
 def step_builder_revision(connection, ledger):
     run_id = add_run(connection, ledger, 'implementing')
     add_revision(connection, ledger, run_id, 'running')
     return 'builder revising the candidate'
 
-
 def step_tester(connection, ledger):
     add_run(connection, ledger, 'testing_baseline')
     return 'tester working at the Verification Laboratory'
-
 
 def step_tester_failed(connection, ledger):
     add_run(connection, ledger, 'candidate_failed')
     return 'tester failed — stationary alert, no motion'
 
-
 def step_reviewer_waiting(connection, ledger):
     add_run(connection, ledger, 'candidate_passed')
     return 'reviewer waiting for your review'
-
 
 def step_reviewer_accepted(connection, ledger):
     run_id = add_run(connection, ledger, 'candidate_passed')
     add_review(connection, ledger, run_id, 'accepted')
     return 'reviewer completed — one brief flash'
 
-
 def step_builder_failed(connection, ledger):
     add_run(connection, ledger, 'failed')
     return 'builder failed — stationary alert'
-
 
 def step_builder_blocked(connection, ledger):
     add_run(connection, ledger, 'interrupted')
     return 'builder blocked — stationary alert'
 
-
 def step_archivist(connection, ledger):
     add_memory_review(connection, ledger, 'pending')
     return 'archivist waiting, with pending memory reviews'
-
 
 def step_tableau(connection, ledger):
     """The most the model can show at once.
@@ -295,7 +258,6 @@ def step_tableau(connection, ledger):
     add_memory_review(connection, ledger, 'pending')
     return ('coordinator working · researcher working · planner waiting · builder working · '
             'archivist waiting · tester and reviewer idle (they share the newest run)')
-
 
 STEPS = [
     ('idle', step_idle),
@@ -316,7 +278,6 @@ STEPS = [
     ('archivist', step_archivist),
 ]
 
-
 def refuse_if_real_work_running(connection, ledger):
     """Never overwrite the agent state while a real task is executing: the panel would then lie."""
     row = connection.execute('SELECT state,current_task FROM agent_state WHERE id=1').fetchone()
@@ -324,7 +285,6 @@ def refuse_if_real_work_running(connection, ledger):
     if row['state'] == 'executing' and row['current_task'] and row['current_task'] not in known:
         sys.exit('a real task is executing right now. Finish it (or wait) before running the fixture — '
                  'otherwise the world would show test data while your task runs.')
-
 
 def apply(connection, ledger, build):
     refuse_if_real_work_running(connection, ledger)
@@ -334,9 +294,6 @@ def apply(connection, ledger, build):
     connection.commit()
     save_ledger(ledger)
     return note_text
-
-
-# --- reporting -----------------------------------------------------------------------------------
 
 def snapshot(connection):
     return {
@@ -349,7 +306,6 @@ def snapshot(connection):
         'reviews': [dict(r) for r in connection.execute('SELECT run_id,decision FROM implementation_reviews')],
         'memories': [dict(r) for r in connection.execute('SELECT status FROM hl_memory_reviews')],
     }
-
 
 def expected(rows):
     """The mapping the renderer applies (frontend/src/town-model.ts deriveFromRecords)."""
@@ -392,7 +348,6 @@ def expected(rows):
     order = ['coordinator', 'researcher', 'planner', 'builder', 'tester', 'reviewer', 'archivist']
     return [(role, out[role]) for role in order]
 
-
 def show(connection):
     rows = snapshot(connection)
     agent = rows['agent']
@@ -408,7 +363,6 @@ def show(connection):
     for role, state in expected(rows):
         print(f'  {role:<12} {state}')
     print('\n\"expected\" is what frontend/src/town-model.ts decides from these rows; compare with the panel.')
-
 
 def main():
     parser = argparse.ArgumentParser(
@@ -476,7 +430,6 @@ def main():
     finally:
         connection.close()
     print('last step is still in place — run `clear` to restore.')
-
 
 if __name__ == '__main__':
     main()

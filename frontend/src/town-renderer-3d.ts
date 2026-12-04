@@ -1,33 +1,6 @@
-/**
- * The 3D facility — orchestrator, not artwork.
- *
- * The art direction lives in `town-world/`:
- *   palette.ts       the palette, one shared geometry per size, and the material set
- *   layout.ts        the pure model → floor-plan mapping, and the proportional system
- *   labels.ts        presentation vocabulary and billboarded text
- *   props.ts         reusable furniture and equipment
- *   workstations.ts  the seven stations, each composed differently
- *   residents.ts     the seven stylized characters
- *   facility.ts      the room, its architecture and the command centre
- *
- * What belongs here: the camera, the lights, the state → visual mapping, the animation, picking, and the
- * lifecycle. Movement and pose are driven by exactly two model fields and nothing else:
- *   - `Resident.location` decides WHERE a figure stands (`spotFor`), so the coordinator visibly relocates
- *     to the building whose tool is running and walks home when it ends;
- *   - `Resident.state` decides WHAT it looks like (`activityVisual`), through one table.
- *
- * The table is deliberately blunt about the difference that matters most: only `working` may look like
- * work. `waiting_approval` and `queued` get a badge and a still figure; `failed` and `blocked` get a
- * stationary alert; `unknown` gets an unknown marker and no invented motion; `completed` gets a short
- * one-shot acknowledgement and nothing more.
- *
- * Nothing here infers activity. A `completed` is only acknowledged on a real transition — a reload that
- * opens on a stale completed record draws a still figure (acceptance criterion 8).
- *
- * Budget (§8): devicePixelRatio capped at 1.5, no shadows, no post-processing, two lights plus emissive
- * accents, one shared geometry per distinct size, no per-frame allocation, rendering paused while the
- * tab is hidden.
- */
+// Full 3D town renderer: builds the ship scene, resident figures with poses and badges, and animates them from town state.
+
+
 import * as THREE from 'three';
 
 import { ROLES, ROSTER, type Activity, type LocationId, type Role, type TownState } from './town-model';
@@ -46,13 +19,9 @@ import { contactPatch } from './town-world/props';
 import { exteriorTexture } from './town-world/ship-art';
 import { PHYSICAL_ROOMS, roomToWorld, type PhysicalRoomId } from './town-world/ship-rooms';
 
-/** A 45° azimuth with a high 62° eye: the projection matches the target mock's near top-down floor
- * plan, where every room's interior and its outline are visible at once. The old 30° eye made the
- * scene read as a corridor-level diorama instead. This costs resident faces — they are barely visible
- * from this angle, so the state contract now leans on badges, glows and the readout panels. */
 const ISO = { azimuthDeg: 45, elevationDeg: 62, distance: 70 } as const;
 
-/** Compute the facility center from the actual room geometry so the camera tracks the real layout. */
+
 function computeFacilityCenter(): THREE.Vector3 {
   let sumX = 0, sumZ = 0;
   for (const room of PHYSICAL_ROOMS) {
@@ -63,18 +32,18 @@ function computeFacilityCenter(): THREE.Vector3 {
   return new THREE.Vector3(sumX / PHYSICAL_ROOMS.length, CONTENT.y / 2, sumZ / PHYSICAL_ROOMS.length);
 }
 
-/** One walk, and one completion acknowledgement. Both are short on purpose. */
+
 const WALK_SECONDS = 0.75;
 const FLASH_MS = 900;
 const MAX_FRAME_SECONDS = 0.05;
 
-/** Emissive levels for a role's hardware: a whole station lights from one shared material. */
+
 const GLOW = { resting: 0.5, working: 1.7, attention: 0.9 } as const;
 
-/** How high a chair's seat is, matching `workstations.ts`. */
+
 const CHAIR = { seat: 0.46, pad: 0.07 };
 
-/** Seated and standing poses, in radians. Named so the intent survives the numbers. */
+
 const POSE = {
   sitThigh: -1.36,
   sitKnee: 1.3,
@@ -86,41 +55,27 @@ const POSE = {
   alertLean: -0.05,
 } as const;
 
-// --------------------------------------------------------------------------- the activity table
-
-/** What the figure does. Only `working` is allowed to look like work. */
 export type Pose = 'idle' | 'working' | 'waiting' | 'alert' | 'unknown';
 
-/** The floating marker above the figure. Each kind has its own shape, so shape alone tells them apart. */
+
 export type Badge = 'none' | 'queued' | 'waiting' | 'alert' | 'unknown';
 
 export interface ActivityVisual {
   pose: Pose;
   badge: Badge;
-  /** `task` puts the resident's real label on the station readout; `dim` leaves it unlit. */
+
   screen: 'task' | 'dim';
-  /** A short one-shot acknowledgement, played only as this state is *entered*. */
+
   flash: boolean;
-  /** The face this state wears (HL-UX-WORLD-001..003 — resolve via
-   *  `hermesha master spec/requirement-map.md`). It may never suggest work that is not happening. */
+  
+
   face: Expression;
-  /** Whether this state works *at a desk*, so a resident at its own station can sit down
-   *  (World presentation — HL-WORLD-001..003 / HL-UX-WORLD-001..003, resolve via
-   *  `hermesha master spec/requirement-map.md`). */
+  
+
+
   seat: boolean;
 }
 
-/**
- * `Activity` → how it looks. The World mapping contract (HL-WORLD-001..003 /
- * HL-UX-WORLD-001..003; section numbers of the retired v2.2 master spec resolve
- * through `hermesha master spec/requirement-map.md`), in one place.
- *
- * The two rules that carry the most weight:
- *   - only `working` gets `pose: 'working'` (and therefore the seated work pose, the lit station and
- *     the focused face), so a waiting or queued resident can never be mistaken for one that is executing;
- *   - `failed` and `blocked` are `alert` — a marker and a concerned face, no motion — never a work
- *     animation.
- */
 const VISUALS: Readonly<Record<Activity, ActivityVisual>> = Object.freeze({
   idle: { pose: 'idle', badge: 'none', screen: 'dim', flash: false, face: 'neutral', seat: false },
   queued: { pose: 'waiting', badge: 'queued', screen: 'dim', flash: false, face: 'patient', seat: false },
@@ -132,12 +87,10 @@ const VISUALS: Readonly<Record<Activity, ActivityVisual>> = Object.freeze({
   unknown: { pose: 'unknown', badge: 'unknown', screen: 'dim', flash: false, face: 'neutral', seat: false },
 });
 
-/** Never guesses: an unrecognised activity reads as unknown, exactly like the model's own default. */
+
 export function activityVisual(activity: Activity): ActivityVisual {
   return VISUALS[activity] ?? VISUALS.unknown;
 }
-
-// --------------------------------------------------------------------------- runtime structures
 
 const BADGE_KINDS = ['queued', 'waiting', 'alert', 'unknown'] as const;
 type BadgeKind = typeof BADGE_KINDS[number];
@@ -147,13 +100,13 @@ interface Figure {
   parts: ResidentParts;
   visual: ActivityVisual;
   phase: number;
-  /** True when this resident is working at *its own* station, so it takes the seated pose. */
+
   seated: boolean;
-  /** Working at the command dais: there is no chair or desk there, only consoles and a hologram. */
+
   console: boolean;
-  /** Working in someone else's department: stand at the end of that desk, facing it. */
+
   atDesk: boolean;
-  /** The walk, in world units. `from`/`to` carry the base height; the bob is added per frame. */
+
   from: { x: number; y: number; z: number; yaw: number };
   to: { x: number; y: number; z: number; yaw: number };
   t: number;
@@ -172,14 +125,14 @@ interface Station {
 export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): TownRenderer {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  // A filmic curve, not a post pass: it rolls the emissive accents off instead of letting them clip to
-  // white, which is most of the difference between "flat" and "lit" at this exposure (audit v3 §3).
+
+
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
 
   const scene = new THREE.Scene();
-  // Aerial perspective: the deck and the walls run out of the frame, and the distance softens into the
-  // backdrop rather than ending at a visible edge (audit v2 §3, §11).
+
+
   scene.fog = new THREE.Fog(0x0d1b30, 100, 155);
 
   const target = computeFacilityCenter();
@@ -197,21 +150,15 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     camera.updateMatrixWorld(true);
   }
 
-  // --- resources: one geometry per size, one material per surface, all disposed in destroy() --------
+
   const disposables: Array<{ dispose(): void }> = [];
   const track: Track = resource => { disposables.push(resource); return resource; };
   const geometry = createGeometryCache(track);
   const materials: Materials = createMaterials(track);
 
-  // The backdrop is the starfield/nebula texture the window panes already use:
-  // the facility floats in the same deep-space environment the rooms look out on.
   const backdrop = exteriorTexture(track);
   scene.background = backdrop;
 
-  // --- lighting: hemisphere base, one warm key, one cool fill. No shadow maps (§8, §13) ------------
-  // Three layers, per audit v3 §3: a broad base so nothing is black, a strong directional to give every
-  // surface a lit side and a shaded side, and a weak cool fill so the shaded side still shows form.
-  // Depth under objects comes from the contact patches, not from shadows.
   scene.add(new THREE.HemisphereLight(0xdfe7ec, 0x3d3a30, 0.6));
   const key = new THREE.DirectionalLight(0xfff0d8, 2.75);
   key.position.set(15, 22, 11);
@@ -219,13 +166,13 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   const fill = new THREE.DirectionalLight(0xa9c8e0, 0.34);
   fill.position.set(-14, 12, -11);
   scene.add(fill);
-  // A low cool rim from the viewer's side: it separates silhouettes from what is behind them, which is
-  // the separation the audit asks for (§11) and costs one more light, not a shadow rig.
+
+
   const rim = new THREE.DirectionalLight(0xbcd8ee, 0.42);
   rim.position.set(-8, 6, -14);
   scene.add(rim);
 
-  // --- the facility, the command centre and the six working stations ---------------------------------
+
   const plan = facilityPlan();
   const builders = { g: geometry, m: materials, track };
   const centre = plan.find(entry => entry.role === 'coordinator') ?? plan[0];
@@ -244,10 +191,6 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   const pickable: THREE.Object3D[] = [];
   const stations: Station[] = [];
 
-  // Invisible selection surfaces for all EIGHT physical rooms (including the
-  // Break Room). These are presentation-only; backend LocationIds are intact.
-  // colorWrite=false prevents an overlay from darkening the scene; the meshes
-  // remain raycastable and are tracked for disposal alongside other resources.
   const roomPickMaterial = track(new THREE.MeshBasicMaterial({
     transparent: true, opacity: 0, colorWrite: false, depthWrite: false,
     side: THREE.DoubleSide,
@@ -264,14 +207,14 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     roomPickables.push(mesh);
     pickable.push(mesh);
   }
-  // A separate target list keeps the physical-room floor from intercepting
-  // resident and workstation hits: actors/stations always have priority.
+
+
   const detailedPickables: THREE.Object3D[] = [];
 
   const dais = buildCommandCentre(builders, centre, track);
   const centrePanel = taskPanel(track, 2.4);
-  // Panels live in world space and are positioned over the resident each frame: anchoring them to the
-  // station meant the readout stayed behind over the desk once a resident sat down or stepped aside.
+
+
   scene.add(centrePanel.sprite);
   dais.userData.location = centre.location;
   scene.add(dais);
@@ -283,8 +226,8 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   for (const entry of plan) {
     if (entry.role === 'coordinator') continue;
     const station = buildStation({ b: builders, plan: entry, track });
-    // What a raycast on this station means: the model's own id, so the popover it opens is the same one
-    // the tab navigation and the deep links already use.
+
+
     station.userData.location = entry.location;
     const panel = taskPanel(track, 2.0);
     scene.add(panel.sprite);
@@ -295,7 +238,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     stations.push({ location: entry.location, owner: entry.role, panel });
   }
 
-  // --- badges: shared per kind, so seven residents cost four markers, not twenty-eight ---------------
+
   const badgeGeometry: Record<BadgeKind, THREE.BufferGeometry> = {
     queued: geometry.cone(0.15, 0.28, 4),
     waiting: geometry.torus(0.18, 0.045),
@@ -309,7 +252,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     unknown: track(new THREE.MeshStandardMaterial({ color: 0x93a1ad, emissive: 0x93a1ad, emissiveIntensity: 0.15, roughness: 0.5 })),
   };
 
-  // --- residents ------------------------------------------------------------------------------------
+
   const figures: Figure[] = plan.map((entry, index) => {
     const parts = buildResident(builders, entry.role);
     const home = spotFor(entry.role, entry.location);
@@ -318,11 +261,11 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     parts.group.userData.role = entry.role;
 
     const name = residentName(track, entry.role);
-    // Raised above the head so the larger nameplate does not intersect hair or headwear.
+
     name.position.set(0, 2.22, 0);
     parts.group.add(name);
-    // A soft contact shadow that walks with the figure: what stops a resident looking pasted onto the
-    // floor (audit v3 §3). It is parented to the figure, so it never has to be updated separately.
+
+
     const grounding = contactPatch(builders, 0.42);
     grounding.position.y = 0.016;
     parts.group.add(grounding);
@@ -359,36 +302,26 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     };
   });
 
-  // --- framing --------------------------------------------------------------------------------------
-  /**
-   * Fit the facility to the canvas.
-   *
-   * The bounds are the room footprints at their real drawn height: floor to wall top (1.75u, measured
-   * off the render — the rooms top out at the wall cap). Three earlier mistakes are deliberately gone:
-   *   - corners were listed at a fictional 4.6u "resident head" height, which added ~3u of empty air
-   *     above the rooms, inflated the frame by a third and pushed the visible world off centre (that is
-   *     why the grey band above the world was twice the one below it);
-   *   - the camera was framed at `95% of the width` only, so it never used the box it was given;
-   *   - the hull/deck is *meant* to run out of frame into the fog, so fitting the whole scene bounds
-   *     (46.6 x 22.8 incl. the ship shell) shrinks the rooms to two thirds of the canvas.
-   */
-  const FIT = 0.98; // 1% margin per side: the world nearly touches the frame without clipping.
+
+  
+
+  const FIT = 0.98; 
   const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
   const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
   const worldPoint = new THREE.Vector3();
   let lastFrameSignature = '';
 
-  /** Screen-space bounds of the room architecture on the camera's fixed right/up axes. */
+
   const measureContent = () => {
     let minX = Infinity, maxX = -Infinity;
     let minY = Infinity, maxY = -Infinity;
-    // Floor slab bottom, floor decals, wall caps, and the tallest resident/label above a wall.
+
     const heights = [-0.2, 0.045, 1.75];
     for (const room of PHYSICAL_ROOMS) {
       const halfW = room.width / 2;
       const halfD = room.depth / 2;
       const floorPadding = 0.2;
-      // Depth runs past the rear wall and past the front label strip (label width ~3.6, half 1.8).
+
       for (const du of [-halfW - floorPadding, halfW + floorPadding]) {
         for (const dv of [-halfD - floorPadding, halfD + 1.12]) {
           for (const h of heights) {
@@ -416,7 +349,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     const width = maxX - minX;
     const height = maxY - minY;
 
-    // Fill the box: whichever dimension binds, the content occupies FIT of it, centred on itself.
+
     const halfHeight = Math.max(height / (2 * FIT), width / (2 * aspect * FIT));
     const signature = `${width.toFixed(1)}x${height.toFixed(1)}@${aspect.toFixed(2)}`;
     if (signature !== lastFrameSignature) {
@@ -430,10 +363,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     camera.bottom = midY - halfHeight;
     camera.updateProjectionMatrix();
   };
-  // The true aspect ratio is set by resize() when the host has layout.
 
-
-  // --- lifecycle ------------------------------------------------------------------------------------
   let frames = 0;
   let state: TownState | null = null;
   let motion = opts.motion;
@@ -447,7 +377,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
 
   const draw = () => { renderer.render(scene, camera); frames++; };
 
-  /** Everyone exactly at home, still, unmarked. What is drawn before any snapshot has resolved. */
+
   const restAll = () => {
     for (const figure of figures) {
       const parts = figure.parts;
@@ -466,7 +396,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     }
   };
 
-  /** Where a seated resident actually sits, and which way round (§10). */
+
   const chairFor = (target: { x: number; y: number; z: number }, yaw: number) => {
     const place = seatTurnFor(yaw);
     const cos = Math.cos(yaw);
@@ -479,10 +409,8 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     };
   };
 
-  /**
-   * Advance the walk, the poses and the markers. `dt` is seconds; the same function serves the still
-   * frame, where every transition is applied at once instead of animated.
-   */
+  
+
   const advance = (dt: number) => {
     const animate = motion;
     const now = clock / 1000;
@@ -494,7 +422,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
       let y = figure.from.y + (figure.to.y - figure.from.y) * eased;
       let yaw = figure.to.yaw;
       const walking = figure.t < 1;
-      // Seated only when the model says this role is working at its own station — never while walking.
+
       const seated = figure.seated && !walking;
       let lean = 0;
       let arms = 0;
@@ -505,21 +433,21 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
       let shift = 0;
 
       if (figure.t < 1) {
-        // Mid-walk: face the way the figure is going, with a light step and a swinging arm.
+
         yaw = Math.atan2(figure.to.x - figure.from.x, figure.to.z - figure.from.z);
         if (animate) {
           y += Math.abs(Math.sin(figure.t * Math.PI * 3)) * 0.06;
           stride = Math.sin(figure.t * Math.PI * 6) * 0.5;
         }
       } else if (seated) {
-        // Working at its own desk: hips on the chair, knees under the desk, hands on the keyboard and
-        // eyes on the screen. Only `working` ever reaches this, and only at the resident's own station.
+
+
         lean = POSE.sitLean;
         arms = POSE.sitShoulder;
         elbows = POSE.sitElbow;
         headPitch = 0.17;
-        // The model reports only that the role is working; gestures are interpretation of that
-        // same state, not additional activities. Avoid seven identical "typing" mannequins.
+
+
         if (figure.role === 'builder') {
           if (animate) elbows += Math.sin(now * 8 + figure.phase) * 0.075;
         } else if (figure.role === 'researcher' || figure.role === 'archivist') {
@@ -540,36 +468,36 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
           elbows += Math.sin(now * 3 + figure.phase) * 0.045;
         }
       } else if (figure.atDesk && !walking) {
-        // Reaching onto the visited desk: he stands at its end, turned to face along it, close enough
-        // that his forearms land on the surface instead of beside it.
+
+
         lean = 0.2;
         arms = -0.9;
         elbows = -0.62;
         headPitch = 0.12;
         if (animate) elbows += Math.sin(now * 6 + figure.phase) * 0.05;
       } else if (figure.console && !walking) {
-        // Working the command console: upper arms hanging, forearms forward onto the keyboard, eyes on
-        // the readout panel above — the posture of someone standing at a desk rather than reaching out.
+
+
         lean = 0.06;
         arms = -0.55;
         elbows = -0.75;
         headPitch = -0.06;
         if (animate) elbows += Math.sin(now * 7 + figure.phase) * 0.04;
       } else if (figure.visual.pose === 'working') {
-        // A worker with no surface within reach gets a restrained gesture, never a typing motion.
+
         lean = 0.06;
         arms = -0.2;
         elbows = -0.2;
       } else if (figure.visual.pose === 'waiting') {
-        // Waiting: arms folded, no equipment touched, and deliberately still (§9).
+
         arms = POSE.foldShoulder;
         elbows = POSE.foldElbow;
       } else if (figure.visual.pose === 'alert') {
         lean = POSE.alertLean;
         arms = 0.06;
       } else if (figure.visual.pose === 'idle' && animate) {
-        // Idle has to be *visible*: a breath you can see, a slow weight shift, and a head that looks
-        // around. The old amplitudes were under a pixel at panel size, so the residents read as statues.
+
+
         y += 0.03 + Math.sin(now * 1.4 + figure.phase) * 0.035;
         arms = Math.sin(now * 0.7 + figure.phase) * 0.1;
         elbows = -0.08 + Math.sin(now * 0.7 + figure.phase + 1) * 0.06;
@@ -581,13 +509,13 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
       const parts = figure.parts;
       let seatTurn = 0;
       if (seated) {
-        // On the chair, not standing beside it: hips at seat height, feet on the floor under the desk.
+
         const chair = chairFor(figure.to, figure.to.yaw);
         seatTurn = chair.turn;
         parts.group.position.set(chair.x, chair.y - parts.hipHeight + CHAIR.seat, chair.z);
       } else if (figure.atDesk && !walking) {
-        // Visiting another department: stand at the end of *that* desk and face into it, so the hands
-        // that are about to reach forward land on a work surface rather than in mid-air.
+
+
         const place = seatTurnFor(figure.to.yaw);
         const cos = Math.cos(figure.to.yaw);
         const sin = Math.sin(figure.to.yaw);
@@ -597,8 +525,8 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
           figure.to.z + (-place.x * 0.92 * sin + place.z * cos));
         seatTurn = place.turn;
       } else if (figure.console && !walking) {
-        // At the command dais: stand at his own console with his forearms on its keyboard, eyes on the
-        // holographic readout above it.
+
+
         const cos = Math.cos(figure.to.yaw);
         const sin = Math.sin(figure.to.yaw);
         parts.group.position.set(figure.to.x + 0.3 * sin, figure.to.y, figure.to.z + 0.3 * cos);
@@ -615,7 +543,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
       parts.head.rotation.x = headPitch;
       parts.face.set(figure.visual.flash && figure.flashUntil <= clock ? 'neutral' : figure.visual.face);
 
-      // Legs: a stride while walking, bent while seated, a relaxed asymmetric stance otherwise.
+
       if (walking) {
         parts.legL.rotation.x = stride;
         parts.legR.rotation.x = -stride;
@@ -638,8 +566,6 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
         parts.group.rotation.y = figure.to.yaw + seatTurn;
       }
 
-      // The readout belongs to the resident it describes, so it sits over their head — not over the
-      // station they happen to be sitting at, which is where it was stranded before.
       const here = activities.get(figure.role);
       if (here && figure.visual.screen === 'task') {
         const owner = stations.find(candidate => candidate.location === here.location);
@@ -655,7 +581,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
         const marker = figure.badges[kind];
         const shown = figure.visual.badge === kind;
         marker.visible = shown;
-        // A waiting badge breathes; a queued or alert badge is deliberately still.
+
         const pulse = shown && animate && kind === 'waiting' ? 1 + Math.sin(now * 2.6 + figure.phase) * 0.14 : 1;
         marker.scale.setScalar(pulse);
       }
@@ -671,13 +597,8 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     }
   };
 
-  /**
-   * Stations react through their owner's glow material and their readout.
-   *
-   * The readout follows the *location*: whoever the model says is standing there is the one whose words
-   * appear, which is how the coordinator's own task shows up in the research laboratory when he is
-   * working there rather than on his own platform.
-   */
+  
+
   const paintStations = () => {
     for (const station of stations) {
       const present = ROLES.find(role => activities.get(role)?.location === station.location);
@@ -697,8 +618,8 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   const loop = (timestamp: number) => {
     handle = window.requestAnimationFrame(loop);
     if (document.hidden) { previousFrameTime = null; return; }
-    // Real elapsed time makes walk duration independent of screen refresh rate. After a hidden tab
-    // resumes we clamp a large gap rather than teleporting residents across the laboratory.
+
+
     const elapsed = previousFrameTime === null ? 0 : Math.max(0, (timestamp - previousFrameTime) / 1000);
     previousFrameTime = timestamp;
     const dt = Math.min(MAX_FRAME_SECONDS, elapsed);
@@ -714,21 +635,18 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   };
 
   const resize = () => {
-    // The canvas is displayed at exactly `#game`'s box (CSS forces 100% x 100%), so that box — not the
-    // parent panel, which also contains the hint line and the live HUD — is the only honest aspect.
-    // Reading `parent.clientHeight` here framed the camera for a taller, squarer box than the canvas
-    // occupied: the scene was stretched vertically and left grey bands above and below it.
+
     const rect = host.getBoundingClientRect();
     const width = Math.round(rect.width);
     const height = Math.round(rect.height);
-    if (width < 2 || height < 2) return; // layout has not settled yet
+    if (width < 2 || height < 2) return; 
     frameContent(width / height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height, true);
     if (!motion) draw();
   };
 
-  // --- interaction: raycast picking, hover tooltip, keyboard access ----------------------------------
+
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-label', 'Hermes Life operations lab');
   canvas.setAttribute('role', 'img');
@@ -737,24 +655,20 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
-  /**
-   * What is under the pointer. Resolves through `userData`, so a hit is always a model id.
-   *
-   * Picking is raycasting against the real geometry with the pointer mapped through the canvas box,
-   * which is why it cannot drift the way an old screen-space transform did.
-   */
+  
+
   const hitAt = (clientX: number, clientY: number): { role?: Role; location?: LocationId; physicalRoom?: PhysicalRoomId } | null => {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     let station: LocationId | null = null;
-    // First pick actual residents/workstations, then the room floor. A large
-    // transparent room hit area must never steal a resident's click.
+
+
     for (const hit of raycaster.intersectObjects(detailedPickables, true)) {
       let node: THREE.Object3D | null = hit.object;
       while (node) {
-        // A resident always wins over the desk they are standing at.
+
         if (typeof node.userData?.role === 'string') return { role: node.userData.role as Role };
         if (!station && typeof node.userData?.location === 'string') station = node.userData.location as LocationId;
         node = node.parent;
@@ -771,7 +685,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
     return null;
   };
 
-  /** The tooltip's one line: the model's own words, never an invented status. */
+
   const textFor = (hit: { role?: Role; location?: LocationId; physicalRoom?: PhysicalRoomId }): string => {
     if (hit.role) {
       const info = activities.get(hit.role);
@@ -807,7 +721,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   const onCanvasClick = (event: MouseEvent) => {
     const hit = hitAt(event.clientX, event.clientY);
     if (!hit) return;
-    // The events the app already listens for: the popovers, deep links and tabs are unchanged.
+
     if (hit.role) window.dispatchEvent(new CustomEvent('town:select', { detail: { role: hit.role } }));
     else if (hit.location) window.dispatchEvent(new CustomEvent('town:building', { detail: { location: hit.location } }));
     else if (hit.physicalRoom) window.dispatchEvent(new CustomEvent('hermesha:room:select', { detail: { room: hit.physicalRoom } }));
@@ -816,11 +730,8 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('click', onCanvasClick);
 
-  /**
-   * Keyboard access to the same two events. A canvas cannot be tabbed through, so the stations (and the
-   * residents standing at them) are real buttons; the group is present for assistive tech at all times
-   * and drawn only while it holds focus, so it never covers the art.
-   */
+  
+
   const access = document.createElement('div');
   access.className = 'town-access';
   const groupOf = (label: string, entries: Array<{ text: string; run: () => void }>) => {
@@ -849,7 +760,7 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
   mountInto(host, canvas, 'data-town-canvas');
   mountInto(host, tooltip, 'data-town-tooltip');
   mountInto(host, access, 'data-town-access');
-  // One draw call per material instead of one per prop: measured, not assumed (§8).
+
   console.info(`town: ${builtMeshes} static meshes -> ${builtMeshes - mergedAway} after merging`);
   resize();
   restAll();
@@ -871,17 +782,13 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
         if (!info) continue;
         const visual = activityVisual(info.state);
         figure.visual = visual;
-        // Sitting is a privilege of working at your own desk: the six specialists have chairs, the
-        // command dais has consoles and no chair, and a resident working in someone else's department
-        // stands at that desk. Nothing here may put a resident's hands where no surface exists.
+
         const own = info.location === ROSTER[figure.role].location;
         const hasDesk = info.location !== ROSTER.coordinator.location;
         figure.seated = visual.seat && own && hasDesk;
         figure.console = visual.pose === 'working' && own && !hasDesk;
         figure.atDesk = visual.pose === 'working' && !own;
 
-        // Where the model says this resident is now. A change starts a walk; the pose follows the
-        // state. Positioning reads only `location`, so no rule here can invent a destination.
         const spot = spotFor(figure.role, info.location);
         if (Math.abs(spot.x - figure.to.x) > 1e-4 || Math.abs(spot.z - figure.to.z) > 1e-4) {
           figure.from = { x: figure.parts.group.position.x, y: figure.to.y, z: figure.parts.group.position.z, yaw: figure.to.yaw };
@@ -889,8 +796,6 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
           figure.t = 0;
         }
 
-        // Acknowledge a completion only on a real transition. A reload opening on a stale `completed`
-        // record shows a still figure — history never re-animates (acceptance criterion 8).
         const was = previous.get(figure.role)?.state;
         if (visual.flash && was && was !== 'completed') figure.flashUntil = clock + FLASH_MS;
         if (was && was !== 'completed' && info.state !== 'completed') figure.flashUntil = 0;
@@ -905,14 +810,14 @@ export function create3DRenderer(host: HTMLElement, opts: { motion: boolean }): 
       if (on) start(); else { stop(); advance(0); draw(); }
     },
     resize,
-    /** World position projected into design space, per resident. */
+
     positions(): RendererPoint[] {
       return figures.map(figure => {
         projected.copy(figure.parts.group.position).project(camera);
         const footX = Math.round((projected.x + 1) / 2 * DESIGN.width);
         const footY = Math.round((1 - projected.y) / 2 * DESIGN.height);
-        // The animated head is the true anchor, including seat/walk offsets;
-        // fixed screen-pixel lifts were incorrect after the Phase 2 camera fit.
+
+
         figure.parts.head.getWorldPosition(headWorld);
         projected.copy(headWorld).project(camera);
         return {

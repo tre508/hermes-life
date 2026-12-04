@@ -1,3 +1,4 @@
+# Tests the task API lifecycle (create/run/restart), invalid prompt rejection, and that API handlers only call engine methods that exist.
 import time
 from fastapi.testclient import TestClient
 from hermes_life.app import create_app

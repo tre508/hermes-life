@@ -7,7 +7,6 @@ subprocess.run(
     check=True,
 )
 
-# Dry-run report of what got pulled (full tree is already installed; verify torch absent)
 import importlib.util
 
 for mod in ("torch", "fastembed", "numpy", "onnxruntime"):

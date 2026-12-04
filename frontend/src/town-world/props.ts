@@ -1,22 +1,6 @@
-/**
- * Reusable furniture and equipment.
- *
- * The audit's sequence here is: first the report found the facility had no environmental detail and one
- * desk in seven colours (§1, §2 of v1); then it found the props still exposed "the simplicity of their
- * construction" (§4 of v3). So this module is the vocabulary of props, and everything in it is built to
- * three rules:
- *
- *   - **construction, not slabs.** Desks have aprons, a modesty panel and a foot rail; chairs have a
- *     five-star base and a gas column; cabinets have a plinth, door seams, recessed panels and
- *     handles; monitors have a bezel, a neck and a weighted foot.
- *   - **material honesty.** Walnut work surfaces, brushed aluminium frames, painted metal bodies,
- *     fabric seating, blue-green glazing, near-black technology. Every one comes from `palette.ts`, so
- *     the scene cannot drift into unrelated tones.
- *   - **one proportional system.** Everything is sized against `SCALE` in `layout.ts`, so desks, chairs,
- *     consoles and people keep a consistent relationship.
- *
- * Props are always built at their own origin, standing on `y = 0`, and positioned by the caller.
- */
+// Reusable furniture and equipment builders (desks, chairs, monitors, racks, shelves and more) composed from shared materials and geometry.
+
+
 import * as THREE from 'three';
 
 import type { Role } from '../town-model';
@@ -25,7 +9,7 @@ import { PALETTE, type Geometry, type Materials, type Track } from './palette';
 
 export interface Builders { g: Geometry; m: Materials; track: Track }
 
-/** Add a positioned mesh to a group. The one primitive every prop is made from. */
+
 function put(
   group: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material,
   x = 0, y = 0, z = 0,
@@ -43,13 +27,6 @@ const group = (x = 0, y = 0, z = 0, yaw = 0) => {
   return node;
 };
 
-/**
- * A soft contact shadow, laid flat on the floor.
- *
- * Audit v3 §3 asks for "inexpensive ambient-occlusion-like shading or baked contact shading" to connect
- * characters and furniture to the surface they stand on. One shared transparent material means every
- * patch in the scene merges into a single draw call.
- */
 export function contactPatch(b: Builders, radius: number, opacity = 1): THREE.Mesh {
   const patch = new THREE.Mesh(b.g.plane(radius * 2, radius * 2), b.m.contact);
   patch.rotation.x = -Math.PI / 2;
@@ -59,9 +36,6 @@ export function contactPatch(b: Builders, radius: number, opacity = 1): THREE.Me
   return patch;
 }
 
-// --------------------------------------------------------------------------------------- furniture
-
-/** A working desk: chamfered hardwood top, apron, aluminium legs, a foot rail and a modesty panel. */
 export function desk(b: Builders, opts: { width?: number; depth?: number; height?: number; top?: THREE.Material } = {}): THREE.Group {
   const width = opts.width ?? 2.0;
   const depth = opts.depth ?? 0.85;
@@ -82,7 +56,7 @@ export function desk(b: Builders, opts: { width?: number; depth?: number; height
   return node;
 }
 
-/** An office chair: fabric seat and back, a gas column, a five-star base and a pair of armrests. */
+
 export function chair(b: Builders, role: Role, opts: { yaw?: number } = {}): THREE.Group {
   const node = group(0, 0, 0, opts.yaw ?? 0);
   const seat = SCALE.chair;
@@ -105,14 +79,6 @@ export function chair(b: Builders, role: Role, opts: { yaw?: number } = {}): THR
   return node;
 }
 
-// -------------------------------------------------------------------------------------- technology
-
-/**
- * A workstation screen: bezel, neck, weighted foot, and a real interface on the panel.
- *
- * The panel is the role's own material for the lit strip, so lighting a station for real work is one
- * material change for the whole station rather than a special case per monitor.
- */
 export function monitor(b: Builders, role: Role, opts: { width?: number; height?: number; standHeight?: number } = {}): THREE.Group {
   const width = opts.width ?? SCALE.monitor.width;
   const height = opts.height ?? SCALE.monitor.height;
@@ -123,13 +89,13 @@ export function monitor(b: Builders, role: Role, opts: { width?: number; height?
   const panel = group(0, standHeight + 0.28 + height / 2, 0);
   put(panel, b.g.bevel(width, height, 0.05), b.m.housing, 0, 0, 0);
   put(panel, b.g.box(width - 0.05, height - 0.05, 0.014), b.m.screen, 0, 0, 0.03);
-  // A lit accent along the bottom bezel: the department's colour, kept off the screen content.
+
   put(panel, b.g.box(width - 0.16, 0.018, 0.014), b.m.glow(role), 0, -height / 2 + 0.035, 0.032);
   node.add(panel);
   return node;
 }
 
-/** Two or three screens on one gantry: an unmistakable developer or operator station. */
+
 export function monitorBank(b: Builders, role: Role, count = 2): THREE.Group {
   const node = group();
   const width = 0.62;
@@ -144,7 +110,7 @@ export function monitorBank(b: Builders, role: Role, count = 2): THREE.Group {
   return node;
 }
 
-/** A sloped operator console with a lit panel, a keybed and a row of controls. */
+
 export function consoleUnit(b: Builders, role: Role, opts: { width?: number; depth?: number } = {}): THREE.Group {
   const width = opts.width ?? 0.95;
   const depth = opts.depth ?? 0.6;
@@ -165,13 +131,13 @@ export function consoleUnit(b: Builders, role: Role, opts: { width?: number; dep
   return node;
 }
 
-/** An equipment rack: vented housing, an access door, and a column of status lights. */
+
 export function equipmentRack(b: Builders, role: Role, opts: { width?: number; height?: number } = {}): THREE.Group {
   const width = opts.width ?? 0.72;
   const height = opts.height ?? 1.5;
   const node = group();
   put(node, b.g.bevel(width, height, 0.6), b.m.housing, 0, height / 2, 0);
-  // Vents and an access door, so the box reads as machinery.
+
   for (let index = 0; index < 6; index += 1) {
     put(node, b.g.box(width - 0.16, 0.022, 0.02), b.m.housingLight, 0, height - 0.3 - index * 0.055, 0.302);
   }
@@ -184,7 +150,7 @@ export function equipmentRack(b: Builders, role: Role, opts: { width?: number; h
   return node;
 }
 
-/** A wall-mounted display: dark glass, a lit edge and a bar of interface detail. */
+
 export function wallScreen(b: Builders, role: Role, opts: { width?: number; height?: number; bars?: boolean } = {}): THREE.Group {
   const width = opts.width ?? 1.7;
   const height = opts.height ?? 1.0;
@@ -201,7 +167,7 @@ export function wallScreen(b: Builders, role: Role, opts: { width?: number; heig
   return node;
 }
 
-/** A free-standing holographic panel: the futuristic accent, without pretending to be a solid object. */
+
 export function holoPanel(b: Builders, role: Role, opts: { width?: number; height?: number } = {}): THREE.Group {
   const width = opts.width ?? 1.1;
   const height = opts.height ?? 0.62;
@@ -214,7 +180,7 @@ export function holoPanel(b: Builders, role: Role, opts: { width?: number; heigh
   return node;
 }
 
-/** A document tray with a shallow stack of paper. */
+
 export function documentTray(b: Builders): THREE.Group {
   const node = group();
   put(node, b.g.bevel(0.42, 0.07, 0.32), b.m.alu, 0, 0.035, 0);
@@ -222,7 +188,7 @@ export function documentTray(b: Builders): THREE.Group {
   return node;
 }
 
-/** A workstation tower: tall, vented, one lit strip, standing on a plinth. */
+
 export function serverTower(b: Builders, role: Role, opts: { height?: number } = {}): THREE.Group {
   const height = opts.height ?? 0.9;
   const node = group();
@@ -235,9 +201,6 @@ export function serverTower(b: Builders, role: Role, opts: { height?: number } =
   return node;
 }
 
-// ----------------------------------------------------------------------------- storage and fittings
-
-/** A cabinet: painted body, plinth, recessed doors, handles and an overhanging hardwood top. */
 export function cabinet(b: Builders, opts: { width?: number; height?: number; depth?: number; body?: THREE.Material } = {}): THREE.Group {
   const width = opts.width ?? 0.9;
   const height = opts.height ?? 1.05;
@@ -257,12 +220,6 @@ export function cabinet(b: Builders, opts: { width?: number; height?: number; de
   return node;
 }
 
-/**
- * Shelving with real contents: framed uprights, shelves, and rows of spines.
- *
- * This is what makes a research laboratory and a knowledge archive read as such from across the room
- * with every label hidden (audit v1 §2, audit v3 §6).
- */
 export function shelfUnit(b: Builders, opts: { width?: number; height?: number; depth?: number; rows?: number; role?: Role } = {}): THREE.Group {
   const width = opts.width ?? 1.5;
   const height = opts.height ?? 2.0;
@@ -289,7 +246,7 @@ export function shelfUnit(b: Builders, opts: { width?: number; height?: number; 
   return node;
 }
 
-/** Archive drawers: what a records store looks like from the outside. */
+
 export function drawerUnit(b: Builders, opts: { width?: number; height?: number; depth?: number; role?: Role } = {}): THREE.Group {
   const width = opts.width ?? 1.0;
   const height = opts.height ?? 1.35;
@@ -307,7 +264,7 @@ export function drawerUnit(b: Builders, opts: { width?: number; height?: number;
   return node;
 }
 
-/** A crate: cheap volume that makes a work area look used. */
+
 export function crate(b: Builders, size = 0.42): THREE.Group {
   const node = group();
   put(node, b.g.bevel(size, size * 0.7, size), b.m.tint(0x8a7250), 0, size * 0.35, 0);
@@ -317,7 +274,7 @@ export function crate(b: Builders, size = 0.42): THREE.Group {
   return node;
 }
 
-/** A planter: the "comfortable office" half of the brief. */
+
 export function planter(b: Builders, scale = 1): THREE.Group {
   const node = group();
   put(node, b.g.cylinder(0.23 * scale, 0.19 * scale, 0.36 * scale, 16), b.m.tint(0x8c8377, 0.8, 0.08), 0, 0.18 * scale, 0);
@@ -329,7 +286,7 @@ export function planter(b: Builders, scale = 1): THREE.Group {
   return node;
 }
 
-/** A bench: hardwood slats on aluminium legs. Somewhere the idle story feels plausible. */
+
 export function bench(b: Builders, length = 1.5): THREE.Group {
   const node = group();
   for (const dz of [-0.14, 0.14]) put(node, b.g.bevel(length, 0.06, 0.24), b.m.deskTop, 0, 0.45, dz);
@@ -340,9 +297,6 @@ export function bench(b: Builders, length = 1.5): THREE.Group {
   return node;
 }
 
-// ------------------------------------------------------------------------------------ architecture
-
-/** A lit wall or ceiling light bar. The facility's own illumination, as geometry. */
 export function lightBar(b: Builders, length = 2.2, opts: { vertical?: boolean } = {}): THREE.Group {
   const node = group();
   const housing = opts.vertical ? b.g.box(0.12, length, 0.12) : b.g.box(length, 0.12, 0.12);
@@ -352,7 +306,7 @@ export function lightBar(b: Builders, length = 2.2, opts: { vertical?: boolean }
   return node;
 }
 
-/** A glazed partition: aluminium frame, mullions, a handrail and a tinted panel (§10). */
+
 export function partition(b: Builders, length: number, opts: { height?: number } = {}): THREE.Group {
   const height = opts.height ?? SCALE.partition.height;
   const node = group();
@@ -367,7 +321,7 @@ export function partition(b: Builders, length: number, opts: { height?: number }
   return node;
 }
 
-/** A wall-mounted light fixture, aimed down the wall. */
+
 export function wallSconce(b: Builders): THREE.Group {
   const node = group();
   put(node, b.g.bevel(0.52, 0.1, 0.19), b.m.alu, 0, 0, 0);
@@ -375,7 +329,7 @@ export function wallSconce(b: Builders): THREE.Group {
   return node;
 }
 
-/** A pegboard of tools: instantly reads as a build or repair bay. */
+
 export function toolBoard(b: Builders, role: Role): THREE.Group {
   const node = group();
   put(node, b.g.bevel(1.0, 0.7, 0.05), b.m.paint(0x4a5b66), 0, 0, 0);
@@ -388,7 +342,7 @@ export function toolBoard(b: Builders, role: Role): THREE.Group {
   return node;
 }
 
-/** A planning or white board on a stand. */
+
 export function boardStand(b: Builders, role: Role, opts: { width?: number; height?: number } = {}): THREE.Group {
   const width = opts.width ?? 1.5;
   const height = opts.height ?? 0.95;
@@ -410,7 +364,7 @@ export function boardStand(b: Builders, role: Role, opts: { width?: number; heig
   return node;
 }
 
-/** A free-standing nameplate on a post: physical signage with a lit edge. */
+
 export function signPost(b: Builders, role: Role, opts: { height?: number } = {}): THREE.Group {
   const height = opts.height ?? SCALE.sign.post;
   const node = group();
